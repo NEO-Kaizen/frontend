@@ -14,6 +14,8 @@
 		isAuthenticatedDetails
 	} from '$lib/services/requester-tracking.service';
 	import { countUnreadRequesterItems } from '$lib/services/pendency.service';
+	import { getRelatedTrackingRequests } from '$lib/services/tracking-duplicates.service';
+	import type { DuplicateAlertItem } from '$lib/types/duplicate';
 	import { toastState } from '$lib/states/toast.svelte';
 	import type {
 		DetailsState,
@@ -26,6 +28,7 @@
 	import type { PageProps } from './$types';
 	import PublicValidationForm from './components/PublicValidationForm.svelte';
 	import RequesterDetails from './components/RequesterDetails.svelte';
+	import RelatedTrackingRequests from './components/RelatedTrackingRequests.svelte';
 	import RequesterPendencies from './components/RequesterPendencies.svelte';
 
 	let { data }: PageProps = $props();
@@ -56,6 +59,8 @@
 	// durante a permanência nesta página e só para este protocolo.
 	let identity = $state<RequesterIdentity | null>(null);
 	let unreadCount = $state(0);
+	let relatedItems = $state<DuplicateAlertItem[]>([]);
+	let relatedRequestVersion = 0;
 
 	type TrackingTabId = 'solicitacao' | 'pendencias';
 	let activeTab = $state<TrackingTabId>('solicitacao');
@@ -90,6 +95,9 @@
 		}
 
 		detailsState = 'loading';
+		// Invalida respostas antigas ao trocar a identidade ou recarregar a página.
+		relatedRequestVersion += 1;
+		relatedItems = [];
 		detailsError = null;
 		notFound = false;
 
@@ -118,6 +126,18 @@
 		detailsState = 'loaded';
 		accessState = 'authorized';
 		void refreshUnread();
+		// Não aguarda a consulta de duplicidades: o acompanhamento já está disponível.
+		void refreshRelatedItems(session, session ? null : identity);
+	}
+
+	async function refreshRelatedItems(
+		session: boolean,
+		verifiedIdentity: RequesterIdentity | null
+	): Promise<void> {
+		const currentVersion = ++relatedRequestVersion;
+		const items = await getRelatedTrackingRequests(protocol, session ? null : verifiedIdentity);
+		if (currentVersion !== relatedRequestVersion || accessState !== 'authorized') return;
+		relatedItems = items;
 	}
 
 	// Badge da aba Pendências (`unread` = itens `requested`, sem "marcar como
@@ -147,6 +167,8 @@
 		accessState = 'validation-required';
 		detailsState = 'empty';
 		unreadCount = 0;
+		relatedRequestVersion += 1;
+		relatedItems = [];
 		toastState.add('Valide seus dados para acompanhar esta solicitação.', 'error');
 	}
 
@@ -197,6 +219,7 @@
 	});
 
 	onDestroy(() => {
+		relatedRequestVersion += 1;
 		// A identidade pública morre com a página (saída/troca de protocolo).
 		clearRequesterIdentity();
 	});
@@ -355,6 +378,7 @@
 		<div id="tracking-panel" role="tabpanel" aria-labelledby={tabLabelId}>
 			{#if activeTab === 'solicitacao'}
 				<RequesterDetails {details} mode={detailsMode} />
+				<RelatedTrackingRequests items={relatedItems} />
 			{:else}
 				<RequesterPendencies
 					{protocol}
