@@ -131,7 +131,8 @@
 			},
 			{
 				label: 'Atrasadas',
-				value: dashboard.summary.overdue,
+				// `null` enquanto o SLA não estiver implementado.
+				value: dashboard.summary.overdue ?? '—',
 				iconName: 'warning',
 				tone: 'danger'
 			},

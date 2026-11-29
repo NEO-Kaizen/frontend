@@ -10,11 +10,14 @@ export interface DashboardQuery {
 	priorityId?: string;
 }
 
+// Situação atual da operação inteira: ignora todos os filtros (inclusive o
+// período). `open` também representa "Solicitações abertas no momento".
+// `overdue` é `null` enquanto o SLA não estiver implementado.
 export interface DashboardSummary {
 	total: number;
 	open: number;
 	closed: number;
-	overdue: number;
+	overdue: number | null;
 	unassigned: number;
 }
 
@@ -52,7 +55,94 @@ export interface DashboardTrendPoint {
 	count: number;
 }
 
+// Indicadores do RF03 (contrato dashboard-indicators). Datas em ISO 8601 UTC,
+// durações em milissegundos inteiros e taxas entre 0 e 1. Médias e taxas sem
+// denominador chegam como `null` — nunca como 0.
+export type DashboardGranularity = 'day' | 'week' | 'month';
+
+export interface DashboardPeriod {
+	startAt: string;
+	endAt: string;
+	granularity: DashboardGranularity;
+}
+
+export interface DashboardSettings {
+	slaAlertWindowMs: number | null;
+	inactivityThresholdMs: number;
+}
+
+export interface DashboardOverview {
+	created: number;
+	completed: number;
+	overdue: number | null;
+}
+
+export interface DashboardSlaMetrics {
+	completedWithSla: number;
+	completedOnTime: number;
+	complianceRate: number | null;
+	completedLate: number;
+	atRisk: number;
+	averageHandlingMs: number | null;
+	averageFirstResponseMs: number | null;
+	averageResolutionMs: number | null;
+}
+
+export interface DashboardOperationalMetrics {
+	backlog: number;
+	backlogAtStart: number;
+	resolutionRate: number | null;
+	unassigned: number;
+	stale: number;
+}
+
+// `period`: `YYYY-MM-DD` (dia ou segunda-feira da semana ISO) ou `YYYY-MM`.
+export interface DashboardFlowPoint {
+	period: string;
+	created: number;
+	completed: number;
+}
+
+export interface DashboardCauseMetric {
+	id: number | null;
+	name: string;
+	count: number;
+	share: number;
+	cumulativeShare: number;
+}
+
+export interface DashboardStrategicMetrics {
+	inflowVsCompletion: DashboardFlowPoint[];
+	statusAtPeriodEnd: DashboardStatusMetric[];
+	priorityCreated: DashboardPriorityMetric[];
+	causesPareto: DashboardCauseMetric[];
+}
+
+// `sla === null`: SLA ainda não implementado/configurado.
+export interface DashboardIndicators {
+	period: DashboardPeriod;
+	settings: DashboardSettings;
+	overview: DashboardOverview;
+	sla: DashboardSlaMetrics | null;
+	operational: DashboardOperationalMetrics;
+	strategic: DashboardStrategicMetrics;
+}
+
+// Resposta crua de `GET /reports/dashboard`. Os blocos do RF03 chegam como
+// `unknown` e são validados pelo service antes do uso.
+export interface DashboardApiResponse extends Omit<DashboardResponse, 'indicators'> {
+	period?: unknown;
+	settings?: unknown;
+	overview?: unknown;
+	sla?: unknown;
+	operational?: unknown;
+	strategic?: unknown;
+}
+
+// Resposta já validada pelo service. `indicators === null`: os blocos do
+// RF03 estão ausentes ou fora do contrato (transição com o backend).
 export interface DashboardResponse {
+	indicators: DashboardIndicators | null;
 	filters: {
 		from: string | null;
 		to: string | null;
