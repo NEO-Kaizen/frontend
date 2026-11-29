@@ -14,6 +14,7 @@
 	import { searchRequests } from '$lib/services/request.service';
 	import { getThemeMode, toggleTheme } from '$lib/states/theme.svelte';
 	import { resolveApiAssetUrl } from '$lib/utils/api-assets';
+	import { isProtocol } from '$lib/utils/validations';
 
 	interface Props {
 		onMenu: () => void;
@@ -24,6 +25,7 @@
 
 	let { onMenu, showMenu = true, onToggleSidebar, sidebarCollapsed = false }: Props = $props();
 
+	const HOME_PATH = resolve('/(public)');
 	const SETTINGS_PATH = resolve('/(admin)/configuracoes');
 	const QUEUE_PATH = resolve('/(admin)/fila');
 	const LOGIN_PATH = resolve('/(public)/login');
@@ -38,6 +40,12 @@
 	const canSearchQueue = $derived(hasAny(QUEUE_SEARCH_KEYS, currentUser));
 	const canSearch = $derived(
 		!isAuthenticated || canSearchQueue || can('request:track', 'own', currentUser)
+	);
+	const isOwnTrackingHome = $derived(
+		isAuthenticated &&
+			!canSearchQueue &&
+			can('request:track', 'own', currentUser) &&
+			page.url.pathname === HOME_PATH
 	);
 	const userAvatarUrl = $derived(resolveApiAssetUrl(currentUser?.avatarUrl));
 	const activeSearch = $derived(page.url.searchParams.get('search') ?? '');
@@ -84,12 +92,22 @@
 				return;
 			}
 
+			const ownTrackingSearch = isOwnTrackingHome && isProtocol(value);
+			const searchUserId = currentUser?.id;
 			const result = await searchRequests(value);
 
 			if (!result.ok) {
+				const isOwnTrackingNotFound =
+					ownTrackingSearch &&
+					isOwnTrackingHome &&
+					currentUser?.id === searchUserId &&
+					result.error.status === 404;
+
 				searchError = {
-					message: result.error.message,
-					canRetry: result.error.retryable ?? false
+					message: isOwnTrackingNotFound
+						? 'Solicitação não localizada. Verifique o protocolo e o vínculo com sua conta.'
+						: result.error.message,
+					canRetry: isOwnTrackingNotFound ? false : (result.error.retryable ?? false)
 				};
 				return;
 			}

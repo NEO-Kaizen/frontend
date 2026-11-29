@@ -41,7 +41,7 @@ vi.mock('$app/paths', () => ({
 		for (const [key, value] of Object.entries(params ?? {})) {
 			path = path.replace(`[${key}]`, value);
 		}
-		return path;
+		return path || '/';
 	}
 }));
 
@@ -76,9 +76,14 @@ const analista: SessionUser = {
 
 const emptyPage = { data: [], page: 1, pageSize: 5, total: 0, totalPages: 0 };
 
-function renderTopBar(user: SessionUser | null, canSearchQueue = false, canTrack = false) {
+function renderTopBar(
+	user: SessionUser | null,
+	canSearchQueue = false,
+	canTrack = false,
+	pathname = '/'
+) {
 	mocks.page.data.user = user;
-	mocks.page.url = new URL('http://localhost/');
+	mocks.page.url = new URL(pathname, 'http://localhost');
 	mocks.hasAny.mockReturnValue(canSearchQueue);
 	mocks.can.mockReturnValue(canTrack);
 
@@ -132,6 +137,94 @@ describe('AppTopBar — busca global', () => {
 		expect(mocks.searchRequests).toHaveBeenCalledTimes(2);
 		expect(mocks.searchRequests).toHaveBeenLastCalledWith('pessoa@exemplo.invalid');
 		expect(mocks.goto).toHaveBeenCalledWith('/acompanhar?email=pessoa%40exemplo.invalid');
+	});
+
+	it.each(['MAAT-RF2A-AAA2', 'MAAT-RF2A-AAA3'])(
+		'apresenta feedback uniforme para protocolo indisponível na Home: %s',
+		async (protocol) => {
+			mocks.searchRequests.mockResolvedValueOnce({
+				ok: false,
+				error: { status: 404, retryable: false, message: 'Solicitação não encontrada.' }
+			});
+
+			renderTopBar(solicitante, false, true);
+			await submitSearch(protocol);
+
+			expect(await screen.findByRole('alert')).toHaveTextContent(
+				'Solicitação não localizada. Verifique o protocolo e o vínculo com sua conta.'
+			);
+			expect(mocks.goto).not.toHaveBeenCalled();
+			expect(screen.queryByRole('button', { name: 'Tentar novamente' })).not.toBeInTheDocument();
+
+			mocks.searchRequests.mockResolvedValueOnce({ ok: true, data: { protocol } });
+			await submitSearch(protocol);
+
+			await waitFor(() => expect(mocks.goto).toHaveBeenCalledWith(`/acompanhar/${protocol}`));
+			expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+		}
+	);
+
+	it('preserva o feedback original fora da Home', async () => {
+		mocks.searchRequests.mockResolvedValueOnce({
+			ok: false,
+			error: { status: 404, retryable: false, message: 'Solicitação não encontrada.' }
+		});
+
+		renderTopBar(solicitante, false, true, '/acompanhar');
+		await submitSearch('MAAT-RF2A-AAA2');
+
+		expect(await screen.findByRole('alert')).toHaveTextContent('Solicitação não encontrada.');
+		expect(screen.getByRole('alert')).not.toHaveTextContent('vínculo');
+	});
+
+	it('preserva o feedback da pesquisa anônima', async () => {
+		mocks.searchRequests.mockResolvedValueOnce({
+			ok: false,
+			error: { status: 404, retryable: false, message: 'Solicitação não encontrada.' }
+		});
+
+		renderTopBar(null);
+		await submitSearch('MAAT-RF2A-AAA2');
+
+		expect(await screen.findByRole('alert')).toHaveTextContent('Solicitação não encontrada.');
+		expect(screen.getByRole('alert')).not.toHaveTextContent('vínculo');
+	});
+
+	it('preserva o feedback da pesquisa por e-mail', async () => {
+		mocks.searchRequests.mockResolvedValueOnce({
+			ok: false,
+			error: { status: 404, retryable: false, message: 'Feedback original.' }
+		});
+
+		renderTopBar(solicitante, false, true);
+		await submitSearch('pessoa@exemplo.invalid');
+
+		expect(await screen.findByRole('alert')).toHaveTextContent('Feedback original.');
+	});
+
+	it.each([401, 403, 429, 500])('preserva o tratamento original do HTTP %s', async (status) => {
+		mocks.searchRequests.mockResolvedValueOnce({
+			ok: false,
+			error: {
+				status,
+				retryable: status === 500,
+				message: 'Feedback original.'
+			}
+		});
+
+		renderTopBar(solicitante, false, true);
+		await submitSearch('MAAT-RF2A-AAA2');
+
+		expect(await screen.findByRole('alert')).toHaveTextContent('Feedback original.');
+		expect(mocks.goto).not.toHaveBeenCalled();
+
+		const retry = screen.queryByRole('button', { name: 'Tentar novamente' });
+
+		if (status === 500) {
+			expect(retry).toBeInTheDocument();
+		} else {
+			expect(retry).not.toBeInTheDocument();
+		}
 	});
 
 	it('não oferece retry para erro de validação', async () => {
