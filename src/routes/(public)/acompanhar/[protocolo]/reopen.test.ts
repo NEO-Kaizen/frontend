@@ -412,6 +412,16 @@ describe('RF02 — acompanhamento e operação de reabertura', () => {
 		expect(screen.queryByRole('button', { name: reopenName })).not.toBeInTheDocument();
 		await fireEvent.click(cancel);
 		const dialog = await screen.findByRole('dialog', { name: 'Cancelar solicitação' });
+		expect(
+			within(dialog).getByText(
+				'Deseja realmente cancelar esta solicitação? A justificativa será registrada no histórico.'
+			)
+		).toBeInTheDocument();
+		expect(within(dialog).getByLabelText('Justificativa do cancelamento')).toHaveAttribute(
+			'maxlength',
+			String(MAX_JUSTIFICATION_LENGTH)
+		);
+		expect(within(dialog).queryByText(/\/ 4\.000 caracteres/)).not.toBeInTheDocument();
 		expect(within(dialog).getByRole('button', { name: 'Confirmar cancelamento' })).toHaveClass(
 			'cancel-confirm'
 		);

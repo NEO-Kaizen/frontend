@@ -39,26 +39,39 @@
 </script>
 
 <Modal {title} {onclose} trapFocus>
-	<form class="operation-form" onsubmit={submit} aria-busy={submitting}>
-		<p id={`${id}-protocol`}>Protocolo <strong>{protocol}</strong></p>
+	<form
+		class="operation-form"
+		class:cancel-operation={isCancelAction}
+		onsubmit={submit}
+		aria-busy={submitting}
+	>
+		<p id={`${id}-protocol`} class:cancel-protocol={isCancelAction}>
+			Protocolo <strong>{protocol}</strong>
+		</p>
 		{#if isCancelAction}
-			<p>A justificativa do cancelamento será registrada no histórico.</p>
+			<p id={`${id}-description`}>
+				Deseja realmente cancelar esta solicitação? A justificativa será registrada no histórico.
+			</p>
 		{/if}
 		<label for={`${id}-justification`}>{label}</label>
 		<textarea
 			id={`${id}-justification`}
 			rows={4}
+			maxlength={isCancelAction ? MAX_JUSTIFICATION_LENGTH : undefined}
 			required
 			bind:value={reason}
 			oninput={onedit}
 			disabled={submitting}
 			aria-invalid={Boolean(error)}
-			aria-describedby={`${id}-protocol ${id}-count${error ? ` ${id}-error` : ''}`}></textarea>
-		<p id={`${id}-count`} class="operation-count">
-			{justification.length.toLocaleString('pt-BR')} / {MAX_JUSTIFICATION_LENGTH.toLocaleString(
-				'pt-BR'
-			)} caracteres
-		</p>
+			aria-describedby={`${isCancelAction ? `${id}-description` : `${id}-protocol ${id}-count`}${error ? ` ${id}-error` : ''}`}
+		></textarea>
+		{#if !isCancelAction}
+			<p id={`${id}-count`} class="operation-count">
+				{justification.length.toLocaleString('pt-BR')} / {MAX_JUSTIFICATION_LENGTH.toLocaleString(
+					'pt-BR'
+				)} caracteres
+			</p>
+		{/if}
 		{#if error}
 			<p id={`${id}-error`} class="operation-error" role="alert">{error}</p>
 		{/if}
@@ -107,6 +120,22 @@
 	textarea:focus-visible {
 		outline: 2px solid var(--secondary-color);
 		outline-offset: 2px;
+	}
+
+	.cancel-protocol {
+		font: var(--label);
+	}
+
+	.cancel-operation label {
+		margin-top: var(--spacing-sm);
+	}
+
+	.cancel-operation textarea[aria-invalid='true'] {
+		border-color: var(--status-red);
+	}
+
+	.cancel-operation .operation-error {
+		color: color-mix(in srgb, var(--status-red) 65%, var(--text-color-primary));
 	}
 
 	.operation-count {

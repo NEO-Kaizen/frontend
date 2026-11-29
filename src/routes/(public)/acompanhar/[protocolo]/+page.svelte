@@ -582,6 +582,7 @@
 
 <style>
 	.right-status {
+		--status-inline-padding: 14px;
 		display: flex;
 		flex-direction: column;
 		align-items: flex-end;
@@ -590,6 +591,9 @@
 	}
 
 	.right-status :global(.cancel-trigger) {
+		padding-inline: var(--status-inline-padding);
+		justify-content: flex-end;
+		text-align: right;
 		background: transparent;
 		border-color: transparent;
 		border-radius: var(--radius-md);
@@ -599,6 +603,7 @@
 
 	.right-status :global(.cancel-trigger:hover:not(:disabled)) {
 		background: var(--status-red-bg);
+		opacity: 1;
 	}
 
 	.reopen-refresh-error {
@@ -709,7 +714,7 @@
 	}
 
 	.status-pill {
-		padding: 6px 14px;
+		padding: 6px var(--status-inline-padding);
 		border-radius: var(--radius-md);
 		font-size: 13px;
 		font-weight: 600;
