@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
+	import { afterNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
@@ -9,7 +9,7 @@
 	import Icon from '$lib/components/Icon.svelte';
 	import Input from '$lib/components/Input.svelte';
 	import NotificationBell from '$lib/components/NotificationBell.svelte';
-	import { can, hasAny } from '$lib/services/access.service';
+	import { can, getHomePath, hasAny } from '$lib/services/access.service';
 	import { QUEUE_SEARCH_KEYS } from '$lib/types/permission';
 	import { searchRequests } from '$lib/services/request.service';
 	import { getThemeMode, toggleTheme } from '$lib/states/theme.svelte';
@@ -25,7 +25,6 @@
 
 	let { onMenu, showMenu = true, onToggleSidebar, sidebarCollapsed = false }: Props = $props();
 
-	const HOME_PATH = resolve('/(public)');
 	const SETTINGS_PATH = resolve('/(admin)/configuracoes');
 	const QUEUE_PATH = resolve('/(admin)/fila');
 	const LOGIN_PATH = resolve('/(public)/login');
@@ -45,7 +44,8 @@
 		isAuthenticated &&
 			!canSearchQueue &&
 			can('request:track', 'own', currentUser) &&
-			page.url.pathname === HOME_PATH
+			getHomePath(currentUser) === TRACKING_PATH &&
+			page.url.pathname === TRACKING_PATH
 	);
 	const userAvatarUrl = $derived(resolveApiAssetUrl(currentUser?.avatarUrl));
 	const activeSearch = $derived(page.url.searchParams.get('search') ?? '');
@@ -62,10 +62,36 @@
 	type SearchFeedback = {
 		message: string;
 		canRetry: boolean;
+		contextual?: boolean;
 	};
 
 	let isSearching = $state(false);
 	let searchError = $state<SearchFeedback | null>(null);
+	let searchContextGeneration = 0;
+	let previousSearchContext: string | null = null;
+
+	function invalidateContextualFeedback() {
+		searchContextGeneration += 1;
+
+		if (searchError?.contextual) {
+			searchError = null;
+		}
+	}
+
+	afterNavigate(({ from, to }) => {
+		if (from?.url.pathname !== to?.url.pathname) {
+			invalidateContextualFeedback();
+		}
+	});
+
+	$effect(() => {
+		const context = isOwnTrackingHome ? String(currentUser?.id) : null;
+
+		if (context !== previousSearchContext) {
+			previousSearchContext = context;
+			invalidateContextualFeedback();
+		}
+	});
 	let searchForm = $state<HTMLFormElement | null>(null);
 
 	function readSearchTerm(form: HTMLFormElement | null): string {
@@ -94,7 +120,17 @@
 
 			const ownTrackingSearch = isOwnTrackingHome && isProtocol(value);
 			const searchUserId = currentUser?.id;
+			const searchGeneration = searchContextGeneration;
 			const result = await searchRequests(value);
+
+			if (
+				ownTrackingSearch &&
+				(!isOwnTrackingHome ||
+					currentUser?.id !== searchUserId ||
+					searchGeneration !== searchContextGeneration)
+			) {
+				return;
+			}
 
 			if (!result.ok) {
 				const isOwnTrackingNotFound =
@@ -107,7 +143,8 @@
 					message: isOwnTrackingNotFound
 						? 'Solicitação não localizada. Verifique o protocolo e o vínculo com sua conta.'
 						: result.error.message,
-					canRetry: isOwnTrackingNotFound ? false : (result.error.retryable ?? false)
+					canRetry: isOwnTrackingNotFound ? false : (result.error.retryable ?? false),
+					contextual: isOwnTrackingNotFound
 				};
 				return;
 			}
