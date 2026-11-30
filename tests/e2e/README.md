@@ -22,6 +22,10 @@ Variáveis:
   explícita e livre.
 - `E2E_FRONTEND_PORT` — porta do app; padrão `5173`.
 
+O app sobe no mesmo host de `E2E_MOCK_API_URL` (por exemplo, `127.0.0.1`), para
+que o cookie de sessão do fluxo autenticado continue same-site. A porta do mock
+e a do app continuam independentes.
+
 As demais suítes usam `E2E_API_URL` (padrão `http://localhost:3000`), que pode
 apontar para o backend real. A suíte RF16 é excluída do `playwright.config.ts`
 principal e executada pelo `playwright.rf16.config.ts`.

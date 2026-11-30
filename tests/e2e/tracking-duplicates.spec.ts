@@ -9,7 +9,7 @@ import {
 	type Response,
 	type Route
 } from '@playwright/test';
-import { E2E_MOCK_API_URL } from './support/mock-api';
+import { E2E_FRONTEND_ORIGIN, E2E_MOCK_API_ORIGIN } from './support/mock-api';
 import {
 	DUPLICATE_ERROR,
 	DUPLICATE_ITEM_KEYS,
@@ -28,8 +28,8 @@ const TRACKING_URL = `/acompanhar/${PROTOCOL}`;
 const SECTION_NAME = 'Solicitações com características em comum';
 const DUPLICATE_REQUEST_PATTERN = /\/requests\/[^/]+\/duplicates$/;
 const TRACKING_RESPONSE_PATTERN = /\/requests\/[^/]+\/tracking$/;
-const apiOrigin = new URL(E2E_MOCK_API_URL);
-const frontendOrigin = `http://localhost:${process.env.E2E_FRONTEND_PORT ?? 5173}`;
+const apiOrigin = E2E_MOCK_API_ORIGIN;
+const frontendOrigin = E2E_FRONTEND_ORIGIN;
 
 // Os testes usam duas origens locais. Mesmo com mocks do Playwright, o browser
 // exige respostas CORS válidas para chamadas com Content-Type JSON e identidade.
@@ -112,13 +112,8 @@ let apiServer: Server;
 
 // O mock cobre o /auth/me do server load do SvelteKit. A suíte usa uma porta
 // dedicada (E2E_MOCK_API_URL, padrão 43171), separada do backend real.
+// A origem é validada em support/mock-api.ts antes do webServer subir.
 test.beforeAll(async () => {
-	if (!['localhost', '127.0.0.1'].includes(apiOrigin.hostname) || !apiOrigin.port) {
-		throw new Error(
-			`Use E2E_MOCK_API_URL com localhost/127.0.0.1 e porta explícita (atual: ${E2E_MOCK_API_URL}).`
-		);
-	}
-
 	apiServer = createServer((request, response) => {
 		if (request.method === 'OPTIONS') {
 			response.writeHead(204, corsHeaders);
@@ -187,6 +182,9 @@ async function setupTracking(page: Page, flow: Flow): Promise<void> {
 
 async function openTracking(page: Page, context: BrowserContext, flow: Flow): Promise<void> {
 	if (flow === 'authenticated') {
+		// O app e o mock usam o mesmo host (ver playwright.rf16.config.ts), então
+		// o cookie de sessão é same-site e chega ao GET de duplicidade. Cookies
+		// ignoram a porta, mas não o host (localhost != 127.0.0.1).
 		await context.addCookies([
 			{ name: 'session_id', value: 'rf16-session-fixture', url: frontendOrigin }
 		]);
