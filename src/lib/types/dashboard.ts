@@ -166,3 +166,14 @@ export interface DashboardResponse {
 	byCategory: DashboardCategoryMetric[];
 	openedOverTime: DashboardTrendPoint[];
 }
+
+// Série de um gráfico com várias séries (entradas x conclusões) ou combinado
+// (Pareto: barras de volume + linha de % acumulado). `axis: 'percent'` usa o
+// eixo secundário, com valores entre 0 e 1.
+export interface DashboardChartSeries {
+	label: string;
+	values: number[];
+	color: string;
+	type: 'bar' | 'line';
+	axis?: 'count' | 'percent';
+}

@@ -7,4 +7,6 @@ export interface MetricItem {
 	value: string | number;
 	iconName: IconName;
 	tone: MetricTone;
+	// Explicação da regra do indicador, exibida em um InfoTip ao lado do rótulo.
+	description?: string;
 }
