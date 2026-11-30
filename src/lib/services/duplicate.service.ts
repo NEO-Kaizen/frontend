@@ -18,18 +18,26 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === 'object' && value !== null;
 }
 
-function isDuplicateAlertItem(value: unknown): value is DuplicateAlertItem {
-	if (!isRecord(value)) return false;
+// Guard + pick em um único passo: o item devolvido tem exatamente as seis
+// chaves públicas do contrato; qualquer chave extra da API é descartada.
+function toDuplicateAlertItem(value: unknown): DuplicateAlertItem | null {
+	if (!isRecord(value)) return null;
 
-	return (
-		typeof value.publicId === 'string' &&
-		typeof value.title === 'string' &&
-		typeof value.summary === 'string' &&
-		typeof value.category === 'string' &&
-		typeof value.status === 'string' &&
-		typeof value.period === 'string' &&
-		DUPLICATE_PERIOD_PATTERN.test(value.period)
-	);
+	const { publicId, title, summary, category, status, period } = value;
+
+	if (
+		typeof publicId !== 'string' ||
+		typeof title !== 'string' ||
+		typeof summary !== 'string' ||
+		typeof category !== 'string' ||
+		typeof status !== 'string' ||
+		typeof period !== 'string' ||
+		!DUPLICATE_PERIOD_PATTERN.test(period)
+	) {
+		return null;
+	}
+
+	return { publicId, title, summary, category, status, period };
 }
 
 function parseDuplicateCheckResponse(value: unknown): DuplicateCheckResponse | null {
@@ -42,8 +50,9 @@ function parseDuplicateCheckResponse(value: unknown): DuplicateCheckResponse | n
 
 	const parsedItems: DuplicateAlertItem[] = [];
 	for (const item of items) {
-		if (!isDuplicateAlertItem(item)) return null;
-		parsedItems.push(item);
+		const parsedItem = toDuplicateAlertItem(item);
+		if (!parsedItem) return null;
+		parsedItems.push(parsedItem);
 	}
 
 	return { confidence, items: parsedItems };

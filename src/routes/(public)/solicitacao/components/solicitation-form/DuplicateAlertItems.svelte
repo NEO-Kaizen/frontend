@@ -8,7 +8,7 @@
 	let { duplicateRequests }: Props = $props();
 </script>
 
-<ul class="duplicate-items" aria-label="Solicitações encontradas">
+<ul class="duplicate-items" aria-label="Solicitações encontradas" role="list">
 	{#each duplicateRequests as duplicateRequest (duplicateRequest.publicId)}
 		<li class="duplicate-item">
 			<p class="duplicate-title">{duplicateRequest.title}</p>

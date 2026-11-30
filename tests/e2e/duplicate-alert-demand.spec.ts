@@ -2,6 +2,8 @@ import { expect, test, type Page } from '@playwright/test';
 import {
 	DUPLICATE_CHECK_PATH,
 	DUPLICATE_CHECK_ROUTE,
+	DUPLICATE_DEMAND,
+	DUPLICATE_ITEM_KEYS,
 	DUPLICATE_RESPONSES,
 	mockDuplicateCheckResponse,
 	mockDuplicateRoutes
@@ -104,7 +106,13 @@ test.describe('RF16 — Alerta de duplicidade na aba de Demanda', () => {
 		const dialog = page.getByRole('dialog', { name: 'Possível duplicidade' });
 		await expect(dialog).toBeVisible();
 		await expect(dialog.getByRole('heading', { name: 'Possível duplicidade' })).toBeVisible();
+		await expect(dialog.getByRole('list')).toHaveAttribute('role', 'list');
 		await expect(dialog.locator('ul > li')).toHaveCount(3);
+		const describedBy = await dialog.getAttribute('aria-describedby');
+		expect(describedBy).toBeTruthy();
+		await expect(page.locator(`[id="${describedBy}"]`)).toContainText(
+			'Revise os itens antes de continuar.'
+		);
 		const reviewButton = dialog.getByRole('button', { name: 'Revisar minha solicitação' });
 		await expect(reviewButton).toBeVisible();
 		await expect(dialog.getByRole('button', { name: 'Criar mesmo assim' })).toBeVisible();
@@ -164,6 +172,63 @@ test.describe('RF16 — Alerta de duplicidade na aba de Demanda', () => {
 		for (const item of DUPLICATE_RESPONSES.high.items) {
 			await expect(dialog).not.toContainText(item.publicId);
 		}
+	});
+
+	test('alta limita a três itens mesmo com mais candidatos', async ({ page }) => {
+		const extraItem = {
+			...DUPLICATE_RESPONSES.medium.items[3],
+			publicId: 'extra-high-item'
+		};
+
+		await mockDuplicateCheckResponse(page, {
+			confidence: 'high',
+			items: [...DUPLICATE_RESPONSES.high.items, extraItem]
+		});
+		await openDemandStep(page);
+		await nextButton(page).click();
+
+		const dialog = page.getByRole('dialog', { name: 'Possível duplicidade' });
+		await expect(dialog).toBeVisible();
+		await expect(dialog.locator('ul > li')).toHaveCount(3);
+		await expect(dialog).not.toContainText(extraItem.title);
+	});
+
+	test('serviço entrega somente a allowlist pública no alerta', async ({ page }) => {
+		const itemWithInternals = {
+			publicId: 'public-1',
+			title: 'Título público',
+			summary: 'Resumo público',
+			category: 'Automação',
+			status: 'Em andamento',
+			period: '2026-Q4',
+			protocol: 'MAAT-SECRETO',
+			score: 0.99,
+			requesterEmail: 'terceiro@example.com'
+		};
+
+		await mockDuplicateCheckResponse(page, {
+			confidence: 'high',
+			items: [itemWithInternals]
+		});
+		await page.goto('/');
+
+		const result = await page.evaluate(async (demand) => {
+			const loadModule = (path: string) => import(path);
+			const service = (await loadModule(
+				'/src/lib/services/duplicate.service.ts'
+			)) as typeof import('../../src/lib/services/duplicate.service');
+
+			return service.checkDemandDuplicates(demand);
+		}, DUPLICATE_DEMAND);
+
+		if (result.action !== 'block') {
+			throw new Error(`Esperava block, recebeu ${result.action}`);
+		}
+
+		expect(result.items).toHaveLength(1);
+		const [item] = result.items;
+		if (!item) throw new Error('Esperava um item público.');
+		expect(Object.keys(item).sort()).toEqual([...DUPLICATE_ITEM_KEYS].sort());
 	});
 
 	test('média mostra Características em comum na Demanda, anuncia e libera o avanço', async ({

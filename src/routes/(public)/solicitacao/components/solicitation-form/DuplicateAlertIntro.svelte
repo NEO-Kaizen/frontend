@@ -8,9 +8,10 @@
 		title?: string;
 		titleId?: string;
 		description: string;
+		descriptionId?: string;
 	}
 
-	let { iconName, iconSize = 'lg', title, titleId, description }: Props = $props();
+	let { iconName, iconSize = 'lg', title, titleId, description, descriptionId }: Props = $props();
 </script>
 
 <div class="duplicate-intro">
@@ -21,7 +22,7 @@
 		{#if title}
 			<h3 id={titleId}>{title}</h3>
 		{/if}
-		<p>{description}</p>
+		<p id={descriptionId}>{description}</p>
 	</div>
 </div>
 

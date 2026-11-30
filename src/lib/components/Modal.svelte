@@ -9,10 +9,11 @@
 		title: string;
 		onclose: () => void;
 		size?: 'sm' | 'lg' | 'default' | 'large';
+		describedBy?: string;
 		children: Snippet;
 	}
 
-	let { title, onclose, children, size = 'sm' }: Props = $props();
+	let { title, onclose, children, size = 'sm', describedBy }: Props = $props();
 	const resolvedSize = $derived(size === 'large' ? 'lg' : size === 'default' ? 'sm' : size);
 
 	const uid = $props.id();
@@ -104,6 +105,7 @@
 		aria-modal="true"
 		tabindex="-1"
 		aria-labelledby={`modal-title-${uid}`}
+		aria-describedby={describedBy}
 		onclick={(event) => event.stopPropagation()}
 		in:fly={{
 			y: prefersReducedMotion ? 0 : 12,
