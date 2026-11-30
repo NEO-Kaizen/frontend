@@ -5,6 +5,7 @@ import {
 	formatCount,
 	formatGranularityLabel,
 	formatPeriodLabel,
+	formatPeriodRange,
 	formatRate
 } from '$lib/utils/dashboard-format';
 
@@ -51,6 +52,12 @@ describe('formatação dos indicadores do dashboard', () => {
 		it('mantém o valor original quando está fora do formato esperado', () => {
 			expect(formatPeriodLabel('2026', 'day')).toBe('2026');
 			expect(formatPeriodLabel('2026-13', 'month')).toBe('2026-13');
+		});
+
+		it('descreve o período efetivo pela data UTC', () => {
+			expect(formatPeriodRange('2026-10-01T00:00:00.000Z', '2026-10-31T23:59:59.999Z')).toBe(
+				'01/10/2026 a 31/10/2026'
+			);
 		});
 
 		it('descreve o agrupamento', () => {

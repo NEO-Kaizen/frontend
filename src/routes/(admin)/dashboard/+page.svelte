@@ -3,13 +3,13 @@
 	import { navigating, page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import Button from '$lib/components/Button.svelte';
-	import MetricsSummary from '$lib/components/MetricsSummary.svelte';
-	import DashboardChart from '$lib/components/dashboard/DashboardChart.svelte';
-	import DashboardPanel from '$lib/components/dashboard/DashboardPanel.svelte';
 	import { getThemeMode } from '$lib/states/theme.svelte';
-	import type { DashboardPriorityMetric, DashboardStatusTone } from '$lib/types/dashboard';
-	import type { MetricItem } from '$lib/types/metrics';
+	import type { DashboardPriorityMetric } from '$lib/types/dashboard';
 	import type { PageProps } from './$types';
+	import CurrentSituationSection from './components/CurrentSituationSection.svelte';
+	import OperationalSection from './components/OperationalSection.svelte';
+	import OverviewSection from './components/OverviewSection.svelte';
+	import StrategicSection from './components/StrategicSection.svelte';
 
 	let { data }: PageProps = $props();
 
@@ -31,7 +31,7 @@
 			data.filters.statusId,
 			data.filters.categoryId,
 			data.filters.priorityId,
-			dashboard?.summary.total
+			dashboard?.indicators?.period.endAt
 		].join('|')
 	);
 
@@ -107,69 +107,6 @@
 		};
 	});
 
-	const metrics = $derived.by<MetricItem[]>(() => {
-		if (!dashboard) return [];
-
-		return [
-			{
-				label: 'Total de solicitações',
-				value: dashboard.summary.total,
-				iconName: 'queueSummary',
-				tone: 'indigo'
-			},
-			{
-				label: 'Abertas',
-				value: dashboard.summary.open,
-				iconName: 'queueChart',
-				tone: 'blue'
-			},
-			{
-				label: 'Encerradas',
-				value: dashboard.summary.closed,
-				iconName: 'check',
-				tone: 'green'
-			},
-			{
-				label: 'Atrasadas',
-				// `null` enquanto o SLA não estiver implementado.
-				value: dashboard.summary.overdue ?? '—',
-				iconName: 'warning',
-				tone: 'danger'
-			},
-			{
-				label: 'Sem responsável',
-				value: dashboard.summary.unassigned,
-				iconName: 'person',
-				tone: 'orange'
-			}
-		];
-	});
-
-	const statusColors = $derived.by<Record<DashboardStatusTone, string>>(() => ({
-		error: activePalette.statuses.error.color,
-		success: activePalette.statuses.success.color,
-		info: activePalette.statuses.info.color,
-		warning: activePalette.statuses.warning.color,
-		neutral: activePalette.statuses.neutral.color
-	}));
-
-	const priorityColors = $derived.by<Record<DashboardPriorityMetric['label'], string>>(() => ({
-		Crítica: statusColors.error,
-		Alta: statusColors.warning,
-		Média: statusColors.info,
-		Baixa: statusColors.success,
-		'Não priorizada': statusColors.neutral
-	}));
-
-	const categoryColors = $derived([
-		activePalette.secondary,
-		statusColors.success,
-		statusColors.warning,
-		statusColors.error,
-		activePalette.primary,
-		statusColors.neutral
-	]);
-
 	const priorityOrder: Record<DashboardPriorityMetric['label'], number> = {
 		Crítica: 0,
 		Alta: 1,
@@ -184,22 +121,6 @@
 		overdue: 'Atrasadas',
 		unassigned: 'Sem responsável'
 	} as const;
-
-	const categoriesByVolume = $derived.by(() =>
-		dashboard
-			? [...dashboard.byCategory].sort(
-					(left, right) => right.count - left.count || left.name.localeCompare(right.name)
-				)
-			: []
-	);
-
-	const prioritiesBySeverity = $derived.by(() =>
-		dashboard
-			? [...dashboard.byPriority].sort(
-					(left, right) => priorityOrder[left.label] - priorityOrder[right.label]
-				)
-			: []
-	);
 
 	const priorityFilterOptions = $derived.by(() =>
 		dashboard
@@ -240,15 +161,6 @@
 		return filters;
 	});
 
-	function repeatPalette(palette: string[], count: number): string[] {
-		return Array.from({ length: count }, (_, index) => palette[index % palette.length]);
-	}
-
-	function formatPeriod(period: string): string {
-		const [year, month] = period.split('-');
-		return `${month}/${year}`;
-	}
-
 	function formatDate(date: string): string {
 		const [year, month, day] = date.split('-');
 		return `${day}/${month}/${year}`;
@@ -264,7 +176,10 @@
 		<div>
 			<p class="eyebrow">Visão gerencial</p>
 			<h1>Dashboard de solicitações</h1>
-			<p>Acompanhe volume, situação e distribuição das demandas registradas no MAAT.</p>
+			<p>
+				Acompanhe o volume de solicitações, a saúde operacional e o comportamento da demanda no
+				período selecionado.
+			</p>
 		</div>
 	</header>
 
@@ -371,86 +286,30 @@
 				<p>{data.result.error.message}</p>
 				<Button variant="outline" onclick={() => invalidateAll()}>Tentar novamente</Button>
 			</section>
-		{:else if dashboard && dashboard.summary.total === 0}
-			<section class="state-card" aria-live="polite">
-				<h2>Nenhuma solicitação encontrada</h2>
-				<p>Não há solicitações para os filtros informados. Ajuste ou limpe os filtros.</p>
-				<a class="clear-filter" href={resolve('/(admin)/dashboard')} data-sveltekit-noscroll>
-					Limpar filtros
-				</a>
-			</section>
 		{:else if dashboard}
-			<MetricsSummary {metrics} />
+			<CurrentSituationSection summary={dashboard.summary} />
 
-			<div class="dashboard-charts">
-				<DashboardPanel
-					title="Solicitações abertas por mês"
-					description="Evolução do volume de novas solicitações ao longo do tempo."
-				>
-					<DashboardChart
-						type="line"
-						height={300}
-						labels={dashboard.openedOverTime.map((metric) => formatPeriod(metric.period))}
-						values={dashboard.openedOverTime.map((metric) => metric.count)}
-						colors={[activePalette.secondary]}
-						textColor={activePalette.textSecondary}
-						gridColor={activePalette.border}
-						ariaLabel="Quantidade de solicitações abertas por mês"
-					/>
-				</DashboardPanel>
-
-				<DashboardPanel
-					title="Solicitações por status"
-					description="Distribuição atual das solicitações no período selecionado, na ordem do fluxo."
-				>
-					<DashboardChart
-						type="bar"
-						horizontal
-						height={Math.max(360, dashboard.byStatus.length * 34)}
-						labels={dashboard.byStatus.map((metric) => metric.name)}
-						values={dashboard.byStatus.map((metric) => metric.count)}
-						colors={dashboard.byStatus.map((metric) => statusColors[metric.tone])}
-						textColor={activePalette.textSecondary}
-						gridColor={activePalette.border}
-						ariaLabel="Quantidade de solicitações por status"
-					/>
-				</DashboardPanel>
-
-				<div class="demand-profile-grid">
-					<DashboardPanel
-						title="Solicitações por categoria"
-						description="Categorias mais frequentes entre as solicitações do período."
-					>
-						<DashboardChart
-							type="bar"
-							horizontal
-							height={Math.max(340, categoriesByVolume.length * 36)}
-							labels={categoriesByVolume.map((metric) => metric.name)}
-							values={categoriesByVolume.map((metric) => metric.count)}
-							colors={repeatPalette(categoryColors, categoriesByVolume.length)}
-							textColor={activePalette.textSecondary}
-							gridColor={activePalette.border}
-							ariaLabel="Quantidade de solicitações por categoria"
-						/>
-					</DashboardPanel>
-
-					<DashboardPanel
-						title="Distribuição por prioridade"
-						description="Inclui as solicitações que ainda não foram priorizadas."
-					>
-						<DashboardChart
-							type="doughnut"
-							height={Math.max(340, categoriesByVolume.length * 36)}
-							labels={prioritiesBySeverity.map((metric) => metric.label)}
-							values={prioritiesBySeverity.map((metric) => metric.count)}
-							colors={prioritiesBySeverity.map((metric) => priorityColors[metric.label])}
-							textColor={activePalette.textSecondary}
-							gridColor={activePalette.border}
-							ariaLabel="Quantidade de solicitações por prioridade"
-						/>
-					</DashboardPanel>
-				</div>
-			</div>
+			{#if dashboard.indicators}
+				<OverviewSection indicators={dashboard.indicators} />
+				<OperationalSection
+					operational={dashboard.indicators.operational}
+					settings={dashboard.indicators.settings}
+				/>
+				<StrategicSection
+					strategic={dashboard.indicators.strategic}
+					granularity={dashboard.indicators.period.granularity}
+					palette={activePalette}
+				/>
+			{:else}
+				<section class="state-card" aria-live="polite">
+					<h2>Indicadores indisponíveis</h2>
+					<p>
+						Não foi possível exibir os indicadores do período. A situação atual continua disponível
+						acima.
+					</p>
+					<Button variant="outline" onclick={() => invalidateAll()}>Tentar novamente</Button>
+				</section>
+			{/if}
 		{/if}
 	</div>
 </div>
@@ -648,23 +507,6 @@
 		}
 	}
 
-	.dashboard-charts {
-		display: flex;
-		flex-direction: column;
-		gap: var(--spacing-md);
-	}
-
-	.demand-profile-grid {
-		display: grid;
-		grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr);
-		gap: var(--spacing-md);
-		align-items: stretch;
-	}
-
-	.demand-profile-grid :global(.panel) {
-		height: 100%;
-	}
-
 	.state-card {
 		display: flex;
 		flex-direction: column;
@@ -697,10 +539,6 @@
 	}
 
 	@media (max-width: 760px) {
-		.demand-profile-grid {
-			grid-template-columns: 1fr;
-		}
-
 		.filters {
 			grid-template-columns: 1fr;
 		}

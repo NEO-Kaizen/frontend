@@ -64,6 +64,17 @@ export function formatPeriodLabel(period: string, granularity: DashboardGranular
 	return day && month ? `${day}/${month}` : period;
 }
 
+// Período efetivo dos indicadores (ISO UTC) → "01/10/2026 a 31/10/2026".
+// Usa a data UTC, como o backend: no fuso local, 00:00Z cairia no dia anterior.
+export function formatPeriodRange(startAt: string, endAt: string): string {
+	return `${formatUtcDate(startAt)} a ${formatUtcDate(endAt)}`;
+}
+
+function formatUtcDate(isoDate: string): string {
+	const [year, month, day] = isoDate.slice(0, 10).split('-');
+	return `${day}/${month}/${year}`;
+}
+
 // Complemento de títulos e descrições: "por dia", "por semana" ou "por mês".
 export function formatGranularityLabel(granularity: DashboardGranularity): string {
 	return GRANULARITY_LABELS[granularity];
