@@ -173,7 +173,7 @@
 		</tr>
 	</thead>
 	<tbody>
-		{#each labels as label, index (label)}
+		{#each labels as label, index (index)}
 			<tr>
 				<th scope="row">{label}</th>
 				{#each series as item (item.label)}

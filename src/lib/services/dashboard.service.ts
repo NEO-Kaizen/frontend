@@ -213,8 +213,19 @@ function isRate(value: unknown): value is number {
 	return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1;
 }
 
+// ISO 8601 UTC do contrato (`2026-11-20T14:22:45.736Z`). `Date.parse` sozinho
+// aceita formatos soltos (`2026`) e datas inexistentes (`2026-02-30`): o
+// formato é conferido por regex e a data, pela volta via `toISOString()`.
+const ISO_UTC_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
+
 function isIsoDate(value: unknown): value is string {
-	return typeof value === 'string' && !Number.isNaN(Date.parse(value));
+	if (typeof value !== 'string' || !ISO_UTC_PATTERN.test(value)) return false;
+
+	const time = Date.parse(value);
+	if (Number.isNaN(time)) return false;
+
+	// Compara até os segundos — a fração de milissegundos pode ter 1 a 3 dígitos.
+	return new Date(time).toISOString().slice(0, 19) === value.slice(0, 19);
 }
 
 function isOneOf(value: unknown, options: readonly string[]): boolean {

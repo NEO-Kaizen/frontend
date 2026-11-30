@@ -84,6 +84,8 @@ describe('parseDashboardIndicators', () => {
 		['contagem negativa', { overview: { ...indicators.overview, created: -1 } }],
 		['granularidade desconhecida', { period: { ...indicators.period, granularity: 'year' } }],
 		['data inválida', { period: { ...indicators.period, endAt: 'ontem' } }],
+		['data fora do formato ISO', { period: { ...indicators.period, endAt: '2026' } }],
+		['data inexistente', { period: { ...indicators.period, endAt: '2026-02-30T00:00:00.000Z' } }],
 		[
 			'item de gráfico fora do contrato',
 			{ strategic: { ...indicators.strategic, categoryPareto: [{ id: null, name: 'Automação' }] } }

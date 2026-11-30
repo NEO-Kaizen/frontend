@@ -21,8 +21,14 @@
 	const dashboard = $derived(data.result.ok ? data.result.data : null);
 	const activePalette = $derived(data.portalConfig.theme[getThemeMode()]);
 
+	// Sem SLA configurado não há como calcular atrasos: a opção "Atrasadas"
+	// fica desabilitada (exceto se já estiver aplicada, para poder ser trocada).
+	const isSlaUnavailable = $derived(dashboard?.indicators?.sla === null);
+
 	// Assinatura do conjunto de resultados: quando muda, a altura do bloco é
-	// animada do valor antigo ao novo em vez de saltar.
+	// animada do valor antigo ao novo em vez de saltar. Usa um número do
+	// resultado (e não `period.endAt`, que sem data final é o instante da
+	// consulta) para não animar a cada recarga com os mesmos dados.
 	const resultKey = $derived(
 		[
 			data.filters.from,
@@ -31,7 +37,7 @@
 			data.filters.statusId,
 			data.filters.categoryId,
 			data.filters.priorityId,
-			dashboard?.indicators?.period.endAt
+			dashboard?.indicators?.overview.created
 		].join('|')
 	);
 
@@ -206,7 +212,13 @@
 				<option value="">Todas as situações</option>
 				<option value="open" selected={data.filters.situation === 'open'}>Abertas</option>
 				<option value="closed" selected={data.filters.situation === 'closed'}>Encerradas</option>
-				<option value="overdue" selected={data.filters.situation === 'overdue'}>Atrasadas</option>
+				<option
+					value="overdue"
+					selected={data.filters.situation === 'overdue'}
+					disabled={isSlaUnavailable && data.filters.situation !== 'overdue'}
+				>
+					{isSlaUnavailable ? 'Atrasadas (requer SLA)' : 'Atrasadas'}
+				</option>
 				<option value="unassigned" selected={data.filters.situation === 'unassigned'}>
 					Sem responsável
 				</option>
