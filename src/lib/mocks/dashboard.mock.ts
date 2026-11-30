@@ -1,13 +1,14 @@
 import type {
 	DashboardApiResponse,
 	DashboardCategoryMetric,
-	DashboardCauseMetric,
+	DashboardCategoryParetoMetric,
 	DashboardFlowPoint,
 	DashboardGranularity,
 	DashboardOperationalMetrics,
 	DashboardOverview,
 	DashboardPriorityMetric,
 	DashboardQuery,
+	DashboardServiceTimes,
 	DashboardSlaMetrics,
 	DashboardStatusMetric
 } from '$lib/types/dashboard';
@@ -17,7 +18,8 @@ import { ApiError } from '$lib/types/result';
 // fictícios e gerados de forma determinística a partir de uma semente; os
 // indicadores são calculados como o backend deve calcular.
 
-// Alterna entre "SLA implementado" e "SLA não configurado" (P9).
+// Alterna entre "SLA implementado" e "SLA não configurado" (o SLA está em
+// desenvolvimento por outro time; até lá o backend retorna `sla: null`).
 const MOCK_SLA_ENABLED = true;
 const MOCK_REQUEST_COUNT = 160;
 const MOCK_HISTORY_DAYS = 210;
@@ -53,16 +55,6 @@ const categories = [
 	{ id: 5, name: 'Análise de dados' }
 ] as const satisfies ReadonlyArray<Omit<DashboardCategoryMetric, 'count'>>;
 
-const causes = [
-	{ id: 1, name: 'Processo manual' },
-	{ id: 2, name: 'Retrabalho' },
-	{ id: 3, name: 'Falta de integração' },
-	{ id: 4, name: 'Erro de dados' },
-	{ id: 5, name: 'Exigência regulatória' }
-] as const;
-
-const NO_CAUSE_NAME = 'Sem causa informada';
-
 const priorities = [
 	{ id: 1, label: 'Baixa' },
 	{ id: 2, label: 'Média' },
@@ -96,8 +88,7 @@ type MockFilterKey = 'situation' | 'status' | 'category' | 'priority';
 const FILTERS_BY_AREA = {
 	indicators: ['category', 'priority'],
 	priorityChart: ['situation', 'status', 'category'],
-	categoryChart: ['situation', 'status', 'priority'],
-	causesChart: ['situation', 'status', 'category', 'priority'],
+	categoryPareto: ['situation', 'status', 'priority'],
 	legacyCharts: ['situation', 'status', 'category', 'priority']
 } as const satisfies Record<string, readonly MockFilterKey[]>;
 
@@ -110,10 +101,10 @@ interface MockDashboardRequest {
 	createdAt: number;
 	categoryId: number;
 	priority: PriorityLabel;
-	causeId: number | null;
 	// Transições em ordem cronológica; a primeira é a criação.
 	statusHistory: MockStatusEntry[];
 	firstAssignedAt: number | null;
+	// Registro da triagem (primeira tratativa = primeira resposta).
 	firstResponseAt: number | null;
 	dueAt: number | null;
 	// Instantes de qualquer atualização registrada (status, atribuição, notas).
@@ -161,9 +152,7 @@ export async function getDashboardMock(query: DashboardQuery): Promise<Dashboard
 		summary: buildSummary(now),
 		byStatus: countByStatus(legacyRequests, now),
 		byPriority: countByPriority(legacyRequests),
-		byCategory: countByCategory(
-			pick('categoryChart').filter((request) => isInPeriod(request.createdAt, period))
-		),
+		byCategory: countByCategory(legacyRequests),
 		openedOverTime: countOpenedByMonth(legacyRequests),
 		period: {
 			startAt: new Date(period.startAt).toISOString(),
@@ -176,6 +165,7 @@ export async function getDashboardMock(query: DashboardQuery): Promise<Dashboard
 		},
 		overview: buildOverview(indicatorRequests, period),
 		sla: MOCK_SLA_ENABLED ? buildSla(indicatorRequests, period) : null,
+		serviceTimes: buildServiceTimes(indicatorRequests, period),
 		operational: buildOperational(indicatorRequests, period),
 		strategic: {
 			inflowVsCompletion: buildInflowVsCompletion(indicatorRequests, period, granularity),
@@ -186,8 +176,8 @@ export async function getDashboardMock(query: DashboardQuery): Promise<Dashboard
 			priorityCreated: countByPriority(
 				pick('priorityChart').filter((request) => isInPeriod(request.createdAt, period))
 			),
-			causesPareto: buildCausesPareto(
-				pick('causesChart').filter((request) => isInPeriod(request.createdAt, period))
+			categoryPareto: buildCategoryPareto(
+				pick('categoryPareto').filter((request) => isInPeriod(request.createdAt, period))
 			)
 		}
 	};
@@ -331,11 +321,18 @@ function buildOverview(items: MockDashboardRequest[], period: MockPeriod): Dashb
 	};
 }
 
-function buildSla(items: MockDashboardRequest[], period: MockPeriod): DashboardSlaMetrics {
-	const completed = items.flatMap((request) => {
+// Concluídas no período, com a data de conclusão já resolvida.
+function listCompletedInPeriod(items: MockDashboardRequest[], period: MockPeriod) {
+	return items.flatMap((request) => {
 		const completedAt = getCompletedAt(request, period.endAt);
-		return isInPeriod(completedAt, period) ? [{ request, completedAt: completedAt as number }] : [];
+		return completedAt !== null && isInPeriod(completedAt, period)
+			? [{ request, completedAt }]
+			: [];
 	});
+}
+
+function buildSla(items: MockDashboardRequest[], period: MockPeriod): DashboardSlaMetrics {
+	const completed = listCompletedInPeriod(items, period);
 	const withSla = completed.filter(({ request }) => request.dueAt !== null);
 	const onTime = withSla.filter(({ request, completedAt }) => completedAt <= (request.dueAt ?? 0));
 	const alertLimit = period.endAt + SLA_ALERT_WINDOW_MS;
@@ -351,7 +348,17 @@ function buildSla(items: MockDashboardRequest[], period: MockPeriod): DashboardS
 				request.dueAt !== null &&
 				request.dueAt > period.endAt &&
 				request.dueAt <= alertLimit
-		).length,
+		).length
+	};
+}
+
+function buildServiceTimes(
+	items: MockDashboardRequest[],
+	period: MockPeriod
+): DashboardServiceTimes {
+	const completed = listCompletedInPeriod(items, period);
+
+	return {
 		averageHandlingMs: toAverage(
 			completed
 				.filter(({ request }) => request.firstAssignedAt !== null)
@@ -413,29 +420,17 @@ function buildInflowVsCompletion(
 	return [...points.values()];
 }
 
-function buildCausesPareto(items: MockDashboardRequest[]): DashboardCauseMetric[] {
-	const counts = new Map<number | null, number>();
-	for (const request of items) increment(counts, request.causeId);
-
-	const ranked = [...counts.entries()]
-		.map(([id, count]) => ({
-			id,
-			name: causes.find((cause) => cause.id === id)?.name ?? NO_CAUSE_NAME,
-			count
-		}))
-		.sort(
-			(left, right) =>
-				Number(left.id === null) - Number(right.id === null) ||
-				right.count - left.count ||
-				left.name.localeCompare(right.name)
-		);
+function buildCategoryPareto(items: MockDashboardRequest[]): DashboardCategoryParetoMetric[] {
+	const ranked = countByCategory(items).sort(
+		(left, right) => right.count - left.count || left.name.localeCompare(right.name)
+	);
 
 	let accumulated = 0;
-	return ranked.map((cause) => {
-		accumulated += cause.count;
+	return ranked.map((category) => {
+		accumulated += category.count;
 		return {
-			...cause,
-			share: roundRate(cause.count / items.length),
+			...category,
+			share: roundRate(category.count / items.length),
 			cumulativeShare: roundRate(accumulated / items.length)
 		};
 	});
@@ -548,13 +543,15 @@ function createMockRequest(random: () => number, now: number): MockDashboardRequ
 	const createdAt = roundToMinute(now - random() * MOCK_HISTORY_DAYS * DAY_MS);
 	const priority = pickOne(random, PRIORITY_LABELS);
 	const statusHistory = createStatusHistory(random, createdAt, now);
-	const triage = statusHistory.find((entry) => entry.status.id === statuses.triage.id);
-	const movedPastTriage = statusHistory.length > 2;
+	const triageIndex = statusHistory.findIndex((entry) => entry.status.id === statuses.triage.id);
+	const triage = statusHistory[triageIndex];
+	// A triagem é registrada ao sair de "Em triagem" (status de saída).
+	const triageExit = triageIndex >= 0 ? statusHistory[triageIndex + 1] : undefined;
 	const firstAssignedAt =
-		triage && (movedPastTriage || random() > 0.35)
+		triage && (triageExit || random() > 0.35)
 			? triage.at + roundToMinute(random() * HOUR_MS * 6)
 			: null;
-	const firstResponseAt = triage ? triage.at + roundToMinute(random() * DAY_MS * 0.5) : null;
+	const firstResponseAt = triageExit?.at ?? null;
 	const slaDuration = SLA_BY_PRIORITY[priority];
 
 	const activityAt = [
@@ -574,9 +571,8 @@ function createMockRequest(random: () => number, now: number): MockDashboardRequ
 
 	return {
 		createdAt,
-		categoryId: pickOne(random, categories).id,
+		categoryId: pickWeighted(random, categories, [5, 3, 1, 2]).id,
 		priority,
-		causeId: random() < 0.12 ? null : pickWeighted(random, causes, [5, 3, 2, 1, 1]).id,
 		statusHistory,
 		firstAssignedAt: firstAssignedAt !== null && firstAssignedAt <= now ? firstAssignedAt : null,
 		firstResponseAt: firstResponseAt !== null && firstResponseAt <= now ? firstResponseAt : null,

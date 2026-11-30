@@ -2,7 +2,7 @@ import { dev } from '$app/environment';
 import { getDashboard as getDashboardApi } from '$lib/api/dashboard.api';
 import type {
 	DashboardApiResponse,
-	DashboardCauseMetric,
+	DashboardCategoryParetoMetric,
 	DashboardFlowPoint,
 	DashboardIndicators,
 	DashboardOperationalMetrics,
@@ -11,6 +11,7 @@ import type {
 	DashboardPriorityMetric,
 	DashboardQuery,
 	DashboardResponse,
+	DashboardServiceTimes,
 	DashboardSettings,
 	DashboardSlaMetrics,
 	DashboardStatusMetric,
@@ -50,7 +51,7 @@ export async function loadDashboard(
 }
 
 function toDashboardResponse(raw: DashboardApiResponse): DashboardResponse {
-	const { period, settings, overview, sla, operational, strategic, ...current } = raw;
+	const { period, settings, overview, sla, serviceTimes, operational, strategic, ...current } = raw;
 
 	return {
 		...current,
@@ -59,6 +60,7 @@ function toDashboardResponse(raw: DashboardApiResponse): DashboardResponse {
 			settings,
 			overview,
 			sla,
+			serviceTimes,
 			operational,
 			strategic
 		})
@@ -71,12 +73,13 @@ function toDashboardResponse(raw: DashboardApiResponse): DashboardResponse {
 export function parseDashboardIndicators(raw: unknown): DashboardIndicators | null {
 	if (!isRecord(raw)) return null;
 
-	const { period, settings, overview, sla, operational, strategic } = raw;
+	const { period, settings, overview, sla, serviceTimes, operational, strategic } = raw;
 	const isValid =
 		isPeriod(period) &&
 		isSettings(settings) &&
 		isOverview(overview) &&
 		(sla === null || isSla(sla)) &&
+		isServiceTimes(serviceTimes) &&
 		isOperational(operational) &&
 		isStrategic(strategic);
 
@@ -87,7 +90,7 @@ export function parseDashboardIndicators(raw: unknown): DashboardIndicators | nu
 		return null;
 	}
 
-	return { period, settings, overview, sla, operational, strategic };
+	return { period, settings, overview, sla, serviceTimes, operational, strategic };
 }
 
 function isPeriod(value: unknown): value is DashboardPeriod {
@@ -123,7 +126,13 @@ function isSla(value: unknown): value is DashboardSlaMetrics {
 		isCount(value.completedOnTime) &&
 		isNullable(value.complianceRate, isRate) &&
 		isCount(value.completedLate) &&
-		isCount(value.atRisk) &&
+		isCount(value.atRisk)
+	);
+}
+
+function isServiceTimes(value: unknown): value is DashboardServiceTimes {
+	return (
+		isRecord(value) &&
 		isNullable(value.averageHandlingMs, isCount) &&
 		isNullable(value.averageFirstResponseMs, isCount) &&
 		isNullable(value.averageResolutionMs, isCount)
@@ -147,7 +156,7 @@ function isStrategic(value: unknown): value is DashboardStrategicMetrics {
 		isArrayOf(value.inflowVsCompletion, isFlowPoint) &&
 		isArrayOf(value.statusAtPeriodEnd, isStatusMetric) &&
 		isArrayOf(value.priorityCreated, isPriorityMetric) &&
-		isArrayOf(value.causesPareto, isCauseMetric)
+		isArrayOf(value.categoryPareto, isCategoryParetoMetric)
 	);
 }
 
@@ -180,10 +189,10 @@ function isPriorityMetric(value: unknown): value is DashboardPriorityMetric {
 	);
 }
 
-function isCauseMetric(value: unknown): value is DashboardCauseMetric {
+function isCategoryParetoMetric(value: unknown): value is DashboardCategoryParetoMetric {
 	return (
 		isRecord(value) &&
-		isNullable(value.id, (id) => typeof id === 'number') &&
+		typeof value.id === 'number' &&
 		typeof value.name === 'string' &&
 		isCount(value.count) &&
 		isRate(value.share) &&

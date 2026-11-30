@@ -21,7 +21,9 @@ const indicators: DashboardIndicators = {
 		completedOnTime: 23,
 		complianceRate: 0.8214,
 		completedLate: 5,
-		atRisk: 4,
+		atRisk: 4
+	},
+	serviceTimes: {
 		averageHandlingMs: 183_600_000,
 		averageFirstResponseMs: null,
 		averageResolutionMs: 262_800_000
@@ -33,9 +35,7 @@ const indicators: DashboardIndicators = {
 			{ id: 3, name: 'Em triagem', tone: 'info', closesRequest: false, count: 12 }
 		],
 		priorityCreated: [{ id: null, label: 'Não priorizada', count: 9 }],
-		causesPareto: [
-			{ id: null, name: 'Sem causa informada', count: 13, share: 1, cumulativeShare: 1 }
-		]
+		categoryPareto: [{ id: 1, name: 'Automação', count: 13, share: 1, cumulativeShare: 1 }]
 	}
 };
 
@@ -69,6 +69,7 @@ describe('parseDashboardIndicators', () => {
 		};
 
 		expect(parseDashboardIndicators(withoutSla)?.sla).toBeNull();
+		expect(parseDashboardIndicators(withoutSla)?.serviceTimes).toEqual(indicators.serviceTimes);
 	});
 
 	it('torna os indicadores indisponíveis quando um bloco está ausente', () => {
@@ -85,7 +86,7 @@ describe('parseDashboardIndicators', () => {
 		['data inválida', { period: { ...indicators.period, endAt: 'ontem' } }],
 		[
 			'item de gráfico fora do contrato',
-			{ strategic: { ...indicators.strategic, causesPareto: [{ id: 1, name: 'X' }] } }
+			{ strategic: { ...indicators.strategic, categoryPareto: [{ id: null, name: 'Automação' }] } }
 		]
 	])('rejeita %s', (_case, override) => {
 		expect(parseDashboardIndicators({ ...indicators, ...override })).toBeNull();

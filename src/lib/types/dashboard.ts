@@ -83,6 +83,11 @@ export interface DashboardSlaMetrics {
 	complianceRate: number | null;
 	completedLate: number;
 	atRisk: number;
+}
+
+// Tempos médios: não dependem do SLA e são retornados sempre. A primeira
+// resposta é o registro da triagem.
+export interface DashboardServiceTimes {
 	averageHandlingMs: number | null;
 	averageFirstResponseMs: number | null;
 	averageResolutionMs: number | null;
@@ -103,8 +108,9 @@ export interface DashboardFlowPoint {
 	completed: number;
 }
 
-export interface DashboardCauseMetric {
-	id: number | null;
+// Pareto por categoria (a "causa" do RF03 é a categoria vigente).
+export interface DashboardCategoryParetoMetric {
+	id: number;
 	name: string;
 	count: number;
 	share: number;
@@ -115,7 +121,7 @@ export interface DashboardStrategicMetrics {
 	inflowVsCompletion: DashboardFlowPoint[];
 	statusAtPeriodEnd: DashboardStatusMetric[];
 	priorityCreated: DashboardPriorityMetric[];
-	causesPareto: DashboardCauseMetric[];
+	categoryPareto: DashboardCategoryParetoMetric[];
 }
 
 // `sla === null`: SLA ainda não implementado/configurado.
@@ -124,6 +130,7 @@ export interface DashboardIndicators {
 	settings: DashboardSettings;
 	overview: DashboardOverview;
 	sla: DashboardSlaMetrics | null;
+	serviceTimes: DashboardServiceTimes;
 	operational: DashboardOperationalMetrics;
 	strategic: DashboardStrategicMetrics;
 }
@@ -135,6 +142,7 @@ export interface DashboardApiResponse extends Omit<DashboardResponse, 'indicator
 	settings?: unknown;
 	overview?: unknown;
 	sla?: unknown;
+	serviceTimes?: unknown;
 	operational?: unknown;
 	strategic?: unknown;
 }

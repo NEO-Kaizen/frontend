@@ -46,14 +46,12 @@ describe('mock do dashboard', () => {
 		expect(filtered.operational).toEqual(unfiltered.operational);
 	});
 
-	it('aplica categoria aos indicadores, mas não ao gráfico por categoria', async () => {
-		const unfiltered = await getDashboardMock({});
-		const filtered = await getDashboardMock({ categoryId: '1' });
+	it('aplica categoria aos indicadores, mas não ao Pareto por categoria', async () => {
+		const unfiltered = await loadIndicators();
+		const filtered = await loadIndicators({ categoryId: '1' });
 
-		expect(filtered.byCategory).toEqual(unfiltered.byCategory);
-		expect(parseDashboardIndicators(filtered)?.overview.created).toBeLessThan(
-			parseDashboardIndicators(unfiltered)?.overview.created ?? 0
-		);
+		expect(filtered.strategic.categoryPareto).toEqual(unfiltered.strategic.categoryPareto);
+		expect(filtered.overview.created).toBeLessThan(unfiltered.overview.created);
 	});
 
 	it('não aplica prioridade ao gráfico por prioridade', async () => {
@@ -70,14 +68,18 @@ describe('mock do dashboard', () => {
 		expect(indicators.strategic.inflowVsCompletion).toHaveLength(10);
 	});
 
-	it('ordena o Pareto por volume, com "sem causa" por último e acumulado até 100%', async () => {
-		const { causesPareto } = (await loadIndicators()).strategic;
-		const withCause = causesPareto.filter((cause) => cause.id !== null);
+	it('ordena o Pareto por categoria por volume, com acumulado até 100%', async () => {
+		const { categoryPareto } = (await loadIndicators()).strategic;
+		const counts = categoryPareto.map((category) => category.count);
 
-		expect(withCause.map((cause) => cause.count)).toEqual(
-			[...withCause.map((cause) => cause.count)].sort((left, right) => right - left)
-		);
-		expect(causesPareto.at(-1)?.cumulativeShare).toBe(1);
+		expect(counts).toEqual([...counts].sort((left, right) => right - left));
+		expect(categoryPareto.at(-1)?.cumulativeShare).toBe(1);
+	});
+
+	it('mede a primeira resposta pelo registro da triagem', async () => {
+		const { serviceTimes } = await loadIndicators();
+
+		expect(serviceTimes.averageFirstResponseMs).toBeGreaterThan(0);
 	});
 
 	it('rejeita intervalo invertido com 400', async () => {
