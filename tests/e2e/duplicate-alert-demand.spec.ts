@@ -3,6 +3,7 @@ import {
 	DUPLICATE_CHECK_PATH,
 	DUPLICATE_CHECK_ROUTE,
 	DUPLICATE_RESPONSES,
+	mockDuplicateCheckResponse,
 	mockDuplicateRoutes
 } from './support/duplicates';
 
@@ -165,7 +166,7 @@ test.describe('RF16 — Alerta de duplicidade na aba de Demanda', () => {
 		}
 	});
 
-	test('média mostra Características em comum inline com aria-live e não bloqueia', async ({
+	test('média mostra Características em comum inline com anúncio aria-live e não bloqueia', async ({
 		page
 	}) => {
 		const requests = checkRequests(page);
@@ -175,12 +176,19 @@ test.describe('RF16 — Alerta de duplicidade na aba de Demanda', () => {
 		await nextButton(page).click();
 
 		const alert = page.getByRole('region', { name: 'Características em comum' });
+		const announcement = page.locator('.duplicate-announcement');
 		await expect(page.getByRole('heading', { name: 'Informações Operacionais' })).toBeVisible();
 		await expect(alert).toBeVisible();
 		await expect(page.getByRole('dialog')).toHaveCount(0);
 		await expect(page.getByRole('heading', { name: 'Características em comum' })).toBeVisible();
 		await expect(alert.locator('ul > li')).toHaveCount(4);
-		await expect(alert.locator('xpath=ancestor::*[@aria-live="polite"]')).toHaveCount(1);
+		await expect(announcement).toHaveText(
+			'Encontramos 4 solicitações com características em comum.'
+		);
+		await expect(announcement).toHaveAttribute('role', 'status');
+		await expect(announcement).toHaveAttribute('aria-live', 'polite');
+		await expect(announcement).toHaveAttribute('aria-atomic', 'true');
+		await expect(announcement).toHaveClass(/sr-only/);
 		expect(requests).toHaveLength(1);
 
 		const [firstItem] = DUPLICATE_RESPONSES.medium.items;
@@ -205,9 +213,16 @@ test.describe('RF16 — Alerta de duplicidade na aba de Demanda', () => {
 		await expect(alert).toBeVisible();
 		expect(requests).toHaveLength(1);
 
+		await page.getByRole('button', { name: /Etapa 1: Identificação/ }).click();
+		await expect(alert).toBeHidden();
+		await expect(announcement).toHaveText('');
+
 		await page.getByRole('button', { name: /Etapa 2: Demanda/ }).click();
 		await expect(page.getByRole('heading', { name: 'Identificação da Demanda' })).toBeVisible();
 		await expect(alert).toBeVisible();
+		await expect(announcement).toHaveText(
+			'Encontramos 4 solicitações com características em comum.'
+		);
 
 		await nextButton(page).click();
 		await expect(page.getByRole('heading', { name: 'Informações Operacionais' })).toBeVisible();
@@ -240,6 +255,38 @@ test.describe('RF16 — Alerta de duplicidade na aba de Demanda', () => {
 		await expect(page.getByRole('heading', { name: 'Informações Operacionais' })).toBeVisible();
 		expect(requests).toHaveLength(1);
 	});
+
+	const invalidDuplicateResponses = [
+		{
+			name: 'item fora do contrato',
+			body: {
+				confidence: 'high',
+				items: [{ ...DUPLICATE_RESPONSES.medium.items[0], period: '2026-Q9' }]
+			}
+		},
+		{
+			name: 'confidence fora do contrato',
+			body: { confidence: 'critical', items: [] }
+		},
+		{
+			name: 'items não-array',
+			body: { confidence: 'high', items: null }
+		}
+	];
+
+	for (const scenario of invalidDuplicateResponses) {
+		test(`resposta 200 com ${scenario.name} degrada e permite continuar`, async ({ page }) => {
+			const requests = checkRequests(page);
+			await mockDuplicateCheckResponse(page, scenario.body);
+			await openDemandStep(page);
+			await nextButton(page).click();
+
+			await expect(page.getByRole('heading', { name: 'Informações Operacionais' })).toBeVisible();
+			await expect(page.getByRole('dialog')).toHaveCount(0);
+			await expect(page.getByText('Características em comum')).toHaveCount(0);
+			expect(requests).toHaveLength(1);
+		});
+	}
 
 	test('não consulta duplicidade antes de validar a aba de Demanda', async ({ page }) => {
 		const requests = checkRequests(page);

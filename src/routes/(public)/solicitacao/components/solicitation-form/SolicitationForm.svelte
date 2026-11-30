@@ -109,6 +109,16 @@
 	const mediumConfidenceItems = $derived(
 		activeDuplicateAlert?.action === 'warn' ? activeDuplicateAlert.items : []
 	);
+	const hasMediumAlert = $derived(currentStep > 1 && mediumConfidenceItems.length > 0);
+	const mediumAnnouncement = $derived.by(() => {
+		if (!hasMediumAlert) return '';
+
+		const count = mediumConfidenceItems.length;
+
+		return count === 1
+			? 'Encontramos 1 solicitação com características em comum.'
+			: `Encontramos ${count} solicitações com características em comum.`;
+	});
 
 	let copyTimeout: ReturnType<typeof setTimeout> | undefined;
 
@@ -689,16 +699,18 @@
 				</div>
 			</div>
 		{:else}
-			<div
-				class="duplicate-live"
-				class:has-alert={currentStep > 1 && mediumConfidenceItems.length > 0}
+			<span
+				class="sr-only duplicate-announcement"
+				role="status"
 				aria-live="polite"
 				aria-atomic="true"
 			>
-				{#if currentStep > 1 && mediumConfidenceItems.length > 0}
-					<DuplicateAlert duplicateRequests={mediumConfidenceItems} />
-				{/if}
-			</div>
+				{mediumAnnouncement}
+			</span>
+
+			{#if hasMediumAlert}
+				<DuplicateAlert duplicateRequests={mediumConfidenceItems} />
+			{/if}
 
 			<div hidden={currentStep !== 1}>
 				<StepIdentification
@@ -798,14 +810,6 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--spacing-lg);
-	}
-
-	.duplicate-live {
-		display: contents;
-	}
-
-	.duplicate-live.has-alert {
-		display: block;
 	}
 
 	.form-actions {

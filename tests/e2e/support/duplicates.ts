@@ -112,3 +112,20 @@ export async function mockDuplicateRoutes(
 		await registerDuplicateRoute(page, DUPLICATE_TRACKING_ROUTE, 'GET', tracking);
 	}
 }
+
+// Resposta crua do POST de duplicidade — usada para provar que o parser do
+// service degrada corretamente quando o corpo foge do contrato.
+export async function mockDuplicateCheckResponse(page: Page, body: unknown): Promise<void> {
+	await page.route(DUPLICATE_CHECK_ROUTE, async (route) => {
+		if (route.request().method() !== 'POST') {
+			await route.fallback();
+			return;
+		}
+
+		await route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			body: JSON.stringify(body)
+		});
+	});
+}
