@@ -2,34 +2,33 @@
 	import type { DuplicateAlertItem } from '$lib/types/duplicate';
 
 	interface Props {
-		items: DuplicateAlertItem[];
+		relatedRequests: DuplicateAlertItem[];
 	}
 
-	let { items }: Props = $props();
+	let { relatedRequests }: Props = $props();
 </script>
 
-{#if items.length > 0}
+{#if relatedRequests.length > 0}
 	<section class="related-requests" aria-labelledby="related-requests-heading">
 		<h2 id="related-requests-heading">Solicitações com características em comum</h2>
-		<p class="explanation">Outras solicitações podem tratar de necessidades semelhantes.</p>
 
-		<ul class="related-list">
-			{#each items.slice(0, 5) as item (item.publicId)}
+		<ul class="related-list" role="list">
+			{#each relatedRequests as relatedRequest (relatedRequest.publicId)}
 				<li class="related-item">
-					<h3>{item.title}</h3>
-					<p class="summary">{item.summary}</p>
+					<h3>{relatedRequest.title}</h3>
+					<p class="summary">{relatedRequest.summary}</p>
 					<dl class="metadata">
 						<div>
 							<dt>Categoria</dt>
-							<dd>{item.category}</dd>
+							<dd>{relatedRequest.category}</dd>
 						</div>
 						<div>
 							<dt>Status</dt>
-							<dd>{item.status}</dd>
+							<dd>{relatedRequest.status}</dd>
 						</div>
 						<div>
 							<dt>Período</dt>
-							<dd>{item.period}</dd>
+							<dd>{relatedRequest.period}</dd>
 						</div>
 					</dl>
 				</li>
@@ -49,17 +48,10 @@
 	}
 
 	h2 {
-		margin: 0 0 8px;
+		margin: 0 0 var(--spacing-md);
 		color: var(--heading-color);
 		font-family: var(--font-montserrat);
 		font-size: 18px;
-	}
-
-	.explanation {
-		margin: 0 0 var(--spacing-md);
-		color: var(--gray);
-		font-size: 14px;
-		line-height: 1.5;
 	}
 
 	.related-list {
@@ -79,7 +71,7 @@
 	}
 
 	h3 {
-		margin: 0 0 8px;
+		margin: 0 0 var(--spacing-sm);
 		font-size: 15px;
 		font-weight: 700;
 		color: var(--heading-color);
@@ -97,7 +89,7 @@
 	.metadata {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 8px var(--spacing-lg);
+		gap: var(--spacing-sm) var(--spacing-lg);
 		margin: 0;
 	}
 

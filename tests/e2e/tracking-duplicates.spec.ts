@@ -3,21 +3,32 @@ import {
 	expect,
 	test,
 	type BrowserContext,
+	type Locator,
 	type Page,
 	type Request,
+	type Response,
 	type Route
 } from '@playwright/test';
+import { E2E_MOCK_API_URL } from './support/mock-api';
 import {
-	DUPLICATE_API_URL,
 	DUPLICATE_ERROR,
+	DUPLICATE_ITEM_KEYS,
 	DUPLICATE_RESPONSES,
-	DUPLICATE_TRACKING_ROUTE
+	DUPLICATE_TRACKING_ROUTE,
+	mockDuplicateRoutes
 } from './support/duplicates';
+import type { DuplicateAlertItem } from '../../src/lib/types/duplicate';
+import type {
+	PublicRequestDetails,
+	RequesterRequestDetails
+} from '../../src/lib/types/requester-tracking';
 
 const PROTOCOL = 'MAAT-8K3P-9X2M';
 const TRACKING_URL = `/acompanhar/${PROTOCOL}`;
 const SECTION_NAME = 'Solicitações com características em comum';
-const apiOrigin = new URL(DUPLICATE_API_URL);
+const DUPLICATE_REQUEST_PATTERN = /\/requests\/[^/]+\/duplicates$/;
+const TRACKING_RESPONSE_PATTERN = /\/requests\/[^/]+\/tracking$/;
+const apiOrigin = new URL(E2E_MOCK_API_URL);
 const frontendOrigin = `http://localhost:${process.env.E2E_FRONTEND_PORT ?? 5173}`;
 
 // Os testes usam duas origens locais. Mesmo com mocks do Playwright, o browser
@@ -40,19 +51,6 @@ async function fulfillApi(route: Route, body: unknown, status = 200): Promise<vo
 		contentType: 'application/json',
 		headers: { ...corsHeaders, 'Cache-Control': 'no-store' },
 		body: JSON.stringify(body)
-	});
-}
-
-async function mockTrackingDuplicates(
-	page: Page,
-	responseBody: unknown,
-	status = 200
-): Promise<void> {
-	await page.route(DUPLICATE_TRACKING_ROUTE, (route) => {
-		if (route.request().method() !== 'GET' && route.request().method() !== 'OPTIONS') {
-			return route.fallback();
-		}
-		return fulfillApi(route, responseBody, status);
 	});
 }
 
@@ -88,12 +86,13 @@ const publicDetails = {
 		perceivedCriticality: 'Média',
 		desiredDeadline: '2026-12-15T12:00:00.000Z'
 	}
-};
+} satisfies PublicRequestDetails;
 
+const { impacts, ...authenticatedBase } = publicDetails;
 const authenticatedDetails = {
-	...publicDetails,
+	...authenticatedBase,
 	operational: {
-		...publicDetails.impacts,
+		...impacts,
 		processDescription: 'Conferência mensal.',
 		processSteps: 'Verificar extratos.',
 		systemsUsed: 'Sistema fictício',
@@ -107,16 +106,17 @@ const authenticatedDetails = {
 	schedulePreferences: null,
 	mappingDate: null,
 	attachments: []
-};
+} satisfies RequesterRequestDetails;
 
 let apiServer: Server;
 
-// Somente o /auth/me é atendido no servidor Node para cobrir o server load do
-// SvelteKit. Playwright intercepta as demais chamadas HTTP no navegador.
-// Use uma porta livre, por exemplo E2E_API_URL=http://localhost:43171.
+// O mock cobre o /auth/me do server load do SvelteKit. A suíte usa uma porta
+// dedicada (E2E_MOCK_API_URL, padrão 43171), separada do backend real.
 test.beforeAll(async () => {
 	if (!['localhost', '127.0.0.1'].includes(apiOrigin.hostname) || !apiOrigin.port) {
-		throw new Error('Use E2E_API_URL=http://localhost:43171 para os testes da issue #271.');
+		throw new Error(
+			`Use E2E_MOCK_API_URL com localhost/127.0.0.1 e porta explícita (atual: ${E2E_MOCK_API_URL}).`
+		);
 	}
 
 	apiServer = createServer((request, response) => {
@@ -193,6 +193,8 @@ async function openTracking(page: Page, context: BrowserContext, flow: Flow): Pr
 	}
 
 	await page.goto(TRACKING_URL);
+	// Espera a hidratação/estabilização inicial antes de interagir com o form;
+	// sem isso, o primeiro teste a frio pode clicar antes do handler do Svelte.
 	await page.waitForLoadState('networkidle');
 
 	if (flow === 'public') {
@@ -207,23 +209,62 @@ async function openTracking(page: Page, context: BrowserContext, flow: Flow): Pr
 	await expect(page.getByRole('heading', { name: publicDetails.demand.title })).toBeVisible();
 }
 
+function isDuplicateRequest(request: Request): boolean {
+	return request.method() === 'GET' && DUPLICATE_REQUEST_PATTERN.test(request.url());
+}
+
+function captureDuplicateRequests(page: Page): Request[] {
+	const requests: Request[] = [];
+	page.on('request', (request) => {
+		if (isDuplicateRequest(request)) requests.push(request);
+	});
+	return requests;
+}
+
+function waitForDuplicateResponse(page: Page): Promise<Response> {
+	return page.waitForResponse((response) => isDuplicateRequest(response.request()), {
+		timeout: 12_000
+	});
+}
+
+async function expectNoToast(page: Page): Promise<void> {
+	// Janela curta: o toast se remove em 4 s e o retry padrão de 5 s poderia
+	// mascarar um toast transitório que apareceu logo após a resposta.
+	await expect(page.locator('.toast-host .toast-item')).toHaveCount(0, { timeout: 1_000 });
+}
+
+function metadataValue(card: Locator, label: string): Locator {
+	return card.locator('dl > div').filter({ hasText: label }).locator('dd');
+}
+
+async function expectRelatedItems(
+	section: Locator,
+	items: readonly DuplicateAlertItem[]
+): Promise<void> {
+	await expect(section.getByRole('list')).toHaveCount(1);
+
+	const cards = section.locator('ul > li');
+	await expect(cards).toHaveCount(items.length);
+
+	for (const [index, item] of items.entries()) {
+		const card = cards.nth(index);
+		await expect(card.getByRole('heading', { level: 3 })).toHaveText(item.title);
+		await expect(card.locator('.summary')).toHaveText(item.summary);
+		await expect(metadataValue(card, 'Categoria')).toHaveText(item.category);
+		await expect(metadataValue(card, 'Status')).toHaveText(item.status);
+		await expect(metadataValue(card, 'Período')).toHaveText(item.period);
+	}
+}
+
 for (const flow of ['public', 'authenticated'] as const) {
 	test.describe(`RF16 #271 — Acompanhamento ${flow}`, () => {
 		for (const scenario of ['medium', 'none', 'error'] as const) {
 			test(`seção com cenário ${scenario}`, async ({ page, context }) => {
 				await setupTracking(page, flow);
-				await mockTrackingDuplicates(
-					page,
-					scenario === 'error' ? DUPLICATE_ERROR : DUPLICATE_RESPONSES[scenario],
-					scenario === 'error' ? DUPLICATE_ERROR.statusCode : 200
-				);
+				await mockDuplicateRoutes(page, { tracking: scenario }, { headers: corsHeaders });
 
-				const duplicateRequests: Request[] = [];
-				page.on('request', (request) => {
-					if (request.method() === 'GET' && /\/requests\/[^/]+\/duplicates$/.test(request.url())) {
-						duplicateRequests.push(request);
-					}
-				});
+				const duplicateRequests = captureDuplicateRequests(page);
+				const duplicateResponse = waitForDuplicateResponse(page);
 
 				// A seção deve consultar a API após o tracking autorizado.
 				// Poll com timeout curto evita 60 s de espera em caso de falha de rede.
@@ -241,6 +282,12 @@ for (const flow of ['public', 'authenticated'] as const) {
 						? JSON.stringify({ name: 'Ana Souza', email: 'ana.souza@example.com' })
 						: undefined
 				);
+				if (flow === 'authenticated') {
+					expect(request.headers()['cookie']).toContain('session_id=rf16-session-fixture');
+				}
+
+				const response = await duplicateResponse;
+				expect(response.status()).toBe(scenario === 'error' ? DUPLICATE_ERROR.statusCode : 200);
 
 				const section = page.getByRole('region', { name: SECTION_NAME });
 				if (scenario === 'medium') {
@@ -248,11 +295,7 @@ for (const flow of ['public', 'authenticated'] as const) {
 					await expect(section.locator('ul > li')).toHaveCount(
 						DUPLICATE_RESPONSES.medium.items.length
 					);
-					await expect(section).toContainText(DUPLICATE_RESPONSES.medium.items[0].title);
-					await expect(section).toContainText(DUPLICATE_RESPONSES.medium.items[0].summary);
-					await expect(section).toContainText('Categoria');
-					await expect(section).toContainText('Status');
-					await expect(section).toContainText('Período');
+					await expectRelatedItems(section, DUPLICATE_RESPONSES.medium.items);
 					await expect(section).not.toContainText(PROTOCOL);
 					for (const item of DUPLICATE_RESPONSES.medium.items) {
 						await expect(section).not.toContainText(item.publicId);
@@ -262,6 +305,7 @@ for (const flow of ['public', 'authenticated'] as const) {
 					).toBe(false);
 				} else {
 					await expect(section).toHaveCount(0);
+					await expectNoToast(page);
 					if (scenario === 'error') {
 						await expect(page.getByText(DUPLICATE_ERROR.message)).toHaveCount(0);
 					}
@@ -274,6 +318,94 @@ for (const flow of ['public', 'authenticated'] as const) {
 	});
 }
 
+test('RF16 #271 — consulta de duplicidade não bloqueia o detalhe e ocorre após o tracking', async ({
+	page,
+	context
+}) => {
+	await setupTracking(page, 'public');
+
+	let releaseDuplicate!: () => void;
+	const duplicateGate = new Promise<void>((resolve) => {
+		releaseDuplicate = resolve;
+	});
+
+	await page.route(DUPLICATE_TRACKING_ROUTE, async (route) => {
+		if (route.request().method() !== 'GET') {
+			await route.fallback();
+			return;
+		}
+		await duplicateGate;
+		await fulfillApi(route, DUPLICATE_RESPONSES.medium);
+	});
+
+	const events: string[] = [];
+	page.on('response', (response) => {
+		if (TRACKING_RESPONSE_PATTERN.test(response.url())) events.push('tracking-response');
+	});
+	page.on('request', (request) => {
+		if (isDuplicateRequest(request)) events.push('duplicates-request');
+	});
+
+	await openTracking(page, context, 'public');
+	await expect(page.getByRole('heading', { name: publicDetails.demand.title })).toBeVisible();
+	await expect
+		.poll(() => events.indexOf('duplicates-request'), { timeout: 12_000 })
+		.toBeGreaterThanOrEqual(0);
+
+	expect(events).toContain('tracking-response');
+	expect(events.indexOf('tracking-response')).toBeLessThan(events.indexOf('duplicates-request'));
+
+	releaseDuplicate();
+	await expect(page.getByRole('region', { name: SECTION_NAME })).toBeVisible();
+});
+
+test('RF16 #271 — serviço entrega somente a allowlist pública', async ({ page }) => {
+	const items = [
+		{
+			publicId: 'public-1',
+			title: 'Título público',
+			summary: 'Resumo público',
+			category: 'Automação',
+			status: 'Em andamento',
+			period: '2026-Q4',
+			protocol: 'MAAT-SECRETO',
+			score: 0.99,
+			requesterEmail: 'terceiro@example.com'
+		},
+		{
+			publicId: 'public-2',
+			title: 'Item inválido',
+			summary: 'Sem categoria',
+			status: 'Em andamento',
+			period: '2026-Q4'
+		}
+	];
+
+	await mockDuplicateRoutes(
+		page,
+		{ tracking: { body: { confidence: 'medium', items } } },
+		{ headers: corsHeaders }
+	);
+	await page.goto('/');
+
+	const result = await page.evaluate(async (protocol) => {
+		const loadModule = (path: string) => import(path);
+		const service = (await loadModule(
+			'/src/lib/services/tracking-duplicates.service.ts'
+		)) as typeof import('../../src/lib/services/tracking-duplicates.service');
+
+		return service.getRelatedTrackingRequests(protocol, {
+			name: 'Ana Souza',
+			email: 'ana.souza@example.com',
+			protocol,
+			verifiedAt: '2026-11-27T12:00:00.000Z'
+		});
+	}, PROTOCOL);
+
+	expect(result).toHaveLength(1);
+	expect(Object.keys(result[0]).sort()).toEqual([...DUPLICATE_ITEM_KEYS].sort());
+});
+
 test('RF16 #271 — não exibe mais de cinco itens públicos', async ({ page, context }) => {
 	await setupTracking(page, 'public');
 	const items = [
@@ -284,15 +416,17 @@ test('RF16 #271 — não exibe mais de cinco itens públicos', async ({ page, co
 		}))
 	];
 
-	await mockTrackingDuplicates(page, { confidence: 'medium', items });
+	await mockDuplicateRoutes(
+		page,
+		{ tracking: { body: { confidence: 'medium', items } } },
+		{ headers: corsHeaders }
+	);
 
-	let requestCount = 0;
-	page.on('request', (request) => {
-		if (request.method() === 'GET' && /\/requests\/[^/]+\/duplicates$/.test(request.url())) {
-			requestCount += 1;
-		}
-	});
+	const duplicateRequests = captureDuplicateRequests(page);
+	const duplicateResponse = waitForDuplicateResponse(page);
+
 	await openTracking(page, context, 'public');
-	await expect.poll(() => requestCount, { timeout: 12_000 }).toBe(1);
+	await expect.poll(() => duplicateRequests.length, { timeout: 12_000 }).toBe(1);
+	expect((await duplicateResponse).status()).toBe(200);
 	await expect(page.getByRole('region', { name: SECTION_NAME }).locator('ul > li')).toHaveCount(5);
 });

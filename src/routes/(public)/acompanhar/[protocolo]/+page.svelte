@@ -85,7 +85,15 @@
 		activeTab === 'solicitacao' ? 'tracking-tab-solicitacao' : 'tracking-tab-pendencias'
 	);
 
+	function resetRelatedItems(): void {
+		// Invalida respostas antigas ao trocar a identidade ou recarregar a página.
+		relatedRequestVersion += 1;
+		relatedItems = [];
+	}
+
 	async function loadDetails(session: boolean): Promise<void> {
+		resetRelatedItems();
+
 		// Fluxo público sem identidade (expirada/limpa) → validação novamente.
 		if (!session && !identity) {
 			accessState = 'validation-required';
@@ -95,9 +103,6 @@
 		}
 
 		detailsState = 'loading';
-		// Invalida respostas antigas ao trocar a identidade ou recarregar a página.
-		relatedRequestVersion += 1;
-		relatedItems = [];
 		detailsError = null;
 		notFound = false;
 
@@ -127,15 +132,12 @@
 		accessState = 'authorized';
 		void refreshUnread();
 		// Não aguarda a consulta de duplicidades: o acompanhamento já está disponível.
-		void refreshRelatedItems(session, session ? null : identity);
+		void refreshRelatedItems(session ? null : identity);
 	}
 
-	async function refreshRelatedItems(
-		session: boolean,
-		verifiedIdentity: RequesterIdentity | null
-	): Promise<void> {
+	async function refreshRelatedItems(verifiedIdentity: RequesterIdentity | null): Promise<void> {
 		const currentVersion = ++relatedRequestVersion;
-		const items = await getRelatedTrackingRequests(protocol, session ? null : verifiedIdentity);
+		const items = await getRelatedTrackingRequests(protocol, verifiedIdentity);
 		if (currentVersion !== relatedRequestVersion || accessState !== 'authorized') return;
 		relatedItems = items;
 	}
@@ -167,8 +169,7 @@
 		accessState = 'validation-required';
 		detailsState = 'empty';
 		unreadCount = 0;
-		relatedRequestVersion += 1;
-		relatedItems = [];
+		resetRelatedItems();
 		toastState.add('Valide seus dados para acompanhar esta solicitação.', 'error');
 	}
 
@@ -219,7 +220,7 @@
 	});
 
 	onDestroy(() => {
-		relatedRequestVersion += 1;
+		resetRelatedItems();
 		// A identidade pública morre com a página (saída/troca de protocolo).
 		clearRequesterIdentity();
 	});
@@ -378,7 +379,7 @@
 		<div id="tracking-panel" role="tabpanel" aria-labelledby={tabLabelId}>
 			{#if activeTab === 'solicitacao'}
 				<RequesterDetails {details} mode={detailsMode} />
-				<RelatedTrackingRequests items={relatedItems} />
+				<RelatedTrackingRequests relatedRequests={relatedItems} />
 			{:else}
 				<RequesterPendencies
 					{protocol}
