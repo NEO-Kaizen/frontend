@@ -52,8 +52,11 @@
 						backgroundColor: item.color,
 						borderColor: item.color,
 						borderWidth: 2,
-						tension: 0.3,
+						// Suaviza sem ultrapassar os valores reais (nunca abaixo de 0).
+						cubicInterpolationMode: 'monotone',
 						pointRadius: 3,
+						// Não recorta pontos no limite do eixo (ex.: 100% do Pareto).
+						clip: false,
 						yAxisID,
 						order: 0
 					}
@@ -106,6 +109,7 @@
 				color: textColor,
 				borderColor: gridColor,
 				interaction: { mode: 'index', intersect: false },
+				layout: { padding: { top: 8 } },
 				plugins: {
 					legend: { position: 'bottom', labels: { color: textColor } },
 					tooltip: { callbacks: { label: formatTooltipLabel } }
