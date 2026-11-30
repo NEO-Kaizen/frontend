@@ -166,7 +166,7 @@ test.describe('RF16 — Alerta de duplicidade na aba de Demanda', () => {
 		}
 	});
 
-	test('média mostra Características em comum inline com anúncio aria-live e não bloqueia', async ({
+	test('média mostra Características em comum na Demanda, anuncia e libera o avanço', async ({
 		page
 	}) => {
 		const requests = checkRequests(page);
@@ -177,8 +177,12 @@ test.describe('RF16 — Alerta de duplicidade na aba de Demanda', () => {
 
 		const alert = page.getByRole('region', { name: 'Características em comum' });
 		const announcement = page.locator('.duplicate-announcement');
-		await expect(page.getByRole('heading', { name: 'Informações Operacionais' })).toBeVisible();
+		// O alerta médio é inline na Demanda: o primeiro "Avançar" revela o
+		// bloco e mantém o contexto da aba. O próximo clique libera o avanço.
 		await expect(alert).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Identificação da Demanda' })).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Informações Operacionais' })).toBeHidden();
+		await expect(alert).toContainText('clique em Avançar novamente');
 		await expect(page.getByRole('dialog')).toHaveCount(0);
 		await expect(page.getByRole('heading', { name: 'Características em comum' })).toBeVisible();
 		await expect(alert.locator('ul > li')).toHaveCount(4);
@@ -205,13 +209,17 @@ test.describe('RF16 — Alerta de duplicidade na aba de Demanda', () => {
 		expect(storedDraft).not.toContain('confidence');
 		expect(storedDraft).not.toContain('Características em comum');
 
+		await nextButton(page).click();
+		await expect(page.getByRole('heading', { name: 'Informações Operacionais' })).toBeVisible();
+		await expect(alert).toBeHidden();
+		expect(requests).toHaveLength(1);
+
 		await fillOperational(page);
 		await nextButton(page).click();
 		await expect(
 			page.getByRole('heading', { name: 'Informações Complementares e Anexos' })
 		).toBeVisible();
-		await expect(alert).toBeVisible();
-		expect(requests).toHaveLength(1);
+		await expect(alert).toBeHidden();
 
 		await page.getByRole('button', { name: /Etapa 1: Identificação/ }).click();
 		await expect(alert).toBeHidden();
@@ -226,6 +234,7 @@ test.describe('RF16 — Alerta de duplicidade na aba de Demanda', () => {
 
 		await nextButton(page).click();
 		await expect(page.getByRole('heading', { name: 'Informações Operacionais' })).toBeVisible();
+		await expect(alert).toBeHidden();
 		expect(requests).toHaveLength(1);
 	});
 
@@ -388,5 +397,117 @@ test.describe('RF16 — Alerta de duplicidade na aba de Demanda', () => {
 		await expect(
 			page.getByRole('heading', { name: 'Informações Complementares e Anexos' })
 		).toBeVisible();
+	});
+
+	test('média pelo stepper mantém a Demanda e preserva o destino', async ({ page }) => {
+		let scenario: 'none' | 'medium' = 'none';
+
+		await page.route(DUPLICATE_CHECK_ROUTE, async (route) => {
+			if (route.request().method() !== 'POST') {
+				await route.fallback();
+				return;
+			}
+
+			const response =
+				scenario === 'medium' ? DUPLICATE_RESPONSES.medium : DUPLICATE_RESPONSES.none;
+
+			await route.fulfill({
+				status: 200,
+				contentType: 'application/json',
+				body: JSON.stringify(response)
+			});
+		});
+
+		const requests = checkRequests(page);
+
+		await openDemandStep(page);
+		await nextButton(page).click();
+		await expect(page.getByRole('heading', { name: 'Informações Operacionais' })).toBeVisible();
+
+		await fillOperational(page);
+		await nextButton(page).click();
+		await expect(
+			page.getByRole('heading', { name: 'Informações Complementares e Anexos' })
+		).toBeVisible();
+
+		await page.getByRole('button', { name: /Etapa 2: Demanda/ }).click();
+		scenario = 'medium';
+		await page
+			.getByLabel('Título resumido da solicitação')
+			.fill('Automatizar conciliação bancária revisada');
+
+		// Volta para a etapa 1 e tenta saltar direto para a 4 pelo stepper.
+		await page.getByRole('button', { name: /Etapa 1: Identificação/ }).click();
+		await page.getByRole('button', { name: /Etapa 4: Complementar/ }).click();
+
+		const alert = page.getByRole('region', { name: 'Características em comum' });
+		await expect(alert).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Identificação da Demanda' })).toBeVisible();
+		await expect(
+			page.getByRole('heading', { name: 'Informações Complementares e Anexos' })
+		).toBeHidden();
+		expect(requests).toHaveLength(2);
+
+		await nextButton(page).click();
+		await expect(alert).toBeHidden();
+		await expect(
+			page.getByRole('heading', { name: 'Informações Complementares e Anexos' })
+		).toBeVisible();
+		// O avanço usa o alerta memoizado, sem repetir o POST.
+		expect(requests).toHaveLength(2);
+	});
+
+	test('destino do stepper não sobrevive à edição da Demanda', async ({ page }) => {
+		let scenario: 'none' | 'medium' = 'none';
+
+		await page.route(DUPLICATE_CHECK_ROUTE, async (route) => {
+			if (route.request().method() !== 'POST') {
+				await route.fallback();
+				return;
+			}
+
+			const response =
+				scenario === 'medium' ? DUPLICATE_RESPONSES.medium : DUPLICATE_RESPONSES.none;
+
+			await route.fulfill({
+				status: 200,
+				contentType: 'application/json',
+				body: JSON.stringify(response)
+			});
+		});
+
+		await openDemandStep(page);
+		await nextButton(page).click();
+		await expect(page.getByRole('heading', { name: 'Informações Operacionais' })).toBeVisible();
+		await fillOperational(page);
+		await nextButton(page).click();
+		await expect(
+			page.getByRole('heading', { name: 'Informações Complementares e Anexos' })
+		).toBeVisible();
+
+		await page.getByRole('button', { name: /Etapa 2: Demanda/ }).click();
+		scenario = 'medium';
+		await page
+			.getByLabel('Título resumido da solicitação')
+			.fill('Automatizar conciliação bancária revisada');
+
+		// Recebe o alerta médio em um salto para a etapa 4.
+		await page.getByRole('button', { name: /Etapa 1: Identificação/ }).click();
+		await page.getByRole('button', { name: /Etapa 4: Complementar/ }).click();
+		const alert = page.getByRole('region', { name: 'Características em comum' });
+		await expect(alert).toBeVisible();
+
+		// Editar a Demanda invalida o alerta e o destino preservado.
+		scenario = 'none';
+		await page
+			.getByLabel('Título resumido da solicitação')
+			.fill('Automatizar conciliação bancária revisada de novo');
+		await expect(alert).toBeHidden();
+
+		await nextButton(page).click();
+		await expect(page.getByRole('heading', { name: 'Informações Operacionais' })).toBeVisible();
+		await expect(
+			page.getByRole('heading', { name: 'Informações Complementares e Anexos' })
+		).toBeHidden();
 	});
 });

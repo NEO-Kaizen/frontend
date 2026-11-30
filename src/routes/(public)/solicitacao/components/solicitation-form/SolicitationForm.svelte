@@ -109,7 +109,7 @@
 	const mediumConfidenceItems = $derived(
 		activeDuplicateAlert?.action === 'warn' ? activeDuplicateAlert.items : []
 	);
-	const hasMediumAlert = $derived(currentStep > 1 && mediumConfidenceItems.length > 0);
+	const hasMediumAlert = $derived(currentStep === 2 && mediumConfidenceItems.length > 0);
 	const mediumAnnouncement = $derived.by(() => {
 		if (!hasMediumAlert) return '';
 
@@ -329,7 +329,8 @@
 	}
 
 	// Decide se a aba de Demanda pode ser concluída. A alta abre o modal e
-	// bloqueia; a média apenas mantém o alerta visível e libera o avanço.
+	// bloqueia. A média fica inline na própria Demanda: o primeiro "Avançar"
+	// revela o alerta e o próximo libera o avanço. Erros e `none` seguem direto.
 	async function canLeaveDemandStep(): Promise<boolean> {
 		const demandBlock = buildDemandBlock();
 		const demandKey = buildDemandKey(demandBlock);
@@ -364,9 +365,14 @@
 			return false;
 		}
 
+		if (outcome.action === 'warn') {
+			duplicateAlert = outcome;
+			return false;
+		}
+
 		// `none` fica memoizado para não repetir a consulta ao revisitar a etapa.
 		// Erros não ficam: uma nova tentativa pode recuperar a checagem.
-		if (outcome.action === 'warn' || (outcome.action === 'allow' && outcome.reason === 'none')) {
+		if (outcome.action === 'allow' && outcome.reason === 'none') {
 			duplicateAlert = outcome;
 		}
 
@@ -375,14 +381,29 @@
 
 	async function handleNext() {
 		if (isCheckingDuplicates) return;
-		pendingStepId = null;
-		if (!validateCurrentStep()) return;
+		// Só honra o salto preservado enquanto o alerta médio ainda vale para a
+		// Demanda atual; editar a Demanda descarta o destino.
+		const destination = activeDuplicateAlert?.action === 'warn' ? pendingStepId : null;
 
-		if (currentStep === 2) {
-			if (await canLeaveDemandStep()) advanceFromCurrentStep();
+		if (!validateCurrentStep()) {
+			pendingStepId = null;
 			return;
 		}
 
+		if (currentStep === 2) {
+			if (!(await canLeaveDemandStep())) return;
+
+			pendingStepId = null;
+			if (destination !== null) {
+				completeDemandStep(destination);
+				return;
+			}
+
+			advanceFromCurrentStep();
+			return;
+		}
+
+		pendingStepId = null;
 		advanceFromCurrentStep();
 	}
 
@@ -429,7 +450,11 @@
 			}
 
 			if (!(await canLeaveDemandStep())) {
-				if (!isDuplicateDialogOpen) pendingStepId = null;
+				// A média mantém o destino do stepper para o próximo "Avançar";
+				// a alta o preserva para o "Criar mesmo assim".
+				if (!isDuplicateDialogOpen && activeDuplicateAlert?.action !== 'warn') {
+					pendingStepId = null;
+				}
 				return;
 			}
 
@@ -708,10 +733,6 @@
 				{mediumAnnouncement}
 			</span>
 
-			{#if hasMediumAlert}
-				<DuplicateAlert duplicateRequests={mediumConfidenceItems} />
-			{/if}
-
 			<div hidden={currentStep !== 1}>
 				<StepIdentification
 					bind:this={step1Ref}
@@ -721,6 +742,9 @@
 			</div>
 			<div hidden={currentStep !== 2}>
 				<StepDemand bind:this={step2Ref} bind:data={demand} {categoryOptions} />
+				{#if hasMediumAlert}
+					<DuplicateAlert duplicateRequests={mediumConfidenceItems} />
+				{/if}
 			</div>
 			<div hidden={currentStep !== 3}>
 				<StepOperational bind:this={step3Ref} bind:data={operational} />

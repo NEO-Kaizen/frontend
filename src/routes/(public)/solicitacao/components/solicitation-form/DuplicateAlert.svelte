@@ -18,7 +18,7 @@
 		iconSize="md"
 		title="Características em comum"
 		{titleId}
-		description="Encontramos solicitações parecidas com a sua. Isso não bloqueia o avanço do cadastro."
+		description="Encontramos solicitações parecidas com a sua. Isso não bloqueia o cadastro: clique em Avançar novamente para continuar."
 	/>
 
 	<DuplicateAlertItems {duplicateRequests} />
@@ -29,6 +29,7 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--spacing-md);
+		margin-top: var(--spacing-md);
 		padding: var(--spacing-md);
 		border: 1px solid var(--status-yellow);
 		border-radius: var(--radius-sm);
