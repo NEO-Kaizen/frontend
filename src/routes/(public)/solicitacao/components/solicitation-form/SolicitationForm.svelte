@@ -11,7 +11,10 @@
 	import StepOperational from './StepOperational.svelte';
 	import StepsForm from './StepsForm.svelte';
 	import Icon from '$lib/components/Icon.svelte';
-	import { checkDemandDuplicates } from '$lib/services/duplicate.service';
+	import {
+		checkDemandDuplicates,
+		type DuplicateCheckOutcome
+	} from '$lib/services/duplicate.service';
 	import { clearProtocol, loadProtocol, saveProtocol } from '$lib/services/last-protocol.service';
 	import { submitDemand } from '$lib/services/request.service';
 	import {
@@ -21,7 +24,6 @@
 		type SolicitationDraft
 	} from '$lib/services/solicitation-draft.service';
 	import type { SessionUser } from '$lib/types/auth';
-	import type { DuplicateCheckResponse } from '$lib/types/duplicate';
 	import type { SolicitationMode } from '$lib/types/portal-config';
 	import type { RequesterProfileBlock } from '$lib/types/user';
 	import type {
@@ -88,23 +90,24 @@
 
 	// Alerta de duplicidade (RF16): estado transitório da tela, fora do rascunho
 	// do localStorage. A consulta roda só ao concluir a aba de Demanda.
-	let duplicateAlert = $state<DuplicateCheckResponse | null>(null);
+	let duplicateAlert = $state<DuplicateCheckOutcome | null>(null);
 	let duplicateCheckKey = $state('');
 	let duplicateRequestId = 0;
 	let isCheckingDuplicates = $state(false);
 	let isDuplicateDialogOpen = $state(false);
+	let pendingStepId = $state<number | null>(null);
 
-	const currentDemandKey = $derived(JSON.stringify(buildDemandBlock()));
+	const currentDemandKey = $derived(buildDemandKey(buildDemandBlock()));
 	// Alerta só vale para a Demanda consultada: editar qualquer campo o remove
 	// da tela até a próxima checagem.
 	const activeDuplicateAlert = $derived(
 		duplicateAlert && currentDemandKey === duplicateCheckKey ? duplicateAlert : null
 	);
 	const highConfidenceItems = $derived(
-		activeDuplicateAlert?.confidence === 'high' ? activeDuplicateAlert.items.slice(0, 3) : []
+		activeDuplicateAlert?.action === 'block' ? activeDuplicateAlert.items : []
 	);
 	const mediumConfidenceItems = $derived(
-		activeDuplicateAlert?.confidence === 'medium' ? activeDuplicateAlert.items.slice(0, 5) : []
+		activeDuplicateAlert?.action === 'warn' ? activeDuplicateAlert.items : []
 	);
 
 	let copyTimeout: ReturnType<typeof setTimeout> | undefined;
@@ -283,6 +286,12 @@
 		currentStep = nextStep;
 	}
 
+	function completeDemandStep(destination: number): void {
+		completedSteps = new Set([...completedSteps, 2]);
+		visitedSteps = new Set([...visitedSteps, destination]);
+		currentStep = destination;
+	}
+
 	function buildDemandBlock(): DemandBlock {
 		return {
 			title: demand.title.trim(),
@@ -296,30 +305,32 @@
 		};
 	}
 
+	function buildDemandKey(demandBlock: DemandBlock): string {
+		return JSON.stringify(demandBlock);
+	}
+
 	function resetDuplicateState(): void {
 		duplicateRequestId += 1;
 		duplicateAlert = null;
 		duplicateCheckKey = '';
 		isCheckingDuplicates = false;
 		isDuplicateDialogOpen = false;
+		pendingStepId = null;
 	}
 
-	// Decide se a aba de Demanda pode ser concluída. Retorna `false` quando a
-	// alta bloqueia (modal aberto) ou quando a média acabou de aparecer para
-	// leitura; nesses casos um novo clique repete a decisão sem nova consulta.
+	// Decide se a aba de Demanda pode ser concluída. A alta abre o modal e
+	// bloqueia; a média apenas mantém o alerta visível e libera o avanço.
 	async function canLeaveDemandStep(): Promise<boolean> {
 		const demandBlock = buildDemandBlock();
-		const demandKey = JSON.stringify(demandBlock);
+		const demandKey = buildDemandKey(demandBlock);
 
 		if (duplicateAlert && demandKey === duplicateCheckKey) {
-			if (duplicateAlert.confidence === 'high') {
+			if (duplicateAlert.action === 'block') {
 				isDuplicateDialogOpen = true;
 				return false;
 			}
-			if (duplicateAlert.confidence === 'medium') {
-				duplicateAlert = null;
-				return true;
-			}
+
+			return true;
 		}
 
 		const requestId = ++duplicateRequestId;
@@ -327,7 +338,7 @@
 		duplicateAlert = null;
 		duplicateCheckKey = demandKey;
 
-		const result = await checkDemandDuplicates(demandBlock);
+		const outcome = await checkDemandDuplicates(demandBlock);
 
 		// Cancelar/resetar ou uma nova checagem tornam esta resposta obsoleta.
 		if (requestId !== duplicateRequestId) return false;
@@ -335,20 +346,18 @@
 		isCheckingDuplicates = false;
 
 		// A Demanda mudou ou a etapa não é mais a atual: descarta a resposta.
-		if (currentStep !== 2 || JSON.stringify(buildDemandBlock()) !== demandKey) return false;
+		if (currentStep !== 2 || buildDemandKey(buildDemandBlock()) !== demandKey) return false;
 
-		// Falha de rede/500 degrada para "sem alerta" e não bloqueia o cadastro.
-		if (!result.ok || result.data.items.length === 0) return true;
-
-		if (result.data.confidence === 'high') {
-			duplicateAlert = result.data;
+		if (outcome.action === 'block') {
+			duplicateAlert = outcome;
 			isDuplicateDialogOpen = true;
 			return false;
 		}
 
-		if (result.data.confidence === 'medium') {
-			duplicateAlert = result.data;
-			return false;
+		// `none` fica memoizado para não repetir a consulta ao revisitar a etapa.
+		// Erros não ficam: uma nova tentativa pode recuperar a checagem.
+		if (outcome.action === 'warn' || (outcome.action === 'allow' && outcome.reason === 'none')) {
+			duplicateAlert = outcome;
 		}
 
 		return true;
@@ -356,6 +365,7 @@
 
 	async function handleNext() {
 		if (isCheckingDuplicates) return;
+		pendingStepId = null;
 		if (!validateCurrentStep()) return;
 
 		if (currentStep === 2) {
@@ -367,17 +377,27 @@
 	}
 
 	function handleReviewDuplicates(): void {
+		pendingStepId = null;
 		isDuplicateDialogOpen = false;
 	}
 
 	function handleCreateDespiteDuplicates(): void {
+		const destination = pendingStepId;
 		isDuplicateDialogOpen = false;
 		resetDuplicateState();
+
+		if (destination !== null) {
+			completeDemandStep(destination);
+			return;
+		}
+
 		advanceFromCurrentStep();
 	}
 
 	function handleBack() {
 		if (isCheckingDuplicates) return;
+		pendingStepId = null;
+
 		if (currentStep > 1) {
 			currentStep = currentStep - 1;
 		}
@@ -391,12 +411,25 @@
 		// e respeita o Alerta de duplicidade, mesmo vindo da etapa 1.
 		if (stepId > 2 && currentStep < 3) {
 			currentStep = 2;
-			if (!validateCurrentStep()) return;
-			if (!(await canLeaveDemandStep())) return;
-			currentStep = stepId;
+			pendingStepId = stepId;
+
+			if (!validateCurrentStep()) {
+				pendingStepId = null;
+				return;
+			}
+
+			if (!(await canLeaveDemandStep())) {
+				if (!isDuplicateDialogOpen) pendingStepId = null;
+				return;
+			}
+
+			const destination = pendingStepId ?? stepId;
+			pendingStepId = null;
+			completeDemandStep(destination);
 			return;
 		}
 
+		pendingStepId = null;
 		currentStep = stepId;
 	}
 
@@ -656,6 +689,17 @@
 				</div>
 			</div>
 		{:else}
+			<div
+				class="duplicate-live"
+				class:has-alert={currentStep > 1 && mediumConfidenceItems.length > 0}
+				aria-live="polite"
+				aria-atomic="true"
+			>
+				{#if currentStep > 1 && mediumConfidenceItems.length > 0}
+					<DuplicateAlert duplicateRequests={mediumConfidenceItems} />
+				{/if}
+			</div>
+
 			<div hidden={currentStep !== 1}>
 				<StepIdentification
 					bind:this={step1Ref}
@@ -665,12 +709,6 @@
 			</div>
 			<div hidden={currentStep !== 2}>
 				<StepDemand bind:this={step2Ref} bind:data={demand} {categoryOptions} />
-
-				<div class="duplicate-live" aria-live="polite" aria-atomic="true">
-					{#if mediumConfidenceItems.length > 0}
-						<DuplicateAlert items={mediumConfidenceItems} />
-					{/if}
-				</div>
 			</div>
 			<div hidden={currentStep !== 3}>
 				<StepOperational bind:this={step3Ref} bind:data={operational} />
@@ -718,7 +756,7 @@
 
 	{#if !submitted && isDuplicateDialogOpen && highConfidenceItems.length > 0}
 		<DuplicateAlertModal
-			items={highConfidenceItems}
+			duplicateRequests={highConfidenceItems}
 			onreview={handleReviewDuplicates}
 			oncontinue={handleCreateDespiteDuplicates}
 		/>
@@ -760,6 +798,14 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--spacing-lg);
+	}
+
+	.duplicate-live {
+		display: contents;
+	}
+
+	.duplicate-live.has-alert {
+		display: block;
 	}
 
 	.form-actions {

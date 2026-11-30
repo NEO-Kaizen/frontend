@@ -2,32 +2,32 @@
 	import type { DuplicateAlertItem } from '$lib/types/duplicate';
 
 	interface Props {
-		items: DuplicateAlertItem[];
+		duplicateRequests: DuplicateAlertItem[];
 	}
 
-	let { items }: Props = $props();
+	let { duplicateRequests }: Props = $props();
 </script>
 
 <ul class="duplicate-items" aria-label="Solicitações encontradas">
-	{#each items as item (item.publicId)}
+	{#each duplicateRequests as duplicateRequest (duplicateRequest.publicId)}
 		<li class="duplicate-item">
-			<h4>{item.title}</h4>
-			{#if item.summary}
-				<p>{item.summary}</p>
+			<p class="duplicate-title">{duplicateRequest.title}</p>
+			{#if duplicateRequest.summary}
+				<p class="duplicate-summary">{duplicateRequest.summary}</p>
 			{/if}
 
 			<dl class="duplicate-meta">
 				<div>
 					<dt>Categoria</dt>
-					<dd>{item.category}</dd>
+					<dd>{duplicateRequest.category}</dd>
 				</div>
 				<div>
 					<dt>Status</dt>
-					<dd>{item.status}</dd>
+					<dd>{duplicateRequest.status}</dd>
 				</div>
 				<div>
 					<dt>Período</dt>
-					<dd>{item.period}</dd>
+					<dd>{duplicateRequest.period}</dd>
 				</div>
 			</dl>
 		</li>
@@ -54,13 +54,13 @@
 		background-color: var(--background-color);
 	}
 
-	.duplicate-item h4 {
+	.duplicate-title {
 		margin: 0;
 		font: var(--h4);
 		color: var(--heading-color);
 	}
 
-	.duplicate-item p {
+	.duplicate-summary {
 		margin: 0;
 		font: var(--paragrafo);
 		font-size: 14px;

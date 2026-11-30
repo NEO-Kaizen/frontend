@@ -10,10 +10,11 @@ const REQUESTS_PATH = '/requests';
 // modo AUTHENTICATED. O backend nunca ecoa o texto enviado; falha de busca,
 // flag desligada ou índice indisponível degradam para
 // `{ confidence: 'none', items: [] }`. Erros HTTP continuam como `ApiError`
-// (padrão do apiClient) para a UI decidir como degradar.
+// (padrão do apiClient); o service de duplicidade degrada para `allow`.
 export async function checkDuplicates(
 	demand: DemandBlock,
-	fetchImpl?: typeof fetch
+	fetchImpl?: typeof fetch,
+	signal?: AbortSignal
 ): Promise<DuplicateCheckResponse> {
 	// DEV inline no ponto de chamada garante a eliminação do mock no build (DCE).
 	if (import.meta.env.DEV && MOCK_DOMAINS && MOCK_DOMAINS.duplicates) {
@@ -25,7 +26,7 @@ export async function checkDuplicates(
 
 	return apiClient<DuplicateCheckResponse>(
 		`${REQUESTS_PATH}/duplicates/check`,
-		{ method: 'POST', body: JSON.stringify(payload) },
+		{ method: 'POST', body: JSON.stringify(payload), signal },
 		fetchImpl
 	);
 }

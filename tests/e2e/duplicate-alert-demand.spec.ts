@@ -34,6 +34,33 @@ async function fillDemand(page: Page): Promise<void> {
 		.fill('Conciliação automática com trilha de conferência.');
 }
 
+function futureDate(): string {
+	const date = new Date();
+	date.setDate(date.getDate() + 30);
+	return date.toISOString().slice(0, 10);
+}
+
+async function fillOperational(page: Page): Promise<void> {
+	await page
+		.getByLabel('Descrição resumida do processo atual')
+		.fill('Conferência de extratos bancários.');
+	await page
+		.getByLabel('Principais etapas do processo')
+		.fill('Baixar extratos, conferir lançamentos e registrar divergências.');
+	await page.getByLabel('Sistemas utilizados').fill('SAP e Excel');
+	await page.getByLabel('Frequência de execução').selectOption('Mensal');
+	await page.getByLabel('Volumetria aproximada').fill('500 transações/mês');
+	await page.getByLabel('Quantidade de pessoas envolvidas').fill('2');
+	await page.getByLabel('Tempo médio de execução').fill('2 horas');
+	await page.getByLabel('Esforço mensal estimado (horas)').fill('8');
+	await page.getByLabel('Existência de controles manuais').selectOption('Não');
+	await page.getByLabel('Principais riscos').fill('Erros de conciliação e atrasos no fechamento.');
+	await page.getByLabel('Impacto no cliente').fill('Divergências em cobranças.');
+	await page.getByLabel('Impacto operacional').selectOption('Médio');
+	await page.getByLabel('Criticidade percebida pelo solicitante').selectOption('Média');
+	await page.getByLabel('Prazo desejado').fill(futureDate());
+}
+
 async function openDemandStep(page: Page): Promise<void> {
 	await page.goto(SOLICITATION_PATH);
 	// O primeiro teste compila a rota em modo dev; aguardar a hidratação evita
@@ -77,10 +104,22 @@ test.describe('RF16 — Alerta de duplicidade na aba de Demanda', () => {
 		await expect(dialog).toBeVisible();
 		await expect(dialog.getByRole('heading', { name: 'Possível duplicidade' })).toBeVisible();
 		await expect(dialog.locator('ul > li')).toHaveCount(3);
-		await expect(dialog.getByRole('button', { name: 'Revisar minha solicitação' })).toBeVisible();
+		const reviewButton = dialog.getByRole('button', { name: 'Revisar minha solicitação' });
+		await expect(reviewButton).toBeVisible();
 		await expect(dialog.getByRole('button', { name: 'Criar mesmo assim' })).toBeVisible();
 		await expect(page.getByRole('heading', { name: 'Identificação da Demanda' })).toBeVisible();
 		expect(requests).toHaveLength(1);
+		await expect(reviewButton).toBeFocused();
+
+		for (const item of DUPLICATE_RESPONSES.high.items) {
+			await expect(dialog).toContainText(item.title);
+			await expect(dialog).toContainText(item.summary);
+			await expect(dialog).toContainText(item.category);
+			await expect(dialog).toContainText(item.status);
+			await expect(dialog).toContainText(item.period);
+		}
+
+		await page.keyboard.press('Shift+Tab');
 		expect(await activeElementBelongsToDialog(page)).toBe(true);
 
 		for (let index = 0; index < 6; index += 1) {
@@ -95,8 +134,9 @@ test.describe('RF16 — Alerta de duplicidade na aba de Demanda', () => {
 
 		await nextButton(page).click();
 		await expect(dialog).toBeVisible();
-		await dialog.getByRole('button', { name: 'Revisar minha solicitação' }).click();
+		await reviewButton.click();
 		await expect(dialog).toBeHidden();
+		await expect(nextButton(page)).toBeFocused();
 		await expect(page.getByRole('heading', { name: 'Identificação da Demanda' })).toBeVisible();
 		expect(requests).toHaveLength(1);
 
@@ -104,6 +144,7 @@ test.describe('RF16 — Alerta de duplicidade na aba de Demanda', () => {
 		await expect(dialog).toBeVisible();
 		await dialog.getByRole('button', { name: 'Criar mesmo assim' }).click();
 		await expect(dialog).toBeHidden();
+		await expect(nextButton(page)).toBeFocused();
 		await expect(page.getByRole('heading', { name: 'Informações Operacionais' })).toBeVisible();
 		expect(requests).toHaveLength(1);
 	});
@@ -134,13 +175,20 @@ test.describe('RF16 — Alerta de duplicidade na aba de Demanda', () => {
 		await nextButton(page).click();
 
 		const alert = page.getByRole('region', { name: 'Características em comum' });
+		await expect(page.getByRole('heading', { name: 'Informações Operacionais' })).toBeVisible();
 		await expect(alert).toBeVisible();
 		await expect(page.getByRole('dialog')).toHaveCount(0);
 		await expect(page.getByRole('heading', { name: 'Características em comum' })).toBeVisible();
 		await expect(alert.locator('ul > li')).toHaveCount(4);
 		await expect(alert.locator('xpath=ancestor::*[@aria-live="polite"]')).toHaveCount(1);
-		await expect(page.getByRole('heading', { name: 'Identificação da Demanda' })).toBeVisible();
 		expect(requests).toHaveLength(1);
+
+		const [firstItem] = DUPLICATE_RESPONSES.medium.items;
+		await expect(alert).toContainText(firstItem.title);
+		await expect(alert).toContainText(firstItem.summary);
+		await expect(alert).toContainText(firstItem.category);
+		await expect(alert).toContainText(firstItem.status);
+		await expect(alert).toContainText(firstItem.period);
 
 		const storedDraft = await page.evaluate(() =>
 			localStorage.getItem('maat:solicitation-form:draft')
@@ -149,10 +197,20 @@ test.describe('RF16 — Alerta de duplicidade na aba de Demanda', () => {
 		expect(storedDraft).not.toContain('confidence');
 		expect(storedDraft).not.toContain('Características em comum');
 
+		await fillOperational(page);
 		await nextButton(page).click();
+		await expect(
+			page.getByRole('heading', { name: 'Informações Complementares e Anexos' })
+		).toBeVisible();
+		await expect(alert).toBeVisible();
+		expect(requests).toHaveLength(1);
 
+		await page.getByRole('button', { name: /Etapa 2: Demanda/ }).click();
+		await expect(page.getByRole('heading', { name: 'Identificação da Demanda' })).toBeVisible();
+		await expect(alert).toBeVisible();
+
+		await nextButton(page).click();
 		await expect(page.getByRole('heading', { name: 'Informações Operacionais' })).toBeVisible();
-		await expect(alert).toBeHidden();
 		expect(requests).toHaveLength(1);
 	});
 
@@ -167,6 +225,33 @@ test.describe('RF16 — Alerta de duplicidade na aba de Demanda', () => {
 		await expect(page.getByText('Possível duplicidade')).toHaveCount(0);
 		await expect(page.getByText('Características em comum')).toHaveCount(0);
 		expect(requests).toHaveLength(1);
+
+		await fillOperational(page);
+		await nextButton(page).click();
+		await expect(
+			page.getByRole('heading', { name: 'Informações Complementares e Anexos' })
+		).toBeVisible();
+		await expect(page.getByText('Características em comum')).toHaveCount(0);
+		expect(requests).toHaveLength(1);
+
+		await page.getByRole('button', { name: /Etapa 2: Demanda/ }).click();
+		await expect(page.getByRole('heading', { name: 'Identificação da Demanda' })).toBeVisible();
+		await nextButton(page).click();
+		await expect(page.getByRole('heading', { name: 'Informações Operacionais' })).toBeVisible();
+		expect(requests).toHaveLength(1);
+	});
+
+	test('não consulta duplicidade antes de validar a aba de Demanda', async ({ page }) => {
+		const requests = checkRequests(page);
+		await mockDuplicateRoutes(page, { check: 'high' });
+		await openDemandStep(page);
+
+		await page.getByLabel('Título resumido da solicitação').fill('');
+		await nextButton(page).click();
+
+		await expect(page.getByText('Campo obrigatório.').first()).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Identificação da Demanda' })).toBeVisible();
+		expect(requests).toHaveLength(0);
 	});
 
 	test('erro 500 degrada e permite continuar', async ({ page }) => {
@@ -181,6 +266,12 @@ test.describe('RF16 — Alerta de duplicidade na aba de Demanda', () => {
 		await expect(page.getByText('Possível duplicidade')).toHaveCount(0);
 		await expect(page.getByText('Características em comum')).toHaveCount(0);
 		expect(requests).toHaveLength(1);
+
+		await page.getByRole('button', { name: /Etapa 2: Demanda/ }).click();
+		await expect(page.getByRole('heading', { name: 'Identificação da Demanda' })).toBeVisible();
+		await nextButton(page).click();
+		await expect(page.getByRole('heading', { name: 'Informações Operacionais' })).toBeVisible();
+		expect(requests).toHaveLength(2);
 	});
 
 	test('erro de rede degrada e permite continuar', async ({ page }) => {
@@ -196,7 +287,7 @@ test.describe('RF16 — Alerta de duplicidade na aba de Demanda', () => {
 		expect(requests).toHaveLength(1);
 	});
 
-	test('alta revisada bloqueia a saída pelo stepper até criar mesmo assim', async ({ page }) => {
+	test('alta revisada bloqueia o salto pelo stepper e preserva o destino', async ({ page }) => {
 		let scenario: 'none' | 'high' = 'none';
 
 		await page.route(DUPLICATE_CHECK_ROUTE, async (route) => {
@@ -218,8 +309,17 @@ test.describe('RF16 — Alerta de duplicidade na aba de Demanda', () => {
 		await nextButton(page).click();
 		await expect(page.getByRole('heading', { name: 'Informações Operacionais' })).toBeVisible();
 
+		await fillOperational(page);
+		await nextButton(page).click();
+		await expect(
+			page.getByRole('heading', { name: 'Informações Complementares e Anexos' })
+		).toBeVisible();
+
 		await page.getByRole('button', { name: /Etapa 2: Demanda/ }).click();
 		scenario = 'high';
+		await page
+			.getByLabel('Título resumido da solicitação')
+			.fill('Automatizar conciliação bancária revisada');
 		await nextButton(page).click();
 
 		const dialog = page.getByRole('dialog', { name: 'Possível duplicidade' });
@@ -227,15 +327,19 @@ test.describe('RF16 — Alerta de duplicidade na aba de Demanda', () => {
 		await dialog.getByRole('button', { name: 'Revisar minha solicitação' }).click();
 		await expect(dialog).toBeHidden();
 
-		// Volta para a etapa 1 e tenta saltar direto para a 3 pelo stepper.
+		// Volta para a etapa 1 e tenta saltar direto para a 4 pelo stepper.
 		await page.getByRole('button', { name: /Etapa 1: Identificação/ }).click();
-		await page.getByRole('button', { name: /Etapa 3: Operacional/ }).click();
+		await page.getByRole('button', { name: /Etapa 4: Complementar/ }).click();
 		await expect(dialog).toBeVisible();
 		await expect(page.getByRole('heading', { name: 'Identificação da Demanda' })).toBeVisible();
-		await expect(page.getByRole('heading', { name: 'Informações Operacionais' })).toBeHidden();
+		await expect(
+			page.getByRole('heading', { name: 'Informações Complementares e Anexos' })
+		).toBeHidden();
 
 		await dialog.getByRole('button', { name: 'Criar mesmo assim' }).click();
 		await expect(dialog).toBeHidden();
-		await expect(page.getByRole('heading', { name: 'Informações Operacionais' })).toBeVisible();
+		await expect(
+			page.getByRole('heading', { name: 'Informações Complementares e Anexos' })
+		).toBeVisible();
 	});
 });
