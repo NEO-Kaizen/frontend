@@ -73,7 +73,7 @@
 	let statsOverride = $state<UserStats | null>(null);
 	let stats = $derived(statsOverride ?? data.stats);
 
-	let metrics = $derived.by<MetricItem[]>(() => [
+	const userMetrics = $derived.by<MetricItem[]>(() => [
 		{
 			label: 'Total de Usuários',
 			value: stats.total,
@@ -100,6 +100,38 @@
 		}
 	]);
 
+	const profileMetrics = $derived.by<MetricItem[]>(() => {
+		const profiles = data.profilesResult?.ok ? data.profilesResult.data : [];
+		return [
+			{
+				label: 'Total de Perfis',
+				value: profiles.length,
+				iconName: 'manageUsers',
+				tone: 'indigo'
+			},
+			{
+				label: 'Perfis Ativos',
+				value: profiles.filter((profile) => profile.isActive).length,
+				iconName: 'userApproved',
+				tone: 'neutral'
+			},
+			{
+				label: 'Perfis Inativos',
+				value: profiles.filter((profile) => !profile.isActive).length,
+				iconName: 'block',
+				tone: 'danger'
+			},
+			{
+				label: 'Atribuíveis',
+				value: profiles.filter(
+					(profile) => profile.isAssignableTriage || profile.isAssignableMapping
+				).length,
+				iconName: 'assignment',
+				tone: 'orange'
+			}
+		];
+	});
+
 	let selectedProfileId = $state(untrack(() => data.profileId ?? ''));
 	let activeTabSelection = $state('');
 	let tabButtons: HTMLButtonElement[] = $state([]);
@@ -110,6 +142,9 @@
 				? 'usuarios'
 				: 'perfis'
 	);
+
+	const metrics = $derived(activeTab === 'perfis' ? profileMetrics : userMetrics);
+
 	let searchQuery = $state('');
 	let isLoading = $state(false);
 	let isRefreshing = $state(false);

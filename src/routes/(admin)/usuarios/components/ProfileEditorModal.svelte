@@ -9,7 +9,7 @@
 	import type { Permission, PermissionCustody, PermissionKey } from '$lib/types/permission';
 	import { createProfile, duplicateProfile, updateProfile } from '$lib/services/profile.service';
 	import { permissionLabel } from '$lib/services/profiles/permission-ui';
-	import { custodyLabels } from '$lib/utils/profile-labels';
+	import { custodyLabels, profileDisplayName } from '$lib/utils/profile-labels';
 	import ProfileAssignmentFlags from './ProfileAssignmentFlags.svelte';
 	import ProfileCompositionSection from './ProfileCompositionSection.svelte';
 	import ProfileIdentityFields from './ProfileIdentityFields.svelte';
@@ -43,12 +43,11 @@
 	let { mode, profile, catalog, user, onclose, onsaved }: Props = $props();
 
 	const initialProfile = untrack(() => (profile && mode !== 'create' ? profile : null));
+	const initialName = initialProfile ? profileDisplayName(initialProfile) : '';
 
 	let name = $state(
 		untrack(() =>
-			mode === 'duplicate' && initialProfile
-				? duplicateProfileName(initialProfile.name)
-				: (initialProfile?.name ?? '')
+			mode === 'duplicate' && initialProfile ? duplicateProfileName(initialName) : initialName
 		)
 	);
 	let description = $state(initialProfile?.description ?? '');
@@ -134,9 +133,7 @@
 		);
 	});
 	const identityChanged = $derived.by(() => {
-		return (
-			name.trim() !== (profile?.name ?? '') || description.trim() !== (profile?.description ?? '')
-		);
+		return name.trim() !== initialName || description.trim() !== (profile?.description ?? '');
 	});
 	const hasPendingChanges = $derived(identityChanged || compositionChanged || flagsChanged);
 	const addedPermissions = $derived(
@@ -324,13 +321,7 @@
 			requestSave();
 		}}
 	>
-		<ProfileIdentityFields
-			bind:name
-			bind:description
-			{nameError}
-			disabled={isSaving}
-			showDuplicateHelper={mode === 'duplicate'}
-		/>
+		<ProfileIdentityFields bind:name bind:description {nameError} disabled={isSaving} />
 
 		{#if mode !== 'duplicate'}
 			<ProfileCompositionSection
@@ -395,8 +386,8 @@
 					<li>
 						<strong>Identificação</strong>
 						<ul>
-							{#if name.trim() !== (profile?.name ?? '')}
-								<li>Nome: “{profile?.name ?? ''}” → “{name.trim()}”</li>
+							{#if name.trim() !== initialName}
+								<li>Nome: “{initialName}” → “{name.trim()}”</li>
 							{/if}
 							{#if description.trim() !== (profile?.description ?? '')}
 								<li>Descrição alterada</li>
