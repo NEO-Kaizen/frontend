@@ -13,16 +13,17 @@
 
 	let { duplicateRequests, onreview, oncontinue }: Props = $props();
 
-	const descriptionId = $props.id();
+	const instanceId = $props.id();
 </script>
 
-<Modal title="Possível duplicidade" onclose={onreview} size="lg" describedBy={descriptionId}>
+<Modal
+	title="Possível duplicidade"
+	onclose={onreview}
+	size="lg"
+	describedBy={`${instanceId}-description`}
+>
 	<div class="duplicate-dialog">
-		<DuplicateAlertIntro
-			iconName="warning"
-			description="Encontramos solicitações com características muito parecidas com a sua. Revise os itens antes de continuar."
-			{descriptionId}
-		/>
+		<DuplicateAlertIntro variant="modal" idPrefix={instanceId} />
 
 		<DuplicateAlertItems {duplicateRequests} />
 

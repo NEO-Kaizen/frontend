@@ -9,17 +9,11 @@
 
 	let { duplicateRequests }: Props = $props();
 
-	const titleId = $props.id();
+	const instanceId = $props.id();
 </script>
 
-<section class="duplicate-alert" aria-labelledby={titleId}>
-	<DuplicateAlertIntro
-		iconName="info"
-		iconSize="md"
-		title="Características em comum"
-		{titleId}
-		description="Encontramos solicitações parecidas com a sua. Isso não bloqueia o cadastro: clique em Avançar novamente para continuar."
-	/>
+<section class="duplicate-alert" aria-labelledby={`${instanceId}-title`}>
+	<DuplicateAlertIntro variant="inline" idPrefix={instanceId} />
 
 	<DuplicateAlertItems {duplicateRequests} />
 </section>

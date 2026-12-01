@@ -1,28 +1,41 @@
 <script lang="ts">
 	import Icon from '$lib/components/Icon.svelte';
-	import type { IconSize } from '$lib/types/icons';
 
 	interface Props {
-		iconName: 'info' | 'warning';
-		iconSize?: IconSize;
-		title?: string;
-		titleId?: string;
-		description: string;
-		descriptionId?: string;
+		variant: 'inline' | 'modal';
+		idPrefix: string;
 	}
 
-	let { iconName, iconSize = 'lg', title, titleId, description, descriptionId }: Props = $props();
+	let { variant, idPrefix }: Props = $props();
+
+	const intro = $derived(
+		variant === 'inline'
+			? {
+					iconName: 'info' as const,
+					iconSize: 'md' as const,
+					title: 'Características em comum',
+					description:
+						'Encontramos solicitações parecidas com a sua. Isso não bloqueia o avanço do cadastro.'
+				}
+			: {
+					iconName: 'warning' as const,
+					iconSize: 'lg' as const,
+					title: null,
+					description:
+						'Encontramos solicitações com características muito parecidas com a sua. Revise os itens antes de continuar.'
+				}
+	);
 </script>
 
 <div class="duplicate-intro">
 	<span class="intro-icon" aria-hidden="true">
-		<Icon {iconName} {iconSize} />
+		<Icon iconName={intro.iconName} iconSize={intro.iconSize} />
 	</span>
 	<div class="intro-copy">
-		{#if title}
-			<h3 id={titleId}>{title}</h3>
+		{#if intro.title}
+			<h3 id={`${idPrefix}-title`}>{intro.title}</h3>
 		{/if}
-		<p id={descriptionId}>{description}</p>
+		<p id={`${idPrefix}-description`}>{intro.description}</p>
 	</div>
 </div>
 

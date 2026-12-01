@@ -92,12 +92,14 @@
 	// do localStorage. A consulta roda só ao concluir a aba de Demanda.
 	let duplicateAlert = $state<DuplicateCheckOutcome | null>(null);
 	let duplicateCheckKey = $state('');
-	let duplicateRequestId = 0;
+	let latestDuplicateCheckId = 0;
 	let isCheckingDuplicates = $state(false);
 	let isDuplicateDialogOpen = $state(false);
-	let pendingStepId = $state<number | null>(null);
+	// Destino do salto pelo stepper; só vale enquanto a Demanda que originou o
+	// salto continuar intacta.
+	let pendingDestination = $state<{ stepId: number; demandKey: string } | null>(null);
 
-	const currentDemandKey = $derived(buildDemandKey(buildDemandBlock()));
+	const currentDemandKey = $derived(JSON.stringify(buildDemandBlock()));
 	// Alerta só vale para a Demanda consultada: editar qualquer campo o remove
 	// da tela até a próxima checagem.
 	const activeDuplicateAlert = $derived(
@@ -110,14 +112,17 @@
 		activeDuplicateAlert?.action === 'warn' ? activeDuplicateAlert.items : []
 	);
 	const hasMediumAlert = $derived(currentStep === 2 && mediumConfidenceItems.length > 0);
-	const mediumAnnouncement = $derived.by(() => {
-		if (!hasMediumAlert) return '';
-
-		const count = mediumConfidenceItems.length;
-
-		return count === 1
-			? 'Encontramos 1 solicitação com características em comum.'
-			: `Encontramos ${count} solicitações com características em comum.`;
+	const activePendingStepId = $derived(
+		pendingDestination && pendingDestination.demandKey === currentDemandKey
+			? pendingDestination.stepId
+			: null
+	);
+	const duplicateAnnouncement = $derived.by(() => {
+		if (isCheckingDuplicates) return 'Verificando solicitações com características em comum.';
+		if (activeDuplicateAlert?.action === 'warn') {
+			return 'Encontramos solicitações com características em comum.';
+		}
+		return '';
 	});
 
 	let copyTimeout: ReturnType<typeof setTimeout> | undefined;
@@ -289,17 +294,19 @@
 		return step4Ref?.validate() ?? true;
 	}
 
-	function advanceFromCurrentStep(): void {
-		completedSteps = new Set([...completedSteps, currentStep]);
-		const nextStep = currentStep + 1;
-		visitedSteps = new Set([...visitedSteps, nextStep]);
-		currentStep = nextStep;
-	}
-
-	function completeDemandStep(destination: number): void {
-		completedSteps = new Set([...completedSteps, 2]);
+	function completeStepAndGoTo(completedStep: number, destination: number): void {
+		completedSteps = new Set([...completedSteps, completedStep]);
 		visitedSteps = new Set([...visitedSteps, destination]);
 		currentStep = destination;
+	}
+
+	function advanceFromCurrentStep(): void {
+		completeStepAndGoTo(currentStep, currentStep + 1);
+	}
+
+	// Conclui a Demanda e segue para o destino do salto ou para a próxima etapa.
+	function advanceAfterDemand(destination: number | null): void {
+		completeStepAndGoTo(2, destination ?? currentStep + 1);
 	}
 
 	function buildDemandBlock(): DemandBlock {
@@ -315,36 +322,21 @@
 		};
 	}
 
-	function buildDemandKey(demandBlock: DemandBlock): string {
-		return JSON.stringify(demandBlock);
-	}
-
 	function resetDuplicateState(): void {
-		duplicateRequestId += 1;
+		latestDuplicateCheckId += 1;
 		duplicateAlert = null;
 		duplicateCheckKey = '';
 		isCheckingDuplicates = false;
 		isDuplicateDialogOpen = false;
-		pendingStepId = null;
+		pendingDestination = null;
 	}
 
-	// Decide se a aba de Demanda pode ser concluída. A alta abre o modal e
-	// bloqueia. A média fica inline na própria Demanda: o primeiro "Avançar"
-	// revela o alerta e o próximo libera o avanço. Erros e `none` seguem direto.
-	async function canLeaveDemandStep(): Promise<boolean> {
-		const demandBlock = buildDemandBlock();
-		const demandKey = buildDemandKey(demandBlock);
+	async function requestDuplicateCheck(
+		demandBlock: DemandBlock
+	): Promise<DuplicateCheckOutcome | null> {
+		const checkId = ++latestDuplicateCheckId;
+		const demandKey = currentDemandKey;
 
-		if (duplicateAlert && demandKey === duplicateCheckKey) {
-			if (duplicateAlert.action === 'block') {
-				isDuplicateDialogOpen = true;
-				return false;
-			}
-
-			return true;
-		}
-
-		const requestId = ++duplicateRequestId;
 		isCheckingDuplicates = true;
 		duplicateAlert = null;
 		duplicateCheckKey = demandKey;
@@ -352,28 +344,37 @@
 		const outcome = await checkDemandDuplicates(demandBlock);
 
 		// Cancelar/resetar ou uma nova checagem tornam esta resposta obsoleta.
-		if (requestId !== duplicateRequestId) return false;
+		if (checkId !== latestDuplicateCheckId) return null;
 
 		isCheckingDuplicates = false;
 
 		// A Demanda mudou ou a etapa não é mais a atual: descarta a resposta.
-		if (currentStep !== 2 || buildDemandKey(buildDemandBlock()) !== demandKey) return false;
+		if (currentStep !== 2 || currentDemandKey !== demandKey) return null;
+
+		return outcome;
+	}
+
+	// Confirma o avanço da Demanda: `block` abre o modal e para; `warn` e
+	// `allow` liberam o avanço no mesmo clique. A média não consome o clique
+	// (issue #270): o alerta fica associado à Demanda, é anunciado por
+	// `aria-live` e reaparece inline se o usuário voltar à etapa.
+	async function ensureDemandCanAdvance(): Promise<boolean> {
+		const outcome = activeDuplicateAlert ?? (await requestDuplicateCheck(buildDemandBlock()));
+
+		if (!outcome) return false;
 
 		if (outcome.action === 'block') {
 			duplicateAlert = outcome;
+			duplicateCheckKey = currentDemandKey;
 			isDuplicateDialogOpen = true;
-			return false;
-		}
-
-		if (outcome.action === 'warn') {
-			duplicateAlert = outcome;
 			return false;
 		}
 
 		// `none` fica memoizado para não repetir a consulta ao revisitar a etapa.
 		// Erros não ficam: uma nova tentativa pode recuperar a checagem.
-		if (outcome.action === 'allow' && outcome.reason === 'none') {
+		if (outcome.action === 'warn' || (outcome.action === 'allow' && outcome.shouldMemoize)) {
 			duplicateAlert = outcome;
+			duplicateCheckKey = currentDemandKey;
 		}
 
 		return true;
@@ -381,53 +382,39 @@
 
 	async function handleNext() {
 		if (isCheckingDuplicates) return;
-		// Só honra o salto preservado enquanto o alerta médio ainda vale para a
-		// Demanda atual; editar a Demanda descarta o destino.
-		const destination = activeDuplicateAlert?.action === 'warn' ? pendingStepId : null;
 
 		if (!validateCurrentStep()) {
-			pendingStepId = null;
+			pendingDestination = null;
 			return;
 		}
 
 		if (currentStep === 2) {
-			if (!(await canLeaveDemandStep())) return;
+			if (!(await ensureDemandCanAdvance())) return;
 
-			pendingStepId = null;
-			if (destination !== null) {
-				completeDemandStep(destination);
-				return;
-			}
-
-			advanceFromCurrentStep();
+			const destination = activePendingStepId;
+			pendingDestination = null;
+			advanceAfterDemand(destination);
 			return;
 		}
 
-		pendingStepId = null;
+		pendingDestination = null;
 		advanceFromCurrentStep();
 	}
 
 	function handleReviewDuplicates(): void {
-		pendingStepId = null;
 		isDuplicateDialogOpen = false;
 	}
 
 	function handleCreateDespiteDuplicates(): void {
-		const destination = pendingStepId;
+		const destination = activePendingStepId;
 		isDuplicateDialogOpen = false;
 		resetDuplicateState();
-
-		if (destination !== null) {
-			completeDemandStep(destination);
-			return;
-		}
-
-		advanceFromCurrentStep();
+		advanceAfterDemand(destination);
 	}
 
 	function handleBack() {
 		if (isCheckingDuplicates) return;
-		pendingStepId = null;
+		pendingDestination = null;
 
 		if (currentStep > 1) {
 			currentStep = currentStep - 1;
@@ -442,29 +429,25 @@
 		// e respeita o Alerta de duplicidade, mesmo vindo da etapa 1.
 		if (stepId > 2 && currentStep < 3) {
 			currentStep = 2;
-			pendingStepId = stepId;
+			pendingDestination = { stepId, demandKey: currentDemandKey };
 
 			if (!validateCurrentStep()) {
-				pendingStepId = null;
+				pendingDestination = null;
 				return;
 			}
 
-			if (!(await canLeaveDemandStep())) {
-				// A média mantém o destino do stepper para o próximo "Avançar";
-				// a alta o preserva para o "Criar mesmo assim".
-				if (!isDuplicateDialogOpen && activeDuplicateAlert?.action !== 'warn') {
-					pendingStepId = null;
-				}
+			if (!(await ensureDemandCanAdvance())) {
+				if (!isDuplicateDialogOpen) pendingDestination = null;
 				return;
 			}
 
-			const destination = pendingStepId ?? stepId;
-			pendingStepId = null;
-			completeDemandStep(destination);
+			const destination = activePendingStepId ?? stepId;
+			pendingDestination = null;
+			completeStepAndGoTo(2, destination);
 			return;
 		}
 
-		pendingStepId = null;
+		pendingDestination = null;
 		currentStep = stepId;
 	}
 
@@ -725,12 +708,13 @@
 			</div>
 		{:else}
 			<span
-				class="sr-only duplicate-announcement"
+				class="sr-only"
 				role="status"
 				aria-live="polite"
 				aria-atomic="true"
+				aria-label="Alertas de duplicidade"
 			>
-				{mediumAnnouncement}
+				{duplicateAnnouncement}
 			</span>
 
 			<div hidden={currentStep !== 1}>

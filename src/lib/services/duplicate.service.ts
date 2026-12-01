@@ -8,9 +8,10 @@ const DUPLICATE_CHECK_TIMEOUT_MS = 8_000;
 const DUPLICATE_PERIOD_PATTERN = /^\d{4}-Q[1-4]$/;
 
 // Resultado da checagem para a UI: o service concentra a política do RF16
-// (limites e blocked/warn) e a tela apenas decide como renderizar cada ação.
+// (limites, blocked/warn e o que pode ser memoizado) e a tela apenas decide
+// como renderizar cada ação.
 export type DuplicateCheckOutcome =
-	| { action: 'allow'; reason: 'none' | 'error' }
+	| { action: 'allow'; shouldMemoize: boolean }
 	| { action: 'warn'; items: DuplicateAlertItem[] }
 	| { action: 'block'; items: DuplicateAlertItem[] };
 
@@ -60,7 +61,7 @@ function parseDuplicateCheckResponse(value: unknown): DuplicateCheckResponse | n
 
 function toOutcome(response: DuplicateCheckResponse): DuplicateCheckOutcome {
 	if (response.confidence === 'none' || response.items.length === 0) {
-		return { action: 'allow', reason: 'none' };
+		return { action: 'allow', shouldMemoize: true };
 	}
 
 	if (response.confidence === 'high') {
@@ -86,9 +87,9 @@ export async function checkDemandDuplicates(demand: DemandBlock): Promise<Duplic
 		const response: unknown = await checkDuplicates(demand, undefined, controller.signal);
 		const parsed = parseDuplicateCheckResponse(response);
 
-		return parsed ? toOutcome(parsed) : { action: 'allow', reason: 'error' };
+		return parsed ? toOutcome(parsed) : { action: 'allow', shouldMemoize: false };
 	} catch {
-		return { action: 'allow', reason: 'error' };
+		return { action: 'allow', shouldMemoize: false };
 	} finally {
 		clearTimeout(timeout);
 	}
