@@ -97,11 +97,19 @@ async function fulfillDuplicateScenario(
 	});
 }
 
+type DuplicateRouteScenarioSource = DuplicateRouteScenario | (() => DuplicateRouteScenario);
+
+function resolveDuplicateRouteScenario(
+	source: DuplicateRouteScenarioSource
+): DuplicateRouteScenario {
+	return typeof source === 'function' ? source() : source;
+}
+
 async function registerDuplicateRoute(
 	page: Page,
 	pattern: string,
 	method: 'GET' | 'POST',
-	scenario: DuplicateRouteScenario,
+	scenario: DuplicateRouteScenarioSource,
 	options: DuplicateRouteOptions
 ): Promise<void> {
 	await page.route(pattern, async (route) => {
@@ -115,7 +123,7 @@ async function registerDuplicateRoute(
 			return;
 		}
 
-		await fulfillDuplicateScenario(route, scenario, options.headers);
+		await fulfillDuplicateScenario(route, resolveDuplicateRouteScenario(scenario), options.headers);
 	});
 }
 
@@ -140,4 +148,19 @@ export async function mockDuplicateRoutes(
 			options
 		);
 	}
+}
+
+// Resposta crua do POST de duplicidade — usada para provar que o parser do
+// service degrada corretamente quando o corpo foge do contrato.
+export async function mockDuplicateCheckResponse(page: Page, body: unknown): Promise<void> {
+	await registerDuplicateRoute(page, DUPLICATE_CHECK_ROUTE, 'POST', { body }, {});
+}
+
+// Cenário mutável para testes que trocam a resposta entre interações. Mantém o
+// mesmo contrato de headers do mockDuplicateRoutes, inclusive `no-store`.
+export async function mockDuplicateCheckScenario(
+	page: Page,
+	getScenario: () => DuplicateMockScenario
+): Promise<void> {
+	await registerDuplicateRoute(page, DUPLICATE_CHECK_ROUTE, 'POST', getScenario, {});
 }
