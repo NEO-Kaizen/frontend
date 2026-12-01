@@ -1,0 +1,31 @@
+# User-level systemd unit for the NEO Kaizen frontend (production).
+#
+# Installed once, by hand, before the first deploy:
+#   install -Dm 0644 deploy/neo-frontend.service ~/.config/systemd/user/neo-frontend.service
+#   systemctl --user daemon-reload
+#   systemctl --user enable neo-frontend
+#
+# %h is the home directory of the user running this unit (the dedicated deploy
+# account), so the same file works for any account. The service is started by
+# the first deploy. If the nvm Node path changes, update ExecStart here,
+# reinstall, and run `systemctl --user daemon-reload`.
+#
+# Runtime configuration (HOST, PORT, ORIGIN, BODY_SIZE_LIMIT, SHUTDOWN_TIMEOUT,
+# PUBLIC_API_URL, API_INTERNAL_URL) lives in <WorkingDirectory>/.env, which is
+# never replaced by a deploy. BASE_PATH is NOT here: it is baked into the build.
+[Unit]
+Description=NEO Kaizen frontend
+Documentation=https://github.com/NEO-Kaizen/frontend
+
+[Service]
+Type=simple
+WorkingDirectory=%h/NEO/frontend
+ExecStart=%h/.nvm/versions/node/v24.21.0/bin/node --env-file-if-exists=.env build
+Restart=always
+RestartSec=3
+KillSignal=SIGTERM
+TimeoutStopSec=20
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target
