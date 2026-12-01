@@ -4,7 +4,7 @@ on:
   workflow_run:
     workflows: [CI]
     types: [completed]
-    branches: [main, homolog]
+    branches: [homolog]
   workflow_dispatch:
     inputs:
       target:
@@ -87,8 +87,7 @@ jobs:
       ${{ github.event_name == 'workflow_dispatch' ||
           (github.event_name == 'workflow_run' &&
            github.event.workflow_run.event == 'push' &&
-           (github.event.workflow_run.head_branch == 'main' ||
-            github.event.workflow_run.head_branch == 'homolog')) }}
+           github.event.workflow_run.head_branch == 'homolog') }}
     outputs:
       sha: ${{ steps.resolve.outputs.sha }}
       proceed: ${{ steps.validate.outputs.proceed || 'false' }}
@@ -106,10 +105,6 @@ jobs:
           set -euo pipefail
           if [ "$EVENT_NAME" = "workflow_run" ]; then
             case "$EVENT_BRANCH" in
-              main)
-                target=production
-                branch=main
-                ;;
               homolog)
                 target=staging
                 branch=homolog
@@ -298,6 +293,11 @@ jobs:
       - name: Build
         # BASE_PATH is a build-time setting: vite reads it to set paths.base, and
         # changing it later requires a rebuild, not a restart.
+        # PUBLIC_API_URL is only a build placeholder: $env/dynamic/public is not
+        # inlined, but SvelteKit's post-build analysis imports the server bundle
+        # and src/lib/api/client.ts throws when the variable is missing.
+        env:
+          PUBLIC_API_URL: http://127.0.0.1:3000
         run: npm run build
 
       - name: Verify adapter-node output

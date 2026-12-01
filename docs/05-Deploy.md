@@ -5,48 +5,49 @@ reverso, em dois ambientes (staging e produção) na mesma VM. A publicação é
 Actions: o runner monta o artefato, conecta na VPN, envia o pacote por SSH e o `deploy.sh` aplica no
 diretório da aplicação. Não há Docker, não há build na VM e nenhum passo usa `sudo`.
 
+O staging publica **automaticamente** a cada push na `homolog` com CI verde. Produção é **manual**:
+só publica por `workflow_dispatch` a partir da `main`.
+
 ## Topologia
 
 ```text
-GitHub homolog ── CI ──► CD staging   ──┐
-GitHub main    ── CI ──► CD produção  ──┤
-                                        └─ OpenVPN + SSH + scp + deploy.sh
-                                                 │
-navegador ── HTTPS ──► proxy externo ──┬─ /server03/*      → 10.10.0.203:4174 (frontend)
-                                       └─ /server03/api/*  → 10.10.0.203:4189
-                                                                └─ /api/ → 127.0.0.1:3000
+GitHub homolog ── CI ──► CD staging (automático)  ──┐
+GitHub main    ── CI ──► (sem CD automático)       ─┤
+GitHub main    ── workflow_dispatch ──► CD produção ┘
+                                                      └─ OpenVPN + SSH + scp + deploy.sh
 
-navegador ── VPN ────► Nginx 10.10.0.203:4193                     (staging)
-                          ├── /api/               → 127.0.0.1:3001 (backend staging)
-                          └── /server03-staging/  → 127.0.0.1:4194 (frontend staging)
+navegador ── HTTPS ──► proxy externo ──┬─ /server03/*           → Nginx :80 → 127.0.0.1:4174
+                                       ├─ /server03/api/*       → Nginx :80 → 127.0.0.1:3000
+                                       └─ /server03/staging/*   → Nginx :80 → 127.0.0.1:4194
+                                                                    └─ /staging/api/* → 127.0.0.1:3001
 ```
 
-Em produção o processo do frontend escuta em `127.0.0.1:4174` e é o que o proxy externo usa hoje
-(`https://<host-publico>/server03/` responde 200). O vhost `:4189` atende `/api/` e um `/server03/`
-que aponta para uma porta sem processo (responde 502) — ele não é usado pelo caminho público do
-frontend e **não é alterado por este CD**.
+O proxy externo remove o prefixo `/server03` antes de entregar a requisição ao Nginx da VM (chega como
+`//staging/...`, e o `merge_slashes on` normaliza). O Nginx recompõe o prefixo de produção com
+`rewrite ^/(.*)$ /server03/$1` e, para staging, troca `/staging/` por `/server03/staging/` via
+`proxy_pass`. Cada app é compilado conhecendo o seu base path.
 
-O proxy externo remove o prefixo usado para selecionar a VM; quando o prefixo precisa chegar ao
-frontend, o Nginx da VM o recompõe e o app é compilado conhecendo o mesmo base path.
+Em produção o processo escuta em `127.0.0.1:4174`. O vhost `:4189` atende `/api/` e um `/server03/`
+que aponta para uma porta sem processo (502) — não é usado pelo caminho público e **não é alterado por
+este CD**. O vhost `:4193` serve a API de staging por VPN (`/api/` → 3001).
 
 ## Ambientes
 
-| Item                  | Produção                    | Staging                             |
-| --------------------- | --------------------------- | ----------------------------------- |
-| Branch                | `main`                      | `homolog`                           |
-| Diretório             | `/home/deploy/NEO/frontend` | `/home/deploy/NEO/frontend-staging` |
-| Unit (systemd --user) | `neo-frontend`              | `neo-frontend-staging`              |
-| Porta da aplicação    | `4174` (verificado)         | `4194`                              |
-| Entrada               | proxy externo `/server03`   | `<deploy-host>:4193`                |
-| `BASE_PATH` (build)   | `/server03`                 | `/server03-staging`                 |
-| Pasta (variable)      | `DEPLOY_PATH`               | `STAGING_DEPLOY_PATH`               |
-| Porta (variable)      | `APP_PORT`                  | `STAGING_APP_PORT`                  |
-| Base path (variable)  | `BASE_PATH`                 | `STAGING_BASE_PATH`                 |
-| Smoke público         | `PUBLIC_PATH`               | `STAGING_PUBLIC_PATH`               |
+| Item                  | Produção                           | Staging                                    |
+| --------------------- | ---------------------------------- | ------------------------------------------ |
+| Branch                | `main`                             | `homolog`                                  |
+| Disparo               | manual (`workflow_dispatch`)       | automático (`workflow_run` do CI)          |
+| Diretório             | `/home/deploy/NEO/frontend`        | `/home/deploy/NEO/frontend-staging`        |
+| Unit (systemd --user) | `neo-frontend`                     | `neo-frontend-staging`                     |
+| Porta da aplicação    | `4174`                             | `4194`                                     |
+| Entrada pública       | `https://<host-publico>/server03/` | `https://<host-publico>/server03/staging/` |
+| `BASE_PATH` (build)   | `/server03`                        | `/server03/staging`                        |
+| Pasta (variable)      | `DEPLOY_PATH`                      | `STAGING_DEPLOY_PATH`                      |
+| Porta (variable)      | `APP_PORT`                         | `STAGING_APP_PORT`                         |
+| Base path (variable)  | `BASE_PATH`                        | `STAGING_BASE_PATH`                        |
+| Smoke público         | `PUBLIC_PATH`                      | `STAGING_PUBLIC_PATH`                      |
 
-`APP_PORT` precisa ser igual à porta que o processo usa hoje (`4174` em produção) e igual a `PORT` do
-`.env`; o `deploy.sh` recusa o deploy quando os dois divergem. Trocar a porta exigiria mudar o proxy
-externo, o que está fora deste repositório.
+`APP_PORT` precisa ser igual a `PORT` do `.env`; o `deploy.sh` recusa o deploy quando os dois divergem.
 
 ## Variáveis de ambiente
 
@@ -64,14 +65,19 @@ Duas categorias, e a diferença importa:
 `BASE_PATH` é build-time: mudar exige novo build, não restart. Não o coloque no `.env` do servidor —
 o pipeline o passa no build e o `deploy.sh` o usa apenas para montar a URL do smoke.
 
+`PUBLIC_API_URL` é runtime, mas o **build** exige um valor qualquer: a análise pós-build do SvelteKit
+importa o bundle do servidor e `src/lib/api/client.ts` lança quando a variável está ausente. Por isso o
+job `package` define `PUBLIC_API_URL=http://127.0.0.1:3000` como placeholder; o valor real vem do
+`.env` em runtime.
+
 `.env` de produção (`/home/deploy/NEO/frontend/.env`, modo 600):
 
 ```dotenv
-PUBLIC_API_URL=https://lab.alphaedtech.org.br/server03/api
+PUBLIC_API_URL=https://<host-publico>/server03/api
 API_INTERNAL_URL=http://127.0.0.1:3000
 HOST=127.0.0.1
 PORT=4174
-ORIGIN=https://lab.alphaedtech.org.br
+ORIGIN=https://<host-publico>
 BODY_SIZE_LIMIT=20M
 SHUTDOWN_TIMEOUT=10
 ```
@@ -79,11 +85,11 @@ SHUTDOWN_TIMEOUT=10
 `.env` de staging (`/home/deploy/NEO/frontend-staging/.env`, modo 600):
 
 ```dotenv
-PUBLIC_API_URL=http://10.10.0.203:4193/api
+PUBLIC_API_URL=https://<host-publico>/server03/staging/api
 API_INTERNAL_URL=http://127.0.0.1:3001
 HOST=127.0.0.1
 PORT=4194
-ORIGIN=http://10.10.0.203:4193
+ORIGIN=https://<host-publico>
 BODY_SIZE_LIMIT=20M
 SHUTDOWN_TIMEOUT=10
 ```
@@ -124,12 +130,12 @@ limpo. Não use `git pull` ali: o CD é a única fonte do código. Se quiser evi
 
 `.github/workflows/deploy.yml` tem quatro jobs:
 
-| Job       | O que faz                                                                                                                                                      |
-| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `verify`  | só em `pull_request` de `.github/**` ou `deploy/**`: actionlint, shellcheck e `deploy/deploy.test.sh`. Não usa segredo.                                        |
-| `gate`    | resolve o alvo pela branch (`main` → produção, `homolog` → staging), exige SHA na branch, CI verde e, em produção, `adapter-node` no `package.json`.           |
-| `package` | checkout do SHA, `npm ci`, `npm run check`, `npm run lint`, build com o `BASE_PATH` do alvo, `npm prune --omit=dev`, `tar` do artefato e upload. Sem segredos. |
-| `deploy`  | baixa o artefato, instala e conecta o OpenVPN, configura SSH, envia `release.tgz`, executa o `deploy.sh` e publica o resumo. Usa os segredos do repositório.   |
+| Job       | O que faz                                                                                                                                                                                    |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `verify`  | só em `pull_request` de `.github/**` ou `deploy/**`: actionlint, shellcheck e `deploy/deploy.test.sh`. Não usa segredo.                                                                      |
+| `gate`    | resolve o alvo: `homolog` (CI verde) → staging; `workflow_dispatch` → alvo do input. Exige SHA no topo da branch, CI verde para aquele SHA e, em produção, `adapter-node` no `package.json`. |
+| `package` | checkout do SHA, `npm ci`, `npm run check`, `npm run lint`, build com o `BASE_PATH` do alvo, `npm prune --omit=dev`, `tar` do artefato e upload. Sem segredos.                               |
+| `deploy`  | baixa o artefato, instala e conecta o OpenVPN, configura SSH, envia `release.tgz`, executa o `deploy.sh` e publica o resumo. Usa os segredos do repositório.                                 |
 
 O `deploy.sh` não fica armazenado na VM: o workflow o envia por SSH a cada execução, então roda sempre
 a versão revisada do commit alvo.
@@ -151,39 +157,48 @@ ssh deploy@<deploy-host> 'systemctl --user daemon-reload && systemctl --user ena
 ssh deploy@<deploy-host> 'node -v; systemctl --user is-system-running; loginctl show-user deploy | grep Linger'
 ```
 
-Os units apontam para `%h/.nvm/versions/node/v24.21.0/bin/node`, que é o Node instalado na conta
-`deploy`. O `.nvmrc` do repositório está em 24.22.3 e o CI usa essa versão; o artefato é JavaScript
-puro, então qualquer 24.x executa o build (o preflight exige `24.*`). Se a conta passar a ter o patch
-do `.nvmrc`, ajuste o `ExecStart`, reinstale o unit e rode `systemctl --user daemon-reload`.
+Os units apontam para `%h/.nvm/versions/node/v24.21.0/bin/node`, o Node instalado na conta `deploy`. O
+`.nvmrc` está em 24.22.3 e o CI usa essa versão; o artefato é JavaScript puro, então qualquer 24.x
+executa o build (o preflight exige `24.*`). Se a conta passar a ter o patch do `.nvmrc`, ajuste o
+`ExecStart`, reinstale o unit e rode `systemctl --user daemon-reload`.
 
-### Nginx do staging (uma única vez, com sudo)
+### Nginx (uma única vez, com sudo)
 
-O vhost `<deploy-host>:4193` já encaminha `/api/` para o backend de staging. Falta trocar o
-placeholder `503` do `location /` por:
+O proxy externo só roteia o prefixo `/server03`, então staging vive **dentro** dele, em
+`/server03/staging/`. O vhost `:80` (`maat`) inclui um snippet dedicado:
 
 ```nginx
-location /server03-staging/ {
-    proxy_pass http://127.0.0.1:4194;
+# /etc/nginx/snippets/frontend-staging.conf
+location /staging/api/ {
+    proxy_pass http://127.0.0.1:3001/;
     proxy_http_version 1.1;
-    proxy_set_header Host $host;
-    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header Connection "";
+    proxy_set_header Host <host-publico>;
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_cookie_path / /server03/staging/;
 }
 
-location = / {
-    return 302 /server03-staging/;
+location /staging/ {
+    proxy_pass http://127.0.0.1:4194/server03/staging/;
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
+    proxy_set_header Host <host-publico>;
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_redirect off;
+    proxy_cookie_path / /server03/staging/;
 }
 ```
 
-`proxy_pass` sem URI preserva `/server03-staging/...`, que é exatamente o que o build espera. Valide e
-recarregue:
+E, dentro do `server { }` do vhost `:80`: `include /etc/nginx/snippets/frontend-staging.conf;`
 
-```bash
-sudo cp /etc/nginx/sites-available/<vhost> /etc/nginx/sites-available/<vhost>.bak
-sudo nginx -t && sudo systemctl reload nginx
-```
+`proxy_cookie_path` é obrigatório: staging e produção compartilham o host, então o `session_id` de
+staging precisa de um `Path` próprio (`/server03/staging/`) para não sobrescrever a sessão de produção.
 
-Reverter é restaurar o `.bak` e recarregar. O CD nunca altera configuração de Nginx.
+O vhost `:4193` continua atendendo `/api/` → 3001 para teste por VPN. O antigo
+`location /server03-staging/` dele está obsoleto e pode ser removido.
+
+Rollback do Nginx: remover o `include` (ou restaurar o `.bak` do vhost) e `sudo nginx -t && sudo
+systemctl reload nginx`. O CD nunca altera configuração de Nginx.
 
 ### Segredos e variables
 
@@ -198,12 +213,12 @@ Environments, então não há escopo por branch.
 | var    | `DEPLOY_HOST`, `DEPLOY_PORT`, `DEPLOY_USER` | `<deploy-host>`, `22`, `deploy`                              |
 | var    | `STAGING_DEPLOY_PATH`                       | `/home/deploy/NEO/frontend-staging`                          |
 | var    | `STAGING_APP_PORT`                          | `4194`                                                       |
-| var    | `STAGING_BASE_PATH`                         | `/server03-staging`                                          |
-| var    | `STAGING_PUBLIC_PATH`                       | `http://10.10.0.203:4193/server03-staging/`                  |
+| var    | `STAGING_BASE_PATH`                         | `/server03/staging`                                          |
+| var    | `STAGING_PUBLIC_PATH`                       | `https://<host-publico>/server03/staging/`                   |
 | var    | `DEPLOY_PATH`                               | `/home/deploy/NEO/frontend`                                  |
-| var    | `APP_PORT`                                  | porta do vhost `4189`                                        |
+| var    | `APP_PORT`                                  | `4174`                                                       |
 | var    | `BASE_PATH`                                 | `/server03`                                                  |
-| var    | `PUBLIC_PATH`                               | `https://lab.alphaedtech.org.br/server03/`                   |
+| var    | `PUBLIC_PATH`                               | `https://<host-publico>/server03/`                           |
 
 Como os segredos são do repositório, qualquer workflow do repositório consegue lê-los — inclusive um
 `pull_request` adicionado numa branch não mergeada por alguém com permissão de escrita. O controle
@@ -212,58 +227,55 @@ marca os arquivos que leem os segredos, mas só vale com um ruleset que exija re
 
 ### Operação
 
-| Ação                          | Como                                                                                   |
-| ----------------------------- | -------------------------------------------------------------------------------------- |
-| Deploy automático de staging  | merge/push na `homolog` → CI verde → CD (`workflow_run`)                               |
-| Deploy automático de produção | merge/push na `main` → CI verde → CD (exige `adapter-node` e as variables de produção) |
-| Deploy manual de staging      | `gh workflow run deploy.yml --ref homolog -f target=staging`                           |
-| Deploy manual de produção     | `gh workflow run deploy.yml --ref main -f target=production`                           |
-| Rollback de staging           | `gh workflow run deploy.yml --ref homolog -f target=staging -f rollback=true`          |
-| Rollback de produção          | `gh workflow run deploy.yml --ref main -f target=production -f rollback=true`          |
+| Ação                         | Como                                                                          |
+| ---------------------------- | ----------------------------------------------------------------------------- |
+| Deploy automático de staging | push na `homolog` → CI verde → CD (`workflow_run`, só `homolog`)              |
+| Deploy manual de produção    | `gh workflow run deploy.yml --ref main -f target=production`                  |
+| Deploy manual de staging     | `gh workflow run deploy.yml --ref homolog -f target=staging`                  |
+| Rollback de staging          | `gh workflow run deploy.yml --ref homolog -f target=staging -f rollback=true` |
+| Rollback de produção         | `gh workflow run deploy.yml --ref main -f target=production -f rollback=true` |
 
-O `workflow_run` só dispara quando este arquivo existe na branch default (`main`); até o primeiro
-merge na `main`, use o ensaio manual abaixo ou um `workflow_dispatch` a partir da `main`.
+Push na `main` **não** dispara CD: produção só publica pelo `workflow_dispatch` acima, que exige o ref
+`main` e CI verde para o SHA.
+
+O `workflow_run` só dispara quando este arquivo existe na branch default (`main`); antes disso, use
+`workflow_dispatch` ou o ensaio manual.
 
 O workflow também se recusa a publicar quando o SHA não é o topo da branch ou quando a branch avançou
 durante o run — evita publicar um commit que já foi substituído.
 
-### Primeira publicação e cutover
+### Primeira publicação por ambiente
 
-**Staging** — o unit do backend de staging (`neo-backend-staging`) precisa estar ativo; sem ele,
-`/api/` no vhost 4193 responde 502 e o login não funciona. Confira com
-`systemctl --user is-active neo-backend-staging` e
-`curl -fsS http://10.10.0.203:4193/api/portal-config`. Com o backend de pé e o vhost ajustado, o
-frontend fica acessível em `http://10.10.0.203:4193/server03-staging/`.
+**Staging** — precisa do backend de staging ativo (`systemctl --user is-active neo-backend-staging`) e
+do `CORS_ORIGINS` dele contendo a origem pública. Sem isso `/api/` responde 502 e o login não
+completa. Depois do primeiro deploy, o frontend fica em `https://<host-publico>/server03/staging/`.
 
-**Produção** — hoje o processo em `127.0.0.1:4174` roda fora do systemd, na conta `desafio03`. O
-primeiro deploy do CD só funciona depois que ele for encerrado, senão o unit falha com `EADDRINUSE`.
-Para não deixar uma janela de indisponibilidade:
+**Produção** — se a VM ainda roda o app fora do systemd, o primeiro deploy do CD exige que o processo
+antigo seja encerrado (senão o unit falha com `EADDRINUSE`). Para não deixar janela de
+indisponibilidade:
 
 1. copie o release atual (`build/`, `node_modules/`, `package.json`, `package-lock.json`) para
-   `/home/deploy/NEO/frontend` — precisa de `sudo`/conta `desafio03`, porque o diretório atual não é
-   legível pelo `deploy`;
-2. inicie `neo-frontend` e confirme o smoke em `http://127.0.0.1:4174/server03/`;
+   `/home/deploy/NEO/frontend` (precisa de `sudo`/conta dona do processo antigo);
+2. inicie `neo-frontend` e confirme `http://127.0.0.1:4174/server03/`;
 3. encerre o processo antigo;
-4. rode o primeiro deploy do CD, que já encontra `.deploy-previous` e portanto tem rollback.
+4. rode o primeiro deploy (`target=production`), que já encontra `.deploy-previous` e tem rollback.
 
-Sem o passo 1, o primeiro deploy (o release `homolog → main`) é que cria o `build/`, e a produção fica
-fora do ar entre o `kill` e o fim do pipeline. O primeiro deploy de um ambiente sem esse preparo não
-tem rollback, porque `.deploy-previous` só existe a partir do segundo.
+Sem esse preparo, o primeiro deploy cria o `build/` e não há rollback, porque `.deploy-previous` só
+existe a partir do segundo.
 
 ## Checklist pós-deploy
 
 1. `systemctl --user status neo-frontend --no-pager` (ou `neo-frontend-staging`) está `active`.
 2. `cat ~/NEO/frontend/.deployed-sha` corresponde ao commit publicado.
 3. Direto: `curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:4174/server03/` (produção) ou
-   `http://127.0.0.1:4194/server03-staging/` (staging) responde 200 ou 303.
-4. Pelo proxy: `https://lab.alphaedtech.org.br/server03/` (produção) ou
-   `http://10.10.0.203:4193/server03-staging/` (staging) responde 200 ou 303. O vhost do staging
-   escuta no IP, não em `127.0.0.1`.
-5. Abra `/server03/` (ou `/server03-staging/`) no navegador; assets devem carregar sem 404.
+   `http://127.0.0.1:4194/server03/staging/` (staging) responde 200 ou 303.
+4. Pelo proxy: `https://<host-publico>/server03/` ou `https://<host-publico>/server03/staging/`
+   responde 200 ou 303. Por VPN, `http://10.10.0.203/` e `http://10.10.0.203/staging/`.
+5. Abra o base path no navegador; assets devem carregar sem 404.
 6. Acesse uma rota protegida deslogado: deve ir para `<base>/login?returnTo=...`.
 7. Faça login e confirme que `returnTo` volta para a rota pedida; a sessão por cookie continua válida.
-8. Em staging, confirme que o backend responde pelo mesmo vhost:
-   `curl -fsS http://10.10.0.203:4193/api/portal-config > /dev/null`.
+8. Em staging, confirme a API pelo mesmo host:
+   `curl -fsS https://<host-publico>/server03/staging/api/portal-config > /dev/null`.
 9. Verifique `journalctl --user -u neo-frontend -n 60 --no-pager` por 5xx.
 
 ## Rollback
@@ -274,10 +286,8 @@ tem rollback, porque `.deploy-previous` só existe a partir do segundo.
 | manual, sem build | `workflow_dispatch` com `rollback=true` | restaura `.deploy-previous` e reinicia              |
 | manual, com build | `workflow_dispatch` com `sha`           | deploy completo daquele commit                      |
 
-O snapshot é consumido pelo rollback: dois rollbacks seguidos exigem um novo deploy no meio. O
-primeiro deploy de um ambiente não tem `.deploy-previous`, portanto não tem rollback — para criar um
-alvo antes da primeira publicação, copie o release atual para `.deploy-previous` com o arquivo
-`.snapshot-complete`.
+O snapshot é consumido pelo rollback: dois rollbacks seguidos exigem um novo deploy no meio. O primeiro
+deploy de um ambiente não tem `.deploy-previous`, portanto não tem rollback.
 
 ## Limitações
 
@@ -286,12 +296,11 @@ alvo antes da primeira publicação, copie o release atual para `.deploy-previou
 - Há uma janela curta de indisponibilidade no restart, mesmo com `SHUTDOWN_TIMEOUT`.
 - O rollback restaura apenas o artefato; não há banco nem migrations.
 - O diretório da aplicação deixa de ser um checkout git após o primeiro deploy.
-- O artefato não remove sobras antigas de `build/` e `node_modules/` que não existem no release novo
-  (inofensivo, acumula poucos kilobytes).
-- Staging só é acessível por VPN com `PUBLIC_API_URL` em `http`; se a API marcar cookie `Secure`, o
-  login exige acesso HTTPS pelo proxy externo.
-- Se o proxy externo mudar a origem pública do staging, atualize `PUBLIC_API_URL`, `ORIGIN` e o CORS do
-  backend — e reinicie o serviço (não precisa rebuild, as duas variáveis são de runtime).
+- O artefato não remove sobras antigas de `build/` e `node_modules/` que não existem no release novo.
+- O caminho público de staging (`/server03/staging/`) vive dentro do prefixo de produção e depende de um
+  `include` no vhost `:80`: se esse vhost for reescrito, o `include` precisa voltar.
+- O login em staging depende do backend de staging publicado e com `CORS_ORIGINS` contendo a origem
+  pública.
 
 ## Testes do pipeline
 
