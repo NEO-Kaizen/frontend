@@ -495,6 +495,8 @@ jobs:
           artifact="/tmp/neo-deploy/release-${SHA}.tgz"
           ssh deploy-target 'umask 077 && mkdir -p /tmp/neo-deploy && chmod 700 /tmp/neo-deploy'
           scp -q release.tgz "deploy-target:$artifact"
+          # O caminho só contém o SHA (hex) e é resolvido no runner de propósito.
+          # shellcheck disable=SC2029
           ssh deploy-target chmod 600 "$artifact"
           remote_env="DEPLOY_PATH=$(printf '%q' "$DEPLOY_PATH") APP_PORT=$(printf '%q' "$APP_PORT") BASE_PATH=$(printf '%q' "$BASE_PATH") PUBLIC_PATH=$(printf '%q' "$PUBLIC_PATH") UNIT_NAME=$(printf '%q' "$UNIT_NAME") DEPLOY_ARTIFACT=$(printf '%q' "$artifact")"
           # Expansão no runner é intencional: cada valor vai citado por printf %q e
