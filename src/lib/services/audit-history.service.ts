@@ -1,5 +1,6 @@
 import {
 	getAuditHistoryDetail as getAuditHistoryDetailApi,
+	getAuditHistoryWorkbook,
 	listAuditHistory as listAuditHistoryApi
 } from '$lib/api/audit-history.api';
 
@@ -30,6 +31,24 @@ export async function getAuditHistoryDetail(
 		return { ok: true, data: await getAuditHistoryDetailApi(id, fetchImpl) };
 	} catch (error) {
 		return { ok: false, error: toError(error) };
+	}
+}
+
+export async function exportAuditHistory(
+	filters: Omit<AuditHistoryQuery, 'page' | 'limit'>
+): Promise<Result<Blob>> {
+	try {
+		return { ok: true, data: await getAuditHistoryWorkbook(filters) };
+	} catch (error) {
+		return {
+			ok: false,
+			error:
+				error instanceof ApiError
+					? toError(error)
+					: {
+							message: 'Não foi possível exportar o histórico de logs.'
+						}
+		};
 	}
 }
 

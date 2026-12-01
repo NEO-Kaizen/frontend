@@ -2,7 +2,11 @@
 	import Icon from '$lib/components/Icon.svelte';
 	import { getActionLabel } from '$lib/audit/audit-labels';
 	import type { AuditHistorySummary } from '$lib/types/audit';
-	import { formatDateTime } from '$lib/utils/dates';
+	const dateFormatter = new Intl.DateTimeFormat('pt-BR', {
+		timeZone: 'America/Sao_Paulo',
+		dateStyle: 'short',
+		timeStyle: 'medium'
+	});
 
 	interface Props {
 		logs: AuditHistorySummary[];
@@ -20,21 +24,19 @@
 <div class="table-wrapper">
 	<table>
 		<colgroup>
-			<col class="col-id" />
-			<col class="col-type" />
-			<col class="col-action" />
-			<col class="col-actor" />
 			<col class="col-date" />
+			<col class="col-actor" />
+			<col class="col-action" />
+			<col />
 			<col class="col-detail" />
 		</colgroup>
 
 		<thead>
 			<tr>
-				<th>ID</th>
-				<th>Tipo</th>
-				<th>Ação</th>
-				<th>Operador</th>
-				<th>Data</th>
+				<th scope="col">Data e hora (Brasília)</th>
+				<th scope="col">Usuário</th>
+				<th scope="col">Tipo de ação</th>
+				<th scope="col">Descrição</th>
 				<th class="detail-header">
 					<span class="sr-only">Detalhes</span>
 				</th>
@@ -44,17 +46,10 @@
 		<tbody>
 			{#each logs as log (log.audit_id)}
 				<tr>
-					<td class="id-cell">#{log.audit_id}</td>
-
-					<td>
-						<span class="type-badge">{log.entity_type_label}</span>
-					</td>
-
-					<td class="action-cell">{getActionLabel(log.action_type)}</td>
-
-					<td class="actor-cell">{actorName(log)}</td>
-
-					<td class="date-cell">{formatDateTime(log.occurred_at)}</td>
+					<td class="date-cell">{dateFormatter.format(new Date(log.occurred_at))}</td>
+					<td>{actorName(log)}</td>
+					<td>{getActionLabel(log.action_type)}</td>
+					<td>{log.description}</td>
 
 					<td class="detail-cell">
 						<button
@@ -92,16 +87,8 @@
 		border-collapse: collapse;
 	}
 
-	.col-id {
-		width: 8%;
-	}
-
-	.col-type {
-		width: 20%;
-	}
-
 	.col-action {
-		width: 28%;
+		width: 22%;
 	}
 
 	.col-actor {
@@ -109,7 +96,7 @@
 	}
 
 	.col-date {
-		width: 16%;
+		width: 20%;
 	}
 
 	.col-detail {
@@ -140,6 +127,8 @@
 		border-bottom: var(--border-default);
 
 		vertical-align: middle;
+		overflow-wrap: anywhere;
+		font: var(--paragrafo);
 	}
 
 	tbody tr:last-child td {
@@ -148,47 +137,6 @@
 
 	tbody tr:hover {
 		background-color: var(--background-color);
-	}
-
-	.id-cell {
-		color: var(--gray);
-		font: var(--label);
-		font-size: 12px;
-	}
-
-	.type-badge {
-		display: inline-flex;
-
-		max-width: 100%;
-
-		overflow: hidden;
-
-		padding: 4px var(--spacing-sm);
-
-		background-color: var(--tint);
-
-		border-radius: 999px;
-
-		color: var(--secondary-color);
-
-		font: var(--label);
-
-		font-size: 12px;
-
-		white-space: nowrap;
-
-		text-overflow: ellipsis;
-	}
-
-	.action-cell,
-	.actor-cell {
-		color: var(--black);
-		font: var(--paragrafo);
-		overflow: hidden;
-
-		white-space: nowrap;
-
-		text-overflow: ellipsis;
 	}
 
 	.date-cell {

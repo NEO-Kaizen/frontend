@@ -19,13 +19,20 @@ export interface AuditHistoryQuery {
 	page?: number;
 	limit?: number;
 	entityType?: AuditEntityType;
+	from?: string;
+	to?: string;
+	user?: string;
+	actionType?: string;
+	search?: string;
+	order?: 'asc' | 'desc';
 }
 
-// Item da tabela (colunas: ID, Tipo, Ação, Operador, Data).
+// Item da tabela de histórico.
 export interface AuditHistorySummary {
 	audit_id: number;
 	entity_type: string;
 	entity_type_label: string;
+	description: string;
 	action_type: string;
 	actor: AuditActor;
 	occurred_at: string;

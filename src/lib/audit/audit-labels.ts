@@ -55,6 +55,10 @@ const ACTION_LABELS: Record<string, string> = {
 	'pending_item.reopen': 'Pendência reaberta'
 };
 
+export const AUDIT_ACTION_OPTIONS = Object.entries(ACTION_LABELS)
+	.map(([value, label]) => ({ value, label }))
+	.sort((left, right) => left.label.localeCompare(right.label, 'pt-BR'));
+
 // Ação fora do mapa exibe o valor cru — não quebra com vocabulário futuro.
 export function getActionLabel(actionType: string): string {
 	return ACTION_LABELS[actionType] ?? actionType;

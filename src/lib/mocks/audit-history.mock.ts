@@ -11,6 +11,8 @@ import type {
 // Dados fictícios do Histórico de Auditoria. Os registros já vêm em ordem
 // cronológica decrescente, como o backend ordena (`occurred_at DESC`).
 
+const dateFormatter = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo' });
+
 const ENTITY_LABELS: Record<string, string> = {
 	user: 'Usuários',
 	prioritization: 'Priorização',
@@ -324,6 +326,9 @@ function toSummary(event: AuditHistoryDetail): AuditHistorySummary {
 		audit_id: event.audit_id,
 		entity_type: event.entity_type,
 		entity_type_label: ENTITY_LABELS[event.entity_type] ?? event.entity_type,
+		description:
+			event.note?.trim() ||
+			`${ENTITY_LABELS[event.entity_type] ?? event.entity_type} · ${event.entity_id}`,
 		action_type: event.action_type,
 		actor: event.actor,
 		occurred_at: event.occurred_at
@@ -333,9 +338,33 @@ function toSummary(event: AuditHistoryDetail): AuditHistorySummary {
 export function listAuditHistoryMock(query: AuditHistoryQuery): AuditHistoryListResponse {
 	const page = query.page ?? 1;
 	const limit = query.limit ?? 20;
-	const filtered = query.entityType
-		? EVENTS.filter((event) => event.entity_type === query.entityType)
-		: EVENTS;
+	const user = query.user?.toLowerCase();
+	const search = query.search?.toLowerCase();
+	const direction = query.order === 'asc' ? 1 : -1;
+	const filtered = EVENTS.filter((event) => {
+		const actor = event.actor.kind === 'system' ? 'Sistema' : (event.actor.displayName ?? '—');
+		const date = dateFormatter.format(new Date(event.occurred_at));
+		return (
+			(!query.entityType || event.entity_type === query.entityType) &&
+			(!query.actionType || event.action_type === query.actionType) &&
+			(!query.from || date >= query.from) &&
+			(!query.to || date <= query.to) &&
+			(!user || actor.toLowerCase().includes(user)) &&
+			(!search ||
+				[
+					actor,
+					event.action_type,
+					event.entity_type,
+					event.entity_id,
+					event.note,
+					String(event.audit_id)
+				].some((value) => value?.toLowerCase().includes(search)))
+		);
+	}).sort(
+		(left, right) =>
+			direction *
+			(left.occurred_at.localeCompare(right.occurred_at) || left.audit_id - right.audit_id)
+	);
 
 	const start = (page - 1) * limit;
 
