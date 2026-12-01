@@ -497,6 +497,9 @@ jobs:
           scp -q release.tgz "deploy-target:$artifact"
           ssh deploy-target chmod 600 "$artifact"
           remote_env="DEPLOY_PATH=$(printf '%q' "$DEPLOY_PATH") APP_PORT=$(printf '%q' "$APP_PORT") BASE_PATH=$(printf '%q' "$BASE_PATH") PUBLIC_PATH=$(printf '%q' "$PUBLIC_PATH") UNIT_NAME=$(printf '%q' "$UNIT_NAME") DEPLOY_ARTIFACT=$(printf '%q' "$artifact")"
+          # Expansão no runner é intencional: cada valor vai citado por printf %q e
+          # é avaliado no destino dentro de `export ...; bash -s`.
+          # shellcheck disable=SC2029
           ssh deploy-target "export $remote_env; bash -s -- $(printf '%q' "$SHA")" \
             <deploy/deploy.sh
 
@@ -508,6 +511,8 @@ jobs:
           : "${APP_PORT:?APP_PORT variable is required}"
           : "${UNIT_NAME:?UNIT_NAME is required}"
           remote_env="DEPLOY_PATH=$(printf '%q' "$DEPLOY_PATH") APP_PORT=$(printf '%q' "$APP_PORT") BASE_PATH=$(printf '%q' "$BASE_PATH") PUBLIC_PATH=$(printf '%q' "$PUBLIC_PATH") UNIT_NAME=$(printf '%q' "$UNIT_NAME")"
+          # Mesma justificativa do passo de deploy: valores citados por printf %q.
+          # shellcheck disable=SC2029
           ssh deploy-target "export $remote_env; bash -s -- --rollback" \
             <deploy/deploy.sh
 
