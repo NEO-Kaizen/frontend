@@ -5,10 +5,14 @@
 	import { SvelteURLSearchParams } from 'svelte/reactivity';
 
 	import Button from '$lib/components/Button.svelte';
-	import FilterSelect from '$lib/components/FilterSelect.svelte';
 	import NotFoundState from '$lib/components/NotFoundState.svelte';
 	import Pagination from '$lib/components/tables/Pagination.svelte';
-	import { AUDIT_ENTITY_OPTIONS } from '$lib/audit/audit-labels';
+	import {
+		AUDIT_ACTION_OPTIONS,
+		AUDIT_ENTITY_OPTIONS,
+		getActionLabel
+	} from '$lib/audit/audit-labels';
+	import { exportAuditHistory } from '$lib/services/audit-history.service';
 
 	import LogDetailModal from './components/LogDetailModal.svelte';
 	import LogsTable from './components/LogsTable.svelte';
@@ -28,13 +32,13 @@
 	const totalPages = $derived(limit > 0 ? Math.ceil(total / limit) : 0);
 	const loadError = $derived(result.ok ? '' : result.error.message);
 
-	// A URL é a fonte de verdade do filtro: `data.entityType` volta do load a
-	// cada navegação (inclusive back/forward), então não há estado local a
-	// ressincronizar.
-	const entityOptions = [
-		{ value: 'all', label: 'Todos os tipos' },
-		...AUDIT_ENTITY_OPTIONS.map((option) => ({ value: option.value, label: option.label }))
-	];
+	let isExporting = $state(false);
+	let exportError = $state('');
+	let filterReset = $state(0);
+	const filters = $derived(data.filters);
+	const formKey = $derived(JSON.stringify([filters, filterReset]));
+	let unappliedFormKey = $state('');
+	const hasUnappliedFilters = $derived(unappliedFormKey === formKey);
 
 	let selectedAuditId = $state<number | null>(null);
 
@@ -45,7 +49,7 @@
 		const params = new SvelteURLSearchParams(page.url.searchParams);
 
 		for (const [key, value] of Object.entries(overrides)) {
-			if (value === null || value === 'all') {
+			if (value === null) {
 				params.delete(key);
 			} else {
 				params.set(key, value);
@@ -68,11 +72,60 @@
 		void goto(target, { keepFocus: true, noScroll: true, replaceState: true });
 	}
 
-	function handleFilterChange(nextEntityType: string) {
-		const target = `${logsPath}${buildParams({ page: null, entityType: nextEntityType })}`;
+	function readFilterForm(form: HTMLFormElement): SvelteURLSearchParams {
+		const params = new SvelteURLSearchParams();
+		for (const [name, value] of new FormData(form)) {
+			if (typeof value === 'string' && value.trim()) params.set(name, value.trim());
+		}
+		return params;
+	}
 
+	function trackFilterChanges(event: Event & { currentTarget: HTMLFormElement }) {
+		const params = readFilterForm(event.currentTarget);
+		const hasChanges = Object.entries(filters).some(
+			([name, value]) => params.get(name) !== (value ?? null)
+		);
+		unappliedFormKey = hasChanges ? formKey : '';
+	}
+
+	function applyFilters(event: SubmitEvent & { currentTarget: HTMLFormElement }) {
+		event.preventDefault();
+		exportError = '';
+		const params = readFilterForm(event.currentTarget);
+		if (params.get('order') === 'desc') params.delete('order');
+		const query = params.toString();
+		unappliedFormKey = '';
 		// eslint-disable-next-line svelte/no-navigation-without-resolve
-		void goto(target, { keepFocus: true, noScroll: true });
+		void goto(query ? `${logsPath}?${query}` : logsPath, { noScroll: true });
+	}
+
+	function clearFilters() {
+		exportError = '';
+		filterReset += 1;
+		unappliedFormKey = '';
+		void goto(logsPath, { noScroll: true });
+	}
+
+	async function downloadWorkbook() {
+		isExporting = true;
+		exportError = '';
+		try {
+			const download = await exportAuditHistory(filters);
+			if (!download.ok) {
+				exportError = download.error.message;
+				return;
+			}
+			const objectUrl = URL.createObjectURL(download.data);
+			const link = document.createElement('a');
+			link.href = objectUrl;
+			link.download = 'historico-de-logs.xlsx';
+			document.body.append(link);
+			link.click();
+			link.remove();
+			setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+		} finally {
+			isExporting = false;
+		}
 	}
 </script>
 
@@ -90,21 +143,83 @@
 	</header>
 
 	<section class="logs-card">
-		<div class="toolbar">
-			<div class="filter-box">
-				<FilterSelect
-					icon="filterList"
-					label="Tipo de log"
-					ariaLabel="Filtrar por tipo de log"
-					value={data.entityType}
-					options={entityOptions}
-					clearValue="all"
-					onchange={handleFilterChange}
-				/>
-			</div>
-		</div>
+		{#key formKey}
+			<form class="toolbar" onsubmit={applyFilters} oninput={trackFilterChanges}>
+				<div class="filter-fields">
+					<label>
+						Buscar nos logs
+						<input
+							type="search"
+							name="search"
+							value={filters.search ?? ''}
+							maxlength="200"
+							placeholder="Nome, código ou descrição"
+						/>
+					</label>
+					<label>
+						Usuário
+						<input
+							name="user"
+							value={filters.user ?? ''}
+							maxlength="200"
+							placeholder="Nome do usuário"
+						/>
+					</label>
+					<label>
+						Data inicial
+						<input type="date" name="from" value={filters.from ?? ''} />
+					</label>
+					<label>
+						Data final
+						<input type="date" name="to" value={filters.to ?? ''} />
+					</label>
+					<label>
+						Tipo de ação
+						<select name="actionType" value={filters.actionType ?? ''}>
+							<option value="">Todas as ações</option>
+							{#if filters.actionType && !AUDIT_ACTION_OPTIONS.some(({ value }) => value === filters.actionType)}
+								<option value={filters.actionType}>{getActionLabel(filters.actionType)}</option>
+							{/if}
+							{#each AUDIT_ACTION_OPTIONS as option (option.value)}
+								<option value={option.value}>{option.label}</option>
+							{/each}
+						</select>
+					</label>
+					<label>
+						Tipo de log
+						<select name="entityType" value={filters.entityType ?? ''}>
+							<option value="">Todos os tipos</option>
+							{#each AUDIT_ENTITY_OPTIONS as option (option.value)}
+								<option value={option.value}>{option.label}</option>
+							{/each}
+						</select>
+					</label>
+					<label>
+						Ordenar por data
+						<select name="order" value={filters.order}>
+							<option value="desc">Mais recentes primeiro</option>
+							<option value="asc">Mais antigos primeiro</option>
+						</select>
+					</label>
+				</div>
+				<div class="filter-actions">
+					<Button type="submit" disabled={isFetching}>Aplicar filtros</Button>
+					<Button variant="outline" onclick={clearFilters}>Limpar filtros</Button>
+					<Button
+						variant="outline"
+						loading={isExporting}
+						disabled={isFetching || hasUnappliedFilters || !result.ok || !data.canExport}
+						onclick={() => void downloadWorkbook()}>Exportar Excel</Button
+					>
+				</div>
+				{#if hasUnappliedFilters}
+					<p class="export-hint" role="status">Aplique os filtros para exportar os resultados.</p>
+				{/if}
+				{#if exportError}<p class="export-error" role="alert">{exportError}</p>{/if}
+			</form>
+		{/key}
 
-		<div class="panel" class:refreshing={isFetching} aria-busy={isFetching}>
+		<div class={['panel', { refreshing: isFetching }]} aria-busy={isFetching}>
 			{#if !result.ok && logs.length === 0}
 				<div class="state-card error" role="alert">
 					<p>{loadError}</p>
@@ -114,8 +229,8 @@
 			{:else if logs.length === 0}
 				<NotFoundState
 					title="Nenhum log encontrado"
-					message="Não há eventos de auditoria para o filtro selecionado."
-					hint="Ajuste o tipo de log ou aguarde novas ações no sistema."
+					message="Não há eventos de auditoria para os critérios aplicados."
+					hint="Altere a busca ou limpe os filtros para consultar outros eventos."
 				/>
 			{:else}
 				<LogsTable {logs} onselect={(auditId) => (selectedAuditId = auditId)} />
@@ -191,26 +306,51 @@
 	}
 
 	.toolbar {
-		width: 100%;
-
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-
+		display: grid;
 		gap: var(--spacing-md);
-
-		padding: var(--spacing-sm);
-
+		padding: var(--spacing-md);
 		background-color: var(--background-color);
-
-		flex-shrink: 0;
 	}
 
-	.filter-box {
-		flex: 0 1 320px;
-		width: 100%;
-		max-width: 320px;
+	.filter-fields {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+		gap: var(--spacing-sm);
+	}
+
+	.filter-fields label {
+		display: grid;
+		gap: var(--spacing-xs);
 		min-width: 0;
+		font: var(--label);
+	}
+
+	.filter-fields input,
+	.filter-fields select {
+		width: 100%;
+		min-height: 40px;
+		padding: var(--spacing-xs) var(--spacing-sm);
+		border: var(--border-default);
+		border-radius: var(--radius-sm);
+		background-color: var(--white);
+		color: var(--text-color-primary);
+		font: var(--paragrafo);
+	}
+
+	.filter-actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--spacing-sm);
+	}
+
+	.export-hint {
+		margin: 0;
+		font: var(--label);
+	}
+
+	.export-error {
+		margin: 0;
+		color: var(--status-red);
 	}
 
 	.panel {
@@ -291,17 +431,6 @@
 	}
 
 	@media (max-width: 800px) {
-		.toolbar {
-			flex-direction: column;
-
-			align-items: stretch;
-		}
-
-		.filter-box {
-			flex: none;
-			max-width: none;
-		}
-
 		.table-footer {
 			flex-direction: column;
 
