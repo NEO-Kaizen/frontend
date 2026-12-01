@@ -57,24 +57,27 @@ evitar duplicação nos grupos `(public)`, `(app)` e `(admin)`.
 
 Itens exibidos conforme o perfil (resolvido por `isInternalProfile` e pelo papel):
 
-| Item                | Rotas com acesso                | Destino                  |
-| ------------------- | ------------------------------- | ------------------------ |
-| Portal              | Todos                           | `/` ou `/home` (interno) |
-| Nova Solicitação    | Todos                           | `/solicitacao`           |
-| Acompanhamento      | Todos                           | `/acompanhar`            |
-| Fila Centralizada   | Analista, Gestor, Administrador | `/fila`                  |
-| Dashboard Gerencial | Gestor, Administrador           | `/dashboard`             |
-| Histórico de Logs   | Gestor, Administrador           | `/historico-de-logs`     |
-| Gerenciar Usuários  | Administrador                   | `/usuarios`              |
-| Configurações       | Administrador                   | `/configuracoes`         |
-| Sair                | Usuários autenticados           | Encerra a sessão         |
+| Item               | Rotas com acesso                | Destino                  |
+| ------------------ | ------------------------------- | ------------------------ |
+| Portal             | Todos                           | `/` ou `/home` (interno) |
+| Nova Solicitação   | Todos                           | `/solicitacao`           |
+| Acompanhamento     | Todos                           | `/acompanhar`            |
+| Fila Centralizada  | Analista, Gestor, Administrador | `/fila`                  |
+| Painel Gerencial   | Gestor, Administrador           | `/dashboard`             |
+| Histórico de Logs  | Gestor, Administrador           | `/historico-de-logs`     |
+| Gerenciar Usuários | Administrador                   | `/usuarios`              |
+| Configurações      | Administrador                   | `/configuracoes`         |
+| Sair               | Usuários autenticados           | Encerra a sessão         |
 
 Observações:
 
-- Os itens `Dashboard Gerencial`, `Gerenciar Usuários` e `Configurações` não aparecem
+- Os itens `Painel Gerencial`, `Gerenciar Usuários` e `Configurações` não aparecem
   no protótipo, mas foram mantidos para não remover acesso existente.
 - O item ativo usa `aria-current="page"` e destaque visual; o `Portal` só é ativo na
   home correspondente ao contexto (público ou interno).
+- No desktop, o botão de recolher/expandir fica no cabeçalho da própria sidebar. Quando
+  recolhida, a sidebar vira uma faixa estreita no canto superior esquerdo e o botão de
+  expandir permanece nesse ponto; ele não aparece mais ao lado da busca no top bar.
 - O logout limpa o rascunho de solicitação, encerra a sessão e redireciona para `/login`.
 
 ### 4.2 Barra superior

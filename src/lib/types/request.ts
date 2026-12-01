@@ -266,7 +266,7 @@ export const CATEGORY_OPTIONS: { value: RequestCategory; label: string }[] = [
 	{ value: 'Automação', label: 'Automação' },
 	{ value: 'Melhoria de processo', label: 'Melhoria de processo' },
 	{ value: 'Indicador', label: 'Indicador' },
-	{ value: 'Dashboard ou relatório', label: 'Dashboard ou relatório' },
+	{ value: 'Dashboard ou relatório', label: 'Painel ou relatório' },
 	{ value: 'Análise de dados', label: 'Análise de dados' },
 	{ value: 'Padronização', label: 'Padronização' },
 	{ value: 'Revisão de processo', label: 'Revisão de processo' },

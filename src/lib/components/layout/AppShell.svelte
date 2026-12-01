@@ -44,16 +44,16 @@
 
 <div class="app-shell">
 	{#if showSidebar}
-		<AppSidebar isOpen={isSidebarOpen} collapsed={isSidebarCollapsed} onClose={closeSidebar} />
+		<AppSidebar
+			isOpen={isSidebarOpen}
+			collapsed={isSidebarCollapsed}
+			onClose={closeSidebar}
+			onToggleCollapse={toggleSidebarCollapsed}
+		/>
 	{/if}
 
 	<div class="app-shell__main">
-		<AppTopBar
-			onMenu={openSidebar}
-			showMenu={showSidebar}
-			onToggleSidebar={toggleSidebarCollapsed}
-			sidebarCollapsed={isSidebarCollapsed}
-		/>
+		<AppTopBar onMenu={openSidebar} showMenu={showSidebar} />
 
 		<div class="app-shell__content">
 			{@render children()}
