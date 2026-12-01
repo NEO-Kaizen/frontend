@@ -29,7 +29,8 @@ O proxy externo remove o prefixo `/server03` antes de entregar a requisição ao
 
 Em produção o processo escuta em `127.0.0.1:4174`. O vhost `:4189` atende `/api/` e um `/server03/`
 que aponta para uma porta sem processo (502) — não é usado pelo caminho público e **não é alterado por
-este CD**. O vhost `:4193` serve a API de staging por VPN (`/api/` → 3001).
+este CD**. O vhost `:4193` é a entrada de staging por VPN: `/api/` → 3001 e `/server03/staging/` → 4194
+(também atende `/server03-staging/`, o base do build anterior, para permitir rollback).
 
 ## Ambientes
 
@@ -194,8 +195,18 @@ E, dentro do `server { }` do vhost `:80`: `include /etc/nginx/snippets/frontend-
 `proxy_cookie_path` é obrigatório: staging e produção compartilham o host, então o `session_id` de
 staging precisa de um `Path` próprio (`/server03/staging/`) para não sobrescrever a sessão de produção.
 
-O vhost `:4193` continua atendendo `/api/` → 3001 para teste por VPN. O antigo
-`location /server03-staging/` dele está obsoleto e pode ser removido.
+O vhost `:4193` é a entrada de staging por VPN:
+
+| Caminho              | Destino                                                                                    |
+| -------------------- | ------------------------------------------------------------------------------------------ |
+| `/api/`              | `127.0.0.1:3001` (backend de staging, para teste direto)                                   |
+| `/server03/staging/` | `127.0.0.1:4194` — build atual (`BASE_PATH=/server03/staging`)                             |
+| `/server03-staging/` | `127.0.0.1:4194` — build anterior (`BASE_PATH=/server03-staging`), mantido para o rollback |
+| `/`                  | 302 para `/server03/staging/`                                                              |
+
+O `proxy_pass` do frontend é **sem URI** (`proxy_pass http://127.0.0.1:4194;`), que preserva o caminho
+recebido. Com URI (`...:4194/`) o Nginx trocaria o prefixo e o app responderia 404, porque ele só conhece
+o seu base path.
 
 Rollback do Nginx: remover o `include` (ou restaurar o `.bak` do vhost) e `sudo nginx -t && sudo
 systemctl reload nginx`. O CD nunca altera configuração de Nginx.
