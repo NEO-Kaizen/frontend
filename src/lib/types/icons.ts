@@ -72,6 +72,7 @@ export const iconDictionary = {
 	flag: 'flag',
 	lightMode: 'light_mode',
 	darkMode: 'dark_mode',
+	language: 'translate',
 	content_copy: 'content_copy',
 	assignment: 'assignment_ind',
 	stacks: 'stacks',

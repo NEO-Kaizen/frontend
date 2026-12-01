@@ -6,6 +6,7 @@ export const load: LayoutServerLoad = ({ locals, url }) => {
 
 	return {
 		user: locals.user,
-		portalConfig: locals.portalConfig
+		portalConfig: locals.portalConfig,
+		locale: locals.locale
 	};
 };

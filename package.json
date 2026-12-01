@@ -23,6 +23,8 @@
 		"preview": "vite preview",
 		"start": "npm run build && npm run preview",
 		"prepare": "svelte-kit sync || echo ''",
+		"i18n:compile": "paraglide-js compile --project ./project.inlang",
+		"precheck": "npm run i18n:compile",
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
 		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
 		"lint": "prettier --check . && eslint .",
@@ -47,6 +49,7 @@
 		"vite": "^8.0.16"
 	},
 	"dependencies": {
+		"@inlang/paraglide-js": "^3.2.2",
 		"chart.js": "^4.5.1"
 	}
 }

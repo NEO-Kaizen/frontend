@@ -8,6 +8,8 @@
 	import Button from '$lib/components/Button.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import Input from '$lib/components/Input.svelte';
+	import { m } from '$lib/paraglide/messages.js';
+	import { locales, setLocale, type Locale } from '$lib/paraglide/runtime.js';
 	import { isInternalProfile } from '$lib/services/access.service';
 	import { searchRequests } from '$lib/services/request.service';
 	import { getThemeMode, toggleTheme } from '$lib/states/theme.svelte';
@@ -33,6 +35,13 @@
 	const userAvatarUrl = $derived(resolveApiAssetUrl(currentUser?.avatarUrl));
 	const activeSearch = $derived(page.url.searchParams.get('search') ?? '');
 	const isSettingsPage = $derived(page.url.pathname.startsWith(SETTINGS_PATH));
+	const currentLocale = $derived(page.data.locale);
+
+	function handleLocaleChange(event: Event) {
+		const selected = (event.currentTarget as HTMLSelectElement).value as Locale;
+		if (selected === currentLocale) return;
+		void setLocale(selected);
+	}
 
 	// `isMounted` evita divergência de hidratação: no SSR o modo é sempre o
 	// claro; no cliente o valor real vem do localStorage/sistema.
@@ -101,7 +110,7 @@
 		<button
 			class="topbar__menu"
 			type="button"
-			aria-label="Abrir menu"
+			aria-label={m['layout.topbar.openMenu']()}
 			aria-controls="app-sidebar"
 			onclick={onMenu}
 		>
@@ -112,13 +121,13 @@
 	<form role="search" class="topbar__search" onsubmit={handleSearchSubmit}>
 		<Input
 			type="search"
-			placeholder="Buscar solicitações..."
-			aria-label="Buscar solicitações"
+			placeholder={m['layout.topbar.searchPlaceholder']()}
+			aria-label={m['layout.topbar.searchLabel']()}
 			name="pesquisar-chamados"
 			value={activeSearch}
 			disabled={isSearching}
 			actionIcon="search"
-			actionLabel="Buscar"
+			actionLabel={m['layout.topbar.searchAction']()}
 			onAction={() => {
 				const form = document.querySelector('form[role="search"]') as HTMLFormElement | null;
 				form?.requestSubmit();
@@ -130,14 +139,20 @@
 		<button
 			class="topbar__icon"
 			type="button"
-			aria-label="Notificações"
-			title="Notificações (em breve)"
+			aria-label={m['layout.topbar.notifications']()}
+			title={m['layout.topbar.notificationsSoon']()}
 			disabled
 		>
 			<Icon iconName="notifications" iconSize="md" />
 		</button>
 
-		<button class="topbar__icon" type="button" aria-label="Ajuda" title="Ajuda (em breve)" disabled>
+		<button
+			class="topbar__icon"
+			type="button"
+			aria-label={m['layout.topbar.help']()}
+			title={m['layout.topbar.helpSoon']()}
+			disabled
+		>
 			<Icon iconName="help" iconSize="md" />
 		</button>
 
@@ -145,13 +160,28 @@
 			<button
 				class="topbar__icon"
 				type="button"
-				aria-label={isDarkTheme ? 'Ativar tema claro' : 'Ativar tema escuro'}
-				title={isDarkTheme ? 'Ativar tema claro' : 'Ativar tema escuro'}
+				aria-label={isDarkTheme ? m['layout.topbar.themeLight']() : m['layout.topbar.themeDark']()}
+				title={isDarkTheme ? m['layout.topbar.themeLight']() : m['layout.topbar.themeDark']()}
 				onclick={toggleTheme}
 			>
 				<Icon iconName={isDarkTheme ? 'lightMode' : 'darkMode'} iconSize="md" />
 			</button>
 		{/if}
+
+		<label class="topbar__language" title={m['layout.topbar.language']()}>
+			<span class="sr-only">{m['layout.topbar.language']()}</span>
+			<Icon iconName="language" iconSize="md" />
+			<select
+				class="topbar__language-select"
+				aria-label={m['layout.topbar.language']()}
+				value={currentLocale}
+				onchange={handleLocaleChange}
+			>
+				{#each locales as locale (locale)}
+					<option value={locale}>{locale}</option>
+				{/each}
+			</select>
+		</label>
 
 		<span class="topbar__divider" aria-hidden="true"></span>
 
@@ -159,8 +189,8 @@
 			<a
 				class="topbar__profile"
 				href={PROFILE_PATH}
-				aria-label="Abrir meus dados"
-				title="Meus dados"
+				aria-label={m['layout.topbar.openProfile']()}
+				title={m['layout.topbar.profile']()}
 			>
 				<span class="topbar__profile-text">
 					<span class="topbar__profile-name">{currentUser?.name}</span>
@@ -168,12 +198,17 @@
 				</span>
 				<span class="topbar__avatar">
 					{#if userAvatarUrl}
-						<img src={userAvatarUrl} alt={`Foto de perfil de ${currentUser?.name ?? 'usuário'}`} />
+						<img
+							src={userAvatarUrl}
+							alt={m['layout.topbar.avatarAlt']({
+								name: currentUser?.name ?? m['layout.topbar.defaultUser']()
+							})}
+						/>
 					{:else}
 						<AssetImage
 							lightSrc={appConfig.assets.avatarLightUrl}
 							darkSrc={appConfig.assets.avatarDarkUrl}
-							alt="Imagem de perfil padrão"
+							alt={m['layout.topbar.defaultAvatarAlt']()}
 							width="100%"
 							height="100%"
 						/>
@@ -188,7 +223,7 @@
 				}}
 			>
 				<Icon iconName="login" iconSize="md" />
-				Acessar
+				{m['layout.topbar.access']()}
 			</Button>
 		{/if}
 	</div>
@@ -284,6 +319,38 @@
 	.topbar__icon:disabled {
 		cursor: default;
 		opacity: 0.55;
+	}
+
+	.topbar__language {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--spacing-xs);
+
+		padding: var(--spacing-xs) var(--spacing-sm);
+
+		border-radius: var(--radius-md);
+		color: var(--text-color-secondary);
+		transition: var(--transition-default);
+	}
+
+	.topbar__language:hover,
+	.topbar__language:focus-within {
+		background-color: var(--tint);
+		color: var(--primary-color);
+	}
+
+	.topbar__language-select {
+		border: none;
+		background: none;
+		color: inherit;
+		font: var(--button);
+		font-weight: 500;
+		cursor: pointer;
+	}
+
+	.topbar__language-select:focus-visible {
+		outline: 2px solid var(--secondary-color);
+		outline-offset: 2px;
 	}
 
 	.topbar__divider {
