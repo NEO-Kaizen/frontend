@@ -10,6 +10,7 @@
 	import { changeProfileStatus } from '$lib/services/profile.service';
 	import { sameComposition } from '$lib/services/profiles/profile-editor.rules';
 	import { profileStatusRestriction } from '$lib/services/profiles/profile-status.service';
+	import { profileDisplayName } from '$lib/utils/profile-labels';
 	import ProfileEditorModal from './ProfileEditorModal.svelte';
 	import ManagementToolbar from './ManagementToolbar.svelte';
 	import ProfileStatusDialog from './ProfileStatusDialog.svelte';
@@ -33,7 +34,7 @@
 
 		return profiles.filter(
 			(profile) =>
-				profile.name.toLocaleLowerCase('pt-BR').includes(query) ||
+				profileDisplayName(profile).toLocaleLowerCase('pt-BR').includes(query) ||
 				(profile.description ?? '').toLocaleLowerCase('pt-BR').includes(query)
 		);
 	});
@@ -195,7 +196,7 @@
 			item.id === profile.id ? { ...item, isActive: !profile.isActive } : item
 		);
 		showSuccessMessage(
-			`Perfil "${profile.name}" ${profile.isActive ? 'desativado' : 'ativado'} com sucesso.`
+			`Perfil "${profileDisplayName(profile)}" ${profile.isActive ? 'desativado' : 'ativado'} com sucesso.`
 		);
 		void syncPageData();
 	}
@@ -203,7 +204,7 @@
 
 <section class="profiles-panel" aria-label="Gerenciamento de perfis">
 	<ManagementToolbar
-		placeholder="Pesquisar perfis por nome ou descrição..."
+		placeholder="Buscar perfil..."
 		ariaLabel="Buscar perfis por nome ou descrição"
 		hasActions={canManage}
 		bind:value={profileSearchQuery}
@@ -217,17 +218,6 @@
 			{/if}
 		{/snippet}
 	</ManagementToolbar>
-
-	<header class="panel-header">
-		<div>
-			<h2>Perfis de acesso</h2>
-			<p>
-				{canManage
-					? 'Gerencie a composição de permissões e a disponibilidade dos perfis.'
-					: 'Consulte a composição de permissões e a disponibilidade dos perfis.'}
-			</p>
-		</div>
-	</header>
 
 	<div class="panel-body">
 		{#if profileSearchQuery.trim() !== '' && !isLoading && profilesResult?.ok && visibleProfiles.length > 0}
@@ -300,22 +290,6 @@
 		display: flex;
 		flex-direction: column;
 	}
-	.panel-header {
-		width: 100%;
-
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-
-		gap: var(--spacing-md);
-
-		padding: var(--spacing-sm) var(--spacing-md);
-		min-height: 74px;
-
-		border-bottom: var(--border-default);
-
-		flex-shrink: 0;
-	}
 	.panel-body {
 		width: 100%;
 		min-width: 0;
@@ -326,16 +300,6 @@
 		gap: var(--spacing-md);
 
 		padding: var(--spacing-md);
-	}
-	.panel-header h2 {
-		margin: 0 0 var(--spacing-xs);
-		color: var(--heading-color);
-		font: var(--h3);
-	}
-	.panel-header p {
-		margin: 0;
-		color: var(--gray);
-		font: var(--paragrafo);
 	}
 	.success-message {
 		margin: 0;
@@ -384,12 +348,6 @@
 	@keyframes spin {
 		to {
 			transform: rotate(360deg);
-		}
-	}
-	@media (max-width: 720px) {
-		.panel-header {
-			align-items: flex-start;
-			flex-direction: column;
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {

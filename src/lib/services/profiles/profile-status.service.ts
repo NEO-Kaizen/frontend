@@ -2,7 +2,7 @@ import type { Profile } from '$lib/types/profile';
 
 export interface ProfileStatusRestriction {
 	blocked: boolean;
-	/** Mensagem curta usada na tabela (nota + aria-describedby). */
+	/** Mensagem curta usada na tabela (tooltip e aria-label). */
 	tableMessage: string;
 	/** Mensagem explicativa usada no diálogo de confirmação. */
 	dialogMessage: string;
@@ -33,8 +33,8 @@ export function profileStatusRestriction(
 	if (profile.isRoot) {
 		return {
 			blocked: true,
-			tableMessage: 'O perfil Admin Root não pode ser desativado.',
-			dialogMessage: 'O perfil Admin Root não pode ser desativado.'
+			tableMessage: 'O perfil de sistema não pode ser desativado.',
+			dialogMessage: 'O perfil de sistema não pode ser desativado.'
 		};
 	}
 

@@ -2,6 +2,7 @@ import { browser } from '$app/environment';
 import type { ChangePasswordPayload, LoginCredentials, SessionUser } from '$lib/types/auth';
 import { ApiError } from '$lib/types/result';
 import { PORTAL_READ_KEYS } from '$lib/types/permission';
+import { ROOT_PROFILE_LABEL } from '$lib/utils/profile-labels';
 import { BASE_PROFILE_IDS } from './profile-seed.mock';
 import {
 	ALL_PERMISSIONS,
@@ -68,7 +69,7 @@ const MOCK_USERS: MockUser[] = [
 		name: 'Beatriz Rocha',
 		email: 'root@maat.com.br',
 		avatarUrl: null,
-		role: 'Admin Root',
+		role: ROOT_PROFILE_LABEL,
 		isRoot: true,
 		mustChangePassword: false,
 		permissions: ALL_PERMISSIONS,
