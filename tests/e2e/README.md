@@ -1,0 +1,31 @@
+# Testes E2E
+
+## Suítes
+
+- `npm run test:e2e` — roda a suíte RF16 (#271) e depois as demais suítes.
+- `npm run test:e2e:rf16` — roda somente a suíte RF16, com mock de API próprio.
+- `npm run test:e2e:ui` — UI mode das demais suítes.
+- `npm run test:e2e:rf16:ui` — UI mode da suíte RF16.
+
+## RF16 (#271)
+
+A suíte `tests/e2e/tracking-duplicates.spec.ts` precisa de um `/auth/me` no
+server load do SvelteKit. Para não exigir backend e não disputar a porta dele,
+o teste sobe um mock HTTP em `E2E_MOCK_API_URL` (padrão
+`http://localhost:43171`) e o Playwright inicia o app com `PUBLIC_API_URL`
+apontando para essa origem.
+
+Variáveis:
+
+- `E2E_MOCK_API_URL` — origem do mock de API do RF16; padrão
+  `http://localhost:43171`. Precisa ser `localhost`/`127.0.0.1`, com porta
+  explícita e livre.
+- `E2E_FRONTEND_PORT` — porta do app; padrão `5173`.
+
+O app sobe no mesmo host de `E2E_MOCK_API_URL` (por exemplo, `127.0.0.1`), para
+que o cookie de sessão do fluxo autenticado continue same-site. A porta do mock
+e a do app continuam independentes.
+
+As demais suítes usam `E2E_API_URL` (padrão `http://localhost:3000`), que pode
+apontar para o backend real. A suíte RF16 é excluída do `playwright.config.ts`
+principal e executada pelo `playwright.rf16.config.ts`.

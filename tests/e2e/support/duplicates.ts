@@ -51,20 +51,40 @@ export const DUPLICATE_ITEM_KEYS = [
 	'period'
 ] as const satisfies readonly (keyof DuplicateAlertItem)[];
 
+export type DuplicateRouteScenario = DuplicateMockScenario | { body: unknown };
+
 export interface DuplicateRouteScenarios {
 	check?: DuplicateMockScenario;
-	tracking?: DuplicateMockScenario;
+	tracking?: DuplicateRouteScenario;
+}
+
+export interface DuplicateRouteOptions {
+	headers?: Record<string, string>;
 }
 
 async function fulfillDuplicateScenario(
 	route: Route,
-	scenario: DuplicateMockScenario
+	scenario: DuplicateRouteScenario,
+	headers: Record<string, string> = {}
 ): Promise<void> {
+	const responseHeaders = { ...headers, 'Cache-Control': 'no-store' };
+
 	if (scenario === 'error') {
 		await route.fulfill({
 			status: DUPLICATE_ERROR.statusCode,
 			contentType: 'application/json',
+			headers: responseHeaders,
 			body: JSON.stringify(DUPLICATE_ERROR)
+		});
+		return;
+	}
+
+	if (typeof scenario === 'object') {
+		await route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			headers: responseHeaders,
+			body: JSON.stringify(scenario.body)
 		});
 		return;
 	}
@@ -72,7 +92,7 @@ async function fulfillDuplicateScenario(
 	await route.fulfill({
 		status: 200,
 		contentType: 'application/json',
-		headers: { 'Cache-Control': 'no-store' },
+		headers: responseHeaders,
 		body: JSON.stringify(DUPLICATE_RESPONSES[scenario])
 	});
 }
@@ -81,15 +101,21 @@ async function registerDuplicateRoute(
 	page: Page,
 	pattern: string,
 	method: 'GET' | 'POST',
-	scenario: DuplicateMockScenario
+	scenario: DuplicateRouteScenario,
+	options: DuplicateRouteOptions
 ): Promise<void> {
 	await page.route(pattern, async (route) => {
+		if (route.request().method() === 'OPTIONS' && options.headers) {
+			await route.fulfill({ status: 204, headers: options.headers });
+			return;
+		}
+
 		if (route.request().method() !== method) {
 			await route.fallback();
 			return;
 		}
 
-		await fulfillDuplicateScenario(route, scenario);
+		await fulfillDuplicateScenario(route, scenario, options.headers);
 	});
 }
 
@@ -98,17 +124,20 @@ async function registerDuplicateRoute(
 // responde 500 para os testes de degradação (a UI deve continuar o fluxo).
 export async function mockDuplicateRoutes(
 	page: Page,
-	scenarios: DuplicateRouteScenarios
+	scenarios: DuplicateRouteScenarios,
+	options: DuplicateRouteOptions = {}
 ): Promise<void> {
-	const check = scenarios.check;
-
-	if (check) {
-		await registerDuplicateRoute(page, DUPLICATE_CHECK_ROUTE, 'POST', check);
+	if (scenarios.check) {
+		await registerDuplicateRoute(page, DUPLICATE_CHECK_ROUTE, 'POST', scenarios.check, options);
 	}
 
-	const tracking = scenarios.tracking;
-
-	if (tracking) {
-		await registerDuplicateRoute(page, DUPLICATE_TRACKING_ROUTE, 'GET', tracking);
+	if (scenarios.tracking) {
+		await registerDuplicateRoute(
+			page,
+			DUPLICATE_TRACKING_ROUTE,
+			'GET',
+			scenarios.tracking,
+			options
+		);
 	}
 }
