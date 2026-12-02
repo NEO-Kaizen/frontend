@@ -65,7 +65,7 @@
 		}
 
 		if (has('reports:read', currentUser)) {
-			items.push({ name: 'Dashboard', icon: 'queueChart', href: DASHBOARD_PATH });
+			items.push({ name: 'Painel Gerencial', icon: 'queueChart', href: DASHBOARD_PATH });
 		}
 
 		if (has('audit:read', currentUser)) {

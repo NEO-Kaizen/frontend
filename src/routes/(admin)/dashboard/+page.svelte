@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
-	import { navigating, page } from '$app/state';
 	import { resolve } from '$app/paths';
+	import { navigating, page } from '$app/state';
 	import Button from '$lib/components/Button.svelte';
 	import { getThemeMode } from '$lib/states/theme.svelte';
 	import type { DashboardPriorityMetric } from '$lib/types/dashboard';
@@ -174,18 +174,15 @@
 </script>
 
 <svelte:head>
-	<title>Dashboard Gerencial - MAAT</title>
+	<title>Painel Gerencial - MAAT</title>
 </svelte:head>
 
 <div class="content-container dashboard-page">
 	<header class="page-heading">
 		<div>
 			<p class="eyebrow">Visão gerencial</p>
-			<h1>Dashboard de solicitações</h1>
-			<p>
-				Acompanhe o volume de solicitações, a saúde operacional e o comportamento da demanda no
-				período selecionado.
-			</p>
+			<h1>Painel gerencial</h1>
+			<p>Acompanhe volume, situação e distribuição das demandas registradas no MAAT.</p>
 		</div>
 	</header>
 
@@ -294,7 +291,7 @@
 
 		{#if !data.result.ok}
 			<section class="state-card error" role="alert">
-				<h2>Não foi possível carregar o dashboard</h2>
+				<h2>Não foi possível carregar o painel</h2>
 				<p>{data.result.error.message}</p>
 				<Button variant="outline" onclick={() => invalidateAll()}>Tentar novamente</Button>
 			</section>
