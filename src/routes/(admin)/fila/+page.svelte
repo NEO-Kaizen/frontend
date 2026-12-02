@@ -7,6 +7,7 @@
 	import MetricsSummary from '$lib/components/MetricsSummary.svelte';
 	import QueueFilters from '$lib/components/QueueFilters.svelte';
 	import SolicitationTable from '$lib/components/tables/SolicitationTable.svelte';
+	import RequestRowActions from '$lib/components/RequestRowActions.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import { exportQueueCsv } from '$lib/services/report.service';
@@ -27,7 +28,7 @@
 		QueueSortField,
 		QueueSortOrder
 	} from '$lib/types/queue';
-	import type { RequestStatus } from '$lib/types/request';
+	import type { RequestStatus, RequestSummary } from '$lib/types/request';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -395,7 +396,11 @@
 		emptyMessage="Ajuste a busca ou os filtros e tente novamente."
 		onretry={() => void retryQueue()}
 		onpagechange={goToPage}
-	/>
+	>
+		{#snippet rowActions(request: RequestSummary)}
+			<RequestRowActions protocol={request.protocol} />
+		{/snippet}
+	</SolicitationTable>
 </main>
 
 <style>

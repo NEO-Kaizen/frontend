@@ -10,6 +10,7 @@
 	import type { Result } from '$lib/types/result';
 	import { resolve } from '$app/paths';
 	import { page as appPage } from '$app/state';
+	import type { Snippet } from 'svelte';
 
 	const statuses = $derived(appPage.data.portalConfig.statuses);
 
@@ -25,6 +26,9 @@
 		emptyMessage?: string;
 		onretry?: () => void;
 		onpagechange: (page: number) => void;
+		// Coluna opcional "Ações" (RF09: Baixar anexos) — usada em /acompanhar,
+		// /fila e /home. Sem o snippet a tabela mantém as colunas originais.
+		rowActions?: Snippet<[RequestSummary]>;
 	};
 
 	let {
@@ -35,8 +39,11 @@
 		emptyTitle = 'Nenhuma solicitação encontrada',
 		emptyMessage,
 		onretry,
-		onpagechange
+		onpagechange,
+		rowActions
 	}: Props = $props();
+
+	const columnCount = $derived(rowActions ? 9 : 8);
 
 	const results = $derived(result?.ok ? result.data.data : []);
 	const canRetry = $derived(result?.ok === false && result.error.retryable === true);
@@ -68,13 +75,16 @@
 					<th>RESPONSÁVEL</th>
 					<th>MAPEADOR</th>
 					<th>SOLICITANTE</th>
+					{#if rowActions}
+						<th class="actions-col">AÇÕES</th>
+					{/if}
 				</tr>
 			</thead>
 
 			<tbody>
 				{#if isFetching && results.length === 0}
 					<tr>
-						<td colspan="8">
+						<td colspan={columnCount}>
 							<div class="loading-state" role="status" aria-live="polite">
 								<p>Carregando solicitações…</p>
 							</div>
@@ -82,7 +92,7 @@
 					</tr>
 				{:else if result === null}
 					<tr>
-						<td colspan="8">
+						<td colspan={columnCount}>
 							<div class="empty-state">
 								<img
 									class="empty-illustration"
@@ -100,7 +110,7 @@
 					</tr>
 				{:else if !result.ok}
 					<tr>
-						<td colspan="8">
+						<td colspan={columnCount}>
 							<div class="error-state" role="alert">
 								<p>{result.error.message}</p>
 								{#if canRetry}
@@ -164,11 +174,14 @@
 									'-'}</td
 							>
 							<td class="solicitante">{request.requesterName}</td>
+							{#if rowActions}
+								<td class="actions-col">{@render rowActions(request)}</td>
+							{/if}
 						</tr>
 					{/each}
 				{:else}
 					<tr>
-						<td colspan="8">
+						<td colspan={columnCount}>
 							<div class="empty-state">
 								<h3>{emptyTitle}</h3>
 								{#if emptyMessage}
@@ -421,6 +434,11 @@
 	.pagination-info {
 		font: var(--label);
 		color: var(--gray);
+	}
+
+	.actions-col {
+		width: 88px;
+		text-align: center;
 	}
 
 	.data-col {

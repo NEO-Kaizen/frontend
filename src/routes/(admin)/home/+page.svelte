@@ -1,9 +1,11 @@
 <script lang="ts">
 	import Banner from '$lib/components/layout/Banner.svelte';
 	import SolicitationTable from '$lib/components/tables/SolicitationTable.svelte';
+	import RequestRowActions from '$lib/components/RequestRowActions.svelte';
 	import { listQueueRequests } from '$lib/services/request.service';
 	import { can } from '$lib/services/access.service';
 	import type { QueueResponse } from '$lib/types/queue';
+	import type { RequestSummary } from '$lib/types/request';
 	import type { Result } from '$lib/types/result';
 	import type { PageProps } from './$types';
 
@@ -94,7 +96,11 @@
 			{emptyMessage}
 			onretry={() => void fetchTable(currentPage)}
 			onpagechange={(nextPage) => void fetchTable(nextPage)}
-		/>
+		>
+			{#snippet rowActions(request: RequestSummary)}
+				<RequestRowActions protocol={request.protocol} />
+			{/snippet}
+		</SolicitationTable>
 	</section>
 </div>
 
