@@ -1,6 +1,5 @@
 <script lang="ts">
-	import MetricsSummary from '$lib/components/MetricsSummary.svelte';
-	import DashboardSection from '$lib/components/dashboard/DashboardSection.svelte';
+	import DashboardStatGroup from '$lib/components/dashboard/DashboardStatGroup.svelte';
 	import type { DashboardSummary } from '$lib/types/dashboard';
 	import type { MetricItem } from '$lib/types/metrics';
 	import { formatCount } from '$lib/utils/dashboard-format';
@@ -55,10 +54,11 @@
 	]);
 </script>
 
-<DashboardSection
+<DashboardStatGroup
+	level={2}
+	layout="row"
 	title="Situação atual"
 	description="Retrato da operação neste momento."
 	notice="Não segue os filtros"
->
-	<MetricsSummary {metrics} />
-</DashboardSection>
+	{metrics}
+/>

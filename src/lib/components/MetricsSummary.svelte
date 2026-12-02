@@ -1,6 +1,5 @@
 <script lang="ts">
 	import IconBadge from './IconBadge.svelte';
-	import InfoTip from './InfoTip.svelte';
 	import type { MetricItem } from '$lib/types/metrics';
 
 	interface Props {
@@ -16,12 +15,7 @@
 			<IconBadge iconName={metric.iconName} variant={metric.tone} />
 
 			<div class="metric-content">
-				<dt class="metric-label">
-					{metric.label}
-					{#if metric.description}
-						<InfoTip label={`Sobre ${metric.label}`} text={metric.description} />
-					{/if}
-				</dt>
+				<dt class="metric-label">{metric.label}</dt>
 				<dd class="metric-value">{metric.value}</dd>
 			</div>
 		</div>
@@ -57,9 +51,6 @@
 	}
 
 	.metric-label {
-		display: flex;
-		align-items: center;
-		gap: var(--spacing-xs);
 		font-size: 0.75rem;
 		font-weight: 500;
 		text-transform: uppercase;

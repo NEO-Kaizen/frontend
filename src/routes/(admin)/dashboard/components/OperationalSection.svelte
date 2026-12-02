@@ -1,6 +1,5 @@
 <script lang="ts">
-	import MetricsSummary from '$lib/components/MetricsSummary.svelte';
-	import DashboardSection from '$lib/components/dashboard/DashboardSection.svelte';
+	import DashboardStatGroup from '$lib/components/dashboard/DashboardStatGroup.svelte';
 	import type { DashboardOperationalMetrics, DashboardSettings } from '$lib/types/dashboard';
 	import type { MetricItem } from '$lib/types/metrics';
 	import { formatAverageDuration, formatCount, formatRate } from '$lib/utils/dashboard-format';
@@ -46,9 +45,10 @@
 	]);
 </script>
 
-<DashboardSection
+<DashboardStatGroup
+	level={2}
+	layout="row"
 	title="Diagnóstico operacional"
 	description="Trabalho pendente e solicitações paradas ou sem direcionamento ao final do período."
->
-	<MetricsSummary {metrics} />
-</DashboardSection>
+	{metrics}
+/>
