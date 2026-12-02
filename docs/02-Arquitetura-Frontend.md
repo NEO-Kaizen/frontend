@@ -325,6 +325,7 @@ Esse formato garante duas coisas: o frontend funciona integralmente desacoplado 
 O domínio `profiles` atende a gestão de perfis:
 
 - `GET /profiles`: lista os perfis, incluindo inativos;
+- GET /profiles/:id: leitura individual de um perfil;
 - `GET /profiles/keys`: catálogo de chaves, custódias permitidas, dependências e predicados de atribuição;
 - `POST /profiles`: cria perfil;
 - `PATCH /profiles/:id`: edição parcial de identidade, composição e flags;

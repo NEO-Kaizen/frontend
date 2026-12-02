@@ -91,3 +91,7 @@ Quando a ação está bloqueada, o motivo entra no próprio rótulo/tooltip, evi
 - a duplicação continua disponível e coberta pelas mesmas regras de alçada;
 - leitores de tela recebem nome da ação e motivo de bloqueio pelo `aria-label`;
 - o layout da tabela fica mais compacto, com menos colunas e menos textos.
+
+## Atualizacao #294
+
+Leitura individual de perfil (GET /profiles/:id) adicionada. PATCH condicionado por escopo: modo identity-only envia apenas name/description. Rota dedicada de permissoes criada. ProfileCompositionSection refatorado (accordion removido).
