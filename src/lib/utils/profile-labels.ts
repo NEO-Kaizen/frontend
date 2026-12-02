@@ -15,7 +15,10 @@ export const custodyLabels: Record<PermissionCustody, string> = {
  */
 export const ROOT_PROFILE_LABEL = 'Gestor Administrador';
 
-const LEGACY_ROOT_PROFILE_NAMES = new Set(['admin root']);
+/** Nome técnico legado, aceito ainda em sessões e mocks antigos. */
+export const LEGACY_ROOT_PROFILE_LABEL = 'Admin Root';
+
+const LEGACY_ROOT_PROFILE_NAMES = new Set([LEGACY_ROOT_PROFILE_LABEL.toLocaleLowerCase('pt-BR')]);
 
 /**
  * Resolve o nome de exibição de um perfil. A identificação do perfil de

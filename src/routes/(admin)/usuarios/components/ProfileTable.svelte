@@ -24,6 +24,7 @@
 	}
 
 	let { profiles, canManage, user, onedit, onduplicate, onstatus }: Props = $props();
+	const uid = $props.id();
 	const PERMISSION_PREVIEW_MAX_HEIGHT = 120;
 
 	let requestedProfileId = $state<string | null>(null);
@@ -77,14 +78,6 @@
 			)
 		);
 	}
-
-	// O `title` funciona como tooltip nativo; o mesmo texto vai no `aria-label`
-	// para que a ação continue identificável por leitores de tela.
-	function actionLabel(action: string, profileName: string, reason: string): string {
-		return reason
-			? `${action} perfil ${profileName} — indisponível: ${reason}`
-			: `${action} perfil ${profileName}`;
-	}
 </script>
 
 {#if profiles.length === 0}
@@ -119,16 +112,16 @@
 							: duplicateRestrictionMessage}
 					{@const statusRestriction = profileStatusRestriction(profile, { canEdit })}
 					{@const statusAction = profile.isActive ? 'Desativar' : 'Ativar'}
+					{@const editReasonId = `${uid}-edit-${profile.id}`}
+					{@const duplicateReasonId = `${uid}-duplicate-${profile.id}`}
+					{@const statusReasonId = `${uid}-status-${profile.id}`}
 					{@const permissionCount = profile.permissions.length}
 					{@const isExpanded = expandedProfileId === profile.id}
 					{@const permissionsLabel = `${permissionCount} ${permissionCount === 1 ? 'permissão' : 'permissões'}`}
 					<tr>
 						<th scope="row">
 							<div class="profile-cell">
-								<span
-									class={['status-dot', { active: profile.isActive }]}
-									title={profile.isActive ? 'Perfil ativo' : 'Perfil inativo'}
-									aria-hidden="true"
+								<span class={['status-dot', { active: profile.isActive }]} aria-hidden="true"
 								></span>
 								<div class="profile-info">
 									<div class="name-line">
@@ -142,8 +135,7 @@
 											>{profile.description}</span
 										>
 									{/if}
-									<span class="sr-only">{profile.isActive ? 'Perfil ativo' : 'Perfil inativo'}</span
-									>
+									<span class="status-text">{profile.isActive ? 'Ativo' : 'Inativo'}</span>
 								</div>
 							</div>
 						</th>
@@ -242,49 +234,66 @@
 						{#if canManage}
 							<td class="actions-cell">
 								<div class="row-actions">
-									<button
-										type="button"
-										class="icon-action"
-										aria-disabled={!canEdit}
-										aria-label={actionLabel('Editar', displayName, editReason)}
-										title={actionLabel('Editar', displayName, editReason)}
-										onclick={() => {
-											if (canEdit) onedit(profile);
-										}}
-									>
-										<Icon iconName="edit" iconSize="sm" />
-									</button>
-									<button
-										type="button"
-										class="icon-action"
-										aria-disabled={!canDuplicate}
-										aria-label={actionLabel('Duplicar', displayName, duplicateReason)}
-										title={actionLabel('Duplicar', displayName, duplicateReason)}
-										onclick={() => {
-											if (canDuplicate) onduplicate(profile);
-										}}
-									>
-										<Icon iconName="content_copy" iconSize="sm" />
-									</button>
-									<button
-										type="button"
-										class={[
-											'icon-action',
-											{ danger: profile.isActive, success: !profile.isActive }
-										]}
-										aria-disabled={statusRestriction.blocked}
-										aria-label={actionLabel(
-											statusAction,
-											displayName,
-											statusRestriction.tableMessage
-										)}
-										title={actionLabel(statusAction, displayName, statusRestriction.tableMessage)}
-										onclick={() => {
-											if (!statusRestriction.blocked) onstatus(profile);
-										}}
-									>
-										<Icon iconName={profile.isActive ? 'block' : 'lockOpen'} iconSize="sm" />
-									</button>
+									<span class="action-wrapper">
+										<button
+											type="button"
+											class="icon-action"
+											aria-disabled={!canEdit}
+											aria-label={`Editar perfil ${displayName}`}
+											aria-describedby={editReason ? editReasonId : undefined}
+											onclick={() => {
+												if (canEdit) onedit(profile);
+											}}
+										>
+											<Icon iconName="edit" iconSize="sm" />
+										</button>
+										{#if editReason}
+											<span role="tooltip" id={editReasonId} class="action-reason">
+												{editReason}
+											</span>
+										{/if}
+									</span>
+									<span class="action-wrapper">
+										<button
+											type="button"
+											class="icon-action"
+											aria-disabled={!canDuplicate}
+											aria-label={`Duplicar perfil ${displayName}`}
+											aria-describedby={duplicateReason ? duplicateReasonId : undefined}
+											onclick={() => {
+												if (canDuplicate) onduplicate(profile);
+											}}
+										>
+											<Icon iconName="content_copy" iconSize="sm" />
+										</button>
+										{#if duplicateReason}
+											<span role="tooltip" id={duplicateReasonId} class="action-reason">
+												{duplicateReason}
+											</span>
+										{/if}
+									</span>
+									<span class="action-wrapper">
+										<button
+											type="button"
+											class={[
+												'icon-action',
+												{ danger: profile.isActive, success: !profile.isActive }
+											]}
+											aria-disabled={statusRestriction.blocked}
+											aria-label={`${statusAction} perfil ${displayName}`}
+											aria-describedby={statusRestriction.tableMessage ? statusReasonId : undefined}
+											onclick={() => {
+												if (!statusRestriction.blocked) onstatus(profile);
+											}}
+										>
+											<Icon iconName={profile.isActive ? 'block' : 'lockOpen'} iconSize="sm" />
+										</button>
+										{#if statusRestriction.tableMessage}
+											<span role="tooltip" id={statusReasonId} class="action-reason">
+												{statusRestriction.tableMessage}
+											</span>
+										{/if}
+									</span>
 								</div>
 							</td>
 						{/if}
@@ -359,6 +368,11 @@
 	}
 	.status-dot.active {
 		background: var(--status-green);
+	}
+	.status-text {
+		color: var(--status-neutral);
+		font-size: 11px;
+		line-height: 1.4;
 	}
 	.system-badge {
 		padding: 1px 6px;
@@ -553,8 +567,30 @@
 	}
 	.row-actions {
 		display: inline-flex;
-		align-items: center;
+		align-items: flex-start;
 		gap: 2px;
+	}
+	.action-wrapper {
+		display: inline-flex;
+		flex-direction: column;
+		align-items: center;
+	}
+	.action-reason {
+		display: none;
+		width: min(220px, 60vw);
+		padding: var(--spacing-sm);
+		border: var(--border-default);
+		border-radius: var(--radius-sm);
+		background: var(--background-color);
+		color: var(--status-neutral);
+		font-size: 11px;
+		line-height: 1.4;
+		text-align: left;
+		white-space: normal;
+	}
+	.action-wrapper:hover .action-reason,
+	.action-wrapper:focus-within .action-reason {
+		display: block;
 	}
 	.icon-action {
 		width: 32px;

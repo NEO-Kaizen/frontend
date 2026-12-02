@@ -24,6 +24,7 @@ O perfil Root passa a ser exibido como **“Gestor Administrador”** em vez de
 
 - `isRoot` continua sendo a fonte de verdade para autorização e para o selo “Sistema”;
 - `profileDisplayName` normaliza nomes legados (“Admin Root”) na leitura;
+- a busca por perfil também aceita o nome legado como alias;
 - os mocks e mensagens da interface foram atualizados para o novo termo;
 - a normalização é só de exibição: o editor e o payload de atualização comparam
   pelo nome exibido, então abrir e salvar um perfil legado não dispara um
@@ -54,14 +55,14 @@ As ações de linha passaram a ser ícones com identificação acessível:
 | Desativar | `block`        |
 | Ativar    | `lockOpen`     |
 
-Cada botão usa `title` como tooltip visual e `aria-label` como nome acessível.
-Quando a ação está bloqueada, o motivo entra no próprio rótulo/tooltip, evitando
-ícones informativos extras em cada linha.
+Cada botão usa `aria-label` como nome acessível. Quando a ação está bloqueada,
+o motivo fica em um tooltip associado por `aria-describedby`, exibido no hover e
+no foco de teclado — sem ícones informativos extras em cada linha.
 
 ### 4. Indicadores de status simplificados
 
-- O status ativo/inativo virou um ponto colorido ao lado do nome, com texto
-  equivalente para leitores de tela;
+- O status ativo/inativo passou a ser um texto visível (`Ativo`/`Inativo`) ao
+  lado do nome, reforçado por um ponto colorido (WCAG 1.4.1);
 - a coluna “Atribuições” exibe apenas as flags habilitadas (Triagem e/ou
   Mapeamento) e usa “—” quando não há nenhuma;
 - o selo do perfil de sistema passou de “Root” para “Sistema”;
@@ -89,5 +90,7 @@ Quando a ação está bloqueada, o motivo entra no próprio rótulo/tooltip, evi
 - A interface exibe o perfil de sistema com nomenclatura acessível sem depender de
   alteração no backend;
 - a duplicação continua disponível e coberta pelas mesmas regras de alçada;
-- leitores de tela recebem nome da ação e motivo de bloqueio pelo `aria-label`;
+- leitores de tela recebem o nome da ação pelo `aria-label` e o motivo do
+  bloqueio pelo `aria-describedby`; usuários de teclado com visão veem o mesmo
+  motivo ao focar a ação;
 - o layout da tabela fica mais compacto, com menos colunas e menos textos.

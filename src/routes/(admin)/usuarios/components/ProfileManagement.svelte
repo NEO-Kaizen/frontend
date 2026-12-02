@@ -34,6 +34,7 @@
 
 		return profiles.filter(
 			(profile) =>
+				profile.name.toLocaleLowerCase('pt-BR').includes(query) ||
 				profileDisplayName(profile).toLocaleLowerCase('pt-BR').includes(query) ||
 				(profile.description ?? '').toLocaleLowerCase('pt-BR').includes(query)
 		);

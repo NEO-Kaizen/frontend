@@ -2,7 +2,7 @@ import type { Profile } from '$lib/types/profile';
 
 export interface ProfileStatusRestriction {
 	blocked: boolean;
-	/** Mensagem curta usada na tabela (tooltip e aria-label). */
+	/** Mensagem curta usada na tabela (tooltip via aria-describedby). */
 	tableMessage: string;
 	/** Mensagem explicativa usada no diálogo de confirmação. */
 	dialogMessage: string;

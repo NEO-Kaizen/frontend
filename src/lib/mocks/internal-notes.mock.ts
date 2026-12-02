@@ -2,7 +2,7 @@ import { getMeMock } from './auth.mock';
 import { getInternalRequestMock } from './requests.mock';
 import { ApiError } from '$lib/types/result';
 import { can } from '$lib/utils/permission-checks';
-import { ROOT_PROFILE_LABEL } from '$lib/utils/profile-labels';
+import { LEGACY_ROOT_PROFILE_LABEL, ROOT_PROFILE_LABEL } from '$lib/utils/profile-labels';
 import type { ProfileReference, ProfileSnapshot } from '$lib/types/profile';
 import {
 	INTERNAL_NOTE_PAGE_DEFAULT,
@@ -40,7 +40,9 @@ const LEGACY_PROFILE: ProfileSnapshot = { id: null, name: 'Analista' };
 // rótulo. Não é regra de autorização — a checagem de acesso usa `internal_note:*`.
 function profileFromSessionRole(role: string): ProfileReference {
 	switch (role) {
+		// Aceita o rótulo legado de sessões mock antigas.
 		case ROOT_PROFILE_LABEL:
+		case LEGACY_ROOT_PROFILE_LABEL:
 			return PROFILE_REFERENCES.adminRoot;
 		case 'Administrador':
 			return PROFILE_REFERENCES.administrador;
