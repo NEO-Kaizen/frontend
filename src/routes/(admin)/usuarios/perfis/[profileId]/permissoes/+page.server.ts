@@ -3,6 +3,7 @@ import { redirect } from '@sveltejs/kit';
 
 import { guardAny, has } from '$lib/services/access.service';
 import { getProfileKeyCatalog, listProfiles } from '$lib/services/profile.service';
+import { canEditProfile } from '$lib/utils/permission-checks';
 import type { PageServerLoad } from './$types';
 
 const USUARIOS_PATH = resolve('/(admin)/usuarios');
@@ -46,12 +47,19 @@ export const load: PageServerLoad = async ({ fetch, locals, params, url }) => {
 
 	const catalogResult = await getProfileKeyCatalog(fetch);
 
+	// `profile:manage` não implica dominância sobre todos os perfis: sem alçada
+	// sobre a linha, a rota é somente-leitura (inclusive por deep link).
 	let mode: 'create' | 'edit' | 'duplicate' | 'view' = 'view';
 	if (canManage) {
 		if (isCreate) {
 			mode = sourceProfile ? 'duplicate' : 'create';
+		} else if (
+			url.searchParams.get('mode') === 'view' ||
+			!canEditProfile(locals.user, profile as NonNullable<typeof profile>)
+		) {
+			mode = 'view';
 		} else {
-			mode = url.searchParams.get('mode') === 'view' ? 'view' : 'edit';
+			mode = 'edit';
 		}
 	}
 

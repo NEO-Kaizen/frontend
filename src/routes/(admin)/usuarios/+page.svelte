@@ -394,7 +394,7 @@
 		</p>
 	{/if}
 
-	{#if data.saved === 'criado' || data.saved === 'duplicado'}
+	{#if canReadProfiles && (data.saved === 'criado' || data.saved === 'duplicado')}
 		<p class="success-banner" role="status">
 			{data.saved === 'criado' ? 'Perfil criado com sucesso.' : 'Perfil duplicado com sucesso.'}
 		</p>

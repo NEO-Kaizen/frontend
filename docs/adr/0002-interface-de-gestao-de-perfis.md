@@ -83,7 +83,10 @@ A coluna de permissões e o acordeão da tabela foram removidos. A edição pass
 acontecer em `/usuarios/perfis/[profileId]/permissoes`, com os modos criar,
 duplicar, editar e visualizar derivados no `load` da rota a partir de
 `profile:manage`. A rota exige `profile:read`; sem `profile:manage` ela resolve
-sempre para o modo **visualização**. A tabela exibe “Ver permissões” tanto para
+sempre para o modo **visualização**. Mesmo com `profile:manage`, a ausência de
+dominância estrita sobre o perfil (`canEditProfile`) força o modo **visualização**
+— inclusive por deep link — para não permitir renomear um perfil além da alçada.
+A tabela exibe “Ver permissões” tanto para
 quem não pode gerenciar quanto para gestores sem alçada sobre a linha (por
 exemplo, o perfil Root), já que `profile:manage` não implica dominância sobre
 todos os perfis.

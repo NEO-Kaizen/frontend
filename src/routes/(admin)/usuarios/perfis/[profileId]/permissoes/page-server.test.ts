@@ -90,6 +90,19 @@ describe('página de permissões — derivação do modo', () => {
 		expect(result).not.toHaveProperty('canManage');
 	});
 
+	it('força leitura para gestor sem dominância sobre o perfil', async () => {
+		const strongerProfile: Profile = {
+			...profile,
+			id: '8',
+			permissions: [{ key: 'user:manage' as PermissionKey, custody: 'all' }]
+		};
+		mocks.listProfiles.mockResolvedValue({ ok: true, data: [strongerProfile] });
+
+		const result = await invoke('8', makeUser(['profile:read', 'profile:manage']));
+
+		expect(result).toMatchObject({ mode: 'view', profile: strongerProfile });
+	});
+
 	it('respeita ?mode=view mesmo com profile:manage', async () => {
 		const result = await invoke('7', makeUser(['profile:read', 'profile:manage']), '?mode=view');
 

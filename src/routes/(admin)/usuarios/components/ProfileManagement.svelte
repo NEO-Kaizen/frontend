@@ -219,7 +219,9 @@
 				{user}
 				onpermissions={(profile) =>
 					goto(
-						resolve('/(admin)/usuarios/perfis/[profileId]/permissoes', { profileId: profile.id })
+						resolve(`/(admin)/usuarios/perfis/[profileId]/permissoes?mode=view`, {
+							profileId: profile.id
+						})
 					)}
 				onduplicate={(profile) =>
 					goto(
