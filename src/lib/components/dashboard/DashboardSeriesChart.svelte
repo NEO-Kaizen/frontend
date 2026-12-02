@@ -52,8 +52,9 @@
 						backgroundColor: item.color,
 						borderColor: item.color,
 						borderWidth: 2,
-						// Suaviza sem ultrapassar os valores reais (nunca abaixo de 0).
-						cubicInterpolationMode: 'monotone',
+						// Segmentos retos entre os pontos: leitura direta da série
+						// temporal, sem curvas que sugiram valores intermediários.
+						tension: 0,
 						pointRadius: 3,
 						// Não recorta pontos no limite do eixo (ex.: 100% do Pareto).
 						clip: false,
