@@ -313,6 +313,57 @@ deploy de um ambiente não tem `.deploy-previous`, portanto não tem rollback.
 - O login em staging depende do backend de staging publicado e com `CORS_ORIGINS` contendo a origem
   pública.
 
+## Armadilhas de infraestrutura
+
+### Limite de ~4 KB em headers de resposta
+
+O proxy externo responde `502` quando o cabeçalho de resposta passa de ~4 KB. O SvelteKit emite um
+`Link:` com os preloads da página (3,8–4,5 KB nas telas autenticadas), o que estoura o limite e derruba
+`/fila`, `/usuarios` e `/historico-de-logs` — sem erro no log da aplicação, porque o app responde 200.
+
+Sintoma: `200` direto em `127.0.0.1:<porta><base>/<rota>` e `502` pelo proxy, só nas rotas com mais
+chunks.
+
+O vhost precisava de duas correções, aplicadas em `maat` e `maat-vpn-staging`:
+
+```nginx
+proxy_buffer_size 16k;
+proxy_buffers 8 16k;
+proxy_busy_buffers_size 32k;
+proxy_hide_header Link;
+```
+
+O primeiro grupo sobe o buffer do **nosso** Nginx (o default de 4 KB também derrubava a resposta). O
+`proxy_hide_header Link` reduz a resposta de ~4,8 KB para ~283 bytes, que é o que o proxy externo
+aceita. Trade-off: o browser perde as dicas de `modulepreload`; o backend não usa `Link` em nenhuma
+resposta, então nada mais é afetado.
+
+Diagnóstico:
+
+```bash
+curl -s -D - -o /dev/null -H 'Cookie: session_id=<sessão>' \
+  http://127.0.0.1:4194/server03/staging/fila | wc -c   # > 4096 = risco
+```
+
+### Permissões do RBAC vêm de seed, não de migration
+
+`profile_permissions` é populado pelo seed `seeds/requester_request/014_base_profile_permissions.js`.
+As migrations criam os perfis (`insert_initial_profiles`) **sem** permissões, e o CD do backend roda
+apenas `migrate:latest`. Um banco migrado e não semeado fica com todos os perfis vazios: a API devolve
+`permissions: []`, a UI esconde tudo e os guards negam — sem erro de rede.
+
+Antes de publicar o RBAC em um ambiente novo, com o repositório do backend e o `.env` do ambiente:
+
+```bash
+node node_modules/knex/bin/cli.js seed:run --env development --specific=014_base_profile_permissions.js
+```
+
+O `--env development` é obrigatório: com `NODE_ENV=production` no `.env`, o knex escolhe um ambiente
+`production` que não existe no `knexfile.js`.
+
+Estado esperado depois do seed: 5 perfis (`Solicitante` 3, `Analista` 18, `Gestor` 14, `Administrador`
+37, `Admin Root` 37) e 109 concessões.
+
 ## Testes do pipeline
 
 Antes de abrir PR:
