@@ -27,6 +27,7 @@
 		isSaving: boolean;
 		missingDependencies: readonly MissingDependency[];
 		removedSelfServiceKeys: readonly SelfServiceKey[];
+		lockedKeys?: readonly PermissionKey[];
 		selectedKeys?: PermissionKey[];
 		selectedCustodies?: Partial<Record<PermissionKey, PermissionCustody>>;
 		removedSelfServiceConfirmed?: SelfServiceKey[];
@@ -43,6 +44,7 @@
 		isSaving,
 		missingDependencies,
 		removedSelfServiceKeys,
+		lockedKeys = [],
 		selectedKeys = $bindable([]),
 		selectedCustodies = $bindable({}),
 		removedSelfServiceConfirmed = $bindable([]),
@@ -217,6 +219,7 @@
 									!canGrant ||
 									!canEditComposition ||
 									requiredBy ||
+									(checked && (lockedKeys ?? []).includes(entry.key)) ||
 									blockedDependencies.length > 0 ||
 									(!checked && selectedKeys.length >= compositionLimit)}
 								onchange={(event) => setKeySelected(entry.key, event.currentTarget.checked)}
@@ -230,6 +233,11 @@
 								{#if requiredBy}
 									<small class="requirement-note">
 										Exigida por {dependents.map(permissionLabel).join(', ')}.
+									</small>
+								{/if}
+								{#if checked && (lockedKeys ?? []).includes(entry.key)}
+									<small class="requirement-note">
+										Vinculada à flag de atribuição do perfil.
 									</small>
 								{/if}
 								{#if !canGrant}

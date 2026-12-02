@@ -715,7 +715,7 @@
 
 		box-shadow: var(--regular-shadow);
 
-		overflow: hidden;
+		overflow: visible;
 	}
 
 	.users-card :global(.table-wrapper) {

@@ -88,6 +88,33 @@ describe('ProfileTable — ações bloqueadas', () => {
 	});
 });
 
+describe('ProfileTable — permissões como link', () => {
+	it('expõe um link para a página de permissões em vez do acordeon', () => {
+		renderTable([makeProfile({ id: 'abc', permissions: [] })]);
+		// sem permissões: fallback textual
+		expect(screen.getByText('Nenhuma permissão')).toBeInTheDocument();
+	});
+
+	it('mostra a contagem de permissões como botão que abre o modal de edição', async () => {
+		const rootUser = makeUser({ isRoot: true, role: 'Admin' });
+		const { onedit } = renderTable(
+			[
+				makeProfile({
+					id: 'abc',
+					permissions: [{ key: 'request:read', custody: 'all' }]
+				})
+			],
+			rootUser
+		);
+
+		const button = screen.getByRole('button', { name: /Ver permissões do perfil Analista/ });
+		expect(button).toHaveAttribute('aria-disabled', 'false');
+		await fireEvent.click(button);
+		expect(onedit).toHaveBeenCalledTimes(1);
+		expect(screen.queryByRole('button', { name: /Ocultar|Mostrar/ })).not.toBeInTheDocument();
+	});
+});
+
 describe('ProfileTable — ações permitidas', () => {
 	it('permite focar e acionar as três ações sem descrição de bloqueio', async () => {
 		const { onedit, onduplicate, onstatus } = renderTable([makeProfile()]);

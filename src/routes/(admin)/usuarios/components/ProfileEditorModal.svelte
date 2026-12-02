@@ -69,6 +69,10 @@
 
 	const resources = $derived(groupCatalogResources(catalog));
 	const catalogKeys = $derived(resources.flatMap((resource) => resource.keys));
+	const lockedByFlags = $derived([
+		...(isAssignableTriage ? catalog.assignabilityPredicates.triage : []),
+		...(isAssignableMapping ? catalog.assignabilityPredicates.mapping : [])
+	]);
 	const compositionLimit = $derived(catalog.permissions.length);
 
 	const canEditComposition = $derived(
@@ -334,6 +338,7 @@
 				{isSaving}
 				{missingDependencies}
 				{removedSelfServiceKeys}
+				lockedKeys={lockedByFlags}
 				bind:selectedKeys
 				bind:selectedCustodies
 				bind:removedSelfServiceConfirmed
