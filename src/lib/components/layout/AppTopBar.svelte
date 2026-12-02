@@ -33,11 +33,7 @@
 	const PROFILE_PATH = resolve('/(app)/perfil');
 
 	const currentUser = $derived(page.data.user);
-	const profileLabel = $derived(
-		currentUser
-			? profileDisplayName({ name: currentUser.profile.name, isRoot: currentUser.isRoot })
-			: ''
-	);
+	const profileLabel = $derived(currentUser ? profileDisplayName(currentUser.profile) : '');
 	const appConfig = $derived(page.data.portalConfig);
 	const isAuthenticated = $derived(currentUser != null);
 	// Sem fila nem acompanhamento o fallback público devolve 403: esconde a
@@ -284,12 +280,7 @@
 		<span class="topbar__divider" aria-hidden="true"></span>
 
 		{#if isAuthenticated}
-			<a
-				class="topbar__profile"
-				href={PROFILE_PATH}
-				aria-label="Abrir meus dados"
-				title="Meus dados"
-			>
+			<a class="topbar__profile" href={PROFILE_PATH} title="Meus dados">
 				<span class="topbar__profile-text">
 					<span class="topbar__profile-name">{currentUser?.name}</span>
 					<span class="topbar__profile-label">{profileLabel}</span>

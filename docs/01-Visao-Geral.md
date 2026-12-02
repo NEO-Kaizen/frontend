@@ -29,13 +29,13 @@ A documentação desta pasta define como o frontend deve ser organizado, desenvo
 
 O sistema possui diferentes perfis, com permissões distintas.
 
-| Perfil       | Responsabilidades principais                                           |
-| ------------ | ---------------------------------------------------------------------- |
-| Root         | Gerencia administradores e possui permissões administrativas especiais |
-| Admin        | Gerencia usuários, visualiza solicitações e delega solicitações        |
-| Analista     | Visualiza solicitações atribuídas e realiza atendimentos               |
-| Visualizador | Visualiza a fila e solicitações; registra notas internas               |
-| Solicitante  | Cria e acompanha suas próprias solicitações                            |
+| Perfil               | Responsabilidades principais                                           |
+| -------------------- | ---------------------------------------------------------------------- |
+| Gestor Administrador | Gerencia administradores e possui permissões administrativas especiais |
+| Administrador        | Gerencia usuários, visualiza solicitações e delega solicitações        |
+| Analista             | Visualiza solicitações atribuídas e realiza atendimentos               |
+| Visualizador         | Visualiza a fila e solicitações; registra notas internas               |
+| Solicitante          | Cria e acompanha suas próprias solicitações                            |
 
 ### Regras preliminares
 

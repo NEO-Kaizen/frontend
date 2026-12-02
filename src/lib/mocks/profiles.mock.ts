@@ -1,7 +1,6 @@
 import { getMockSessionUser } from '$lib/mocks/auth.mock';
-import { BASE_PROFILE_IDS, VISUALIZADOR_PROFILE } from './profile-seed.mock';
+import { BASE_PROFILE_IDS, ROOT_PROFILE, VISUALIZADOR_PROFILE } from './profile-seed.mock';
 import { ApiError } from '$lib/types/result';
-import { ROOT_PROFILE_LABEL } from '$lib/utils/profile-labels';
 import {
 	GLOBAL_PERMISSION_KEYS,
 	PERMISSION_KEYS,
@@ -97,8 +96,8 @@ const profileRecords: Profile[] = [
 		permissions: ALL_PERMISSIONS
 	},
 	{
-		id: BASE_PROFILE_IDS['Admin Root'],
-		name: ROOT_PROFILE_LABEL,
+		id: ROOT_PROFILE.id,
+		name: ROOT_PROFILE.name,
 		description: 'Perfil de sistema com acesso irrestrito.',
 		isActive: true,
 		isRoot: true,

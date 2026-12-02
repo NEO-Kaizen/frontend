@@ -2,7 +2,7 @@ import { browser } from '$app/environment';
 import type { ChangePasswordPayload, LoginCredentials, SessionUser } from '$lib/types/auth';
 import { ApiError } from '$lib/types/result';
 import { PORTAL_READ_KEYS } from '$lib/types/permission';
-import { BASE_PROFILE_IDS, VISUALIZADOR_PROFILE } from './profile-seed.mock';
+import { BASE_PROFILE_IDS, ROOT_PROFILE, VISUALIZADOR_PROFILE } from './profile-seed.mock';
 import {
 	ALL_PERMISSIONS,
 	ANALYST_PERMISSIONS,
@@ -66,7 +66,7 @@ const MOCK_USERS: MockUser[] = [
 		name: 'Beatriz Rocha',
 		email: 'root@maat.com.br',
 		avatarUrl: null,
-		profile: { id: BASE_PROFILE_IDS['Admin Root'], name: 'Admin Root', isRoot: true },
+		profile: structuredClone(ROOT_PROFILE),
 		mustChangePassword: false,
 		permissions: ALL_PERMISSIONS,
 		password: 'admin'

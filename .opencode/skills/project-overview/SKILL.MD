@@ -37,20 +37,20 @@ A documentação desta pasta define como o frontend deve ser organizado, desenvo
 
 O sistema possui diferentes perfis, com permissões distintas.
 
-| Perfil       | Responsabilidades principais                                           |
-| ------------ | ---------------------------------------------------------------------- |
-| Super Admin  | Gerencia administradores e possui permissões administrativas especiais |
-| Admin        | Gerencia usuários, visualiza solicitações e delega solicitações        |
-| Analista     | Visualiza solicitações atribuídas e realiza atendimentos               |
-| Visualizador | Visualiza e acompanha solicitações                                     |
-| Solicitante  | Cria e acompanha suas próprias solicitações                            |
+| Perfil               | Responsabilidades principais                                           |
+| -------------------- | ---------------------------------------------------------------------- |
+| Gestor Administrador | Gerencia administradores e possui permissões administrativas especiais |
+| Administrador        | Gerencia usuários, visualiza solicitações e delega solicitações        |
+| Analista             | Visualiza solicitações atribuídas e realiza atendimentos               |
+| Visualizador         | Visualiza e acompanha solicitações                                     |
+| Solicitante          | Cria e acompanha suas próprias solicitações                            |
 
 ### Regras já identificadas
 
-- O primeiro usuário administrativo será configurado como usuário root ou Super Admin.
+- O primeiro usuário administrativo será configurado como usuário root ou Gestor Administrador.
 - Um Admin pode criar outros administradores, conforme a regra definida pelo backend.
 - Um Admin comum não pode excluir ou desativar a si mesmo.
-- Somente o Super Admin pode desativar outros administradores.
+- Somente o Gestor Administrador pode desativar outros administradores.
 - Usuários e registros não devem ser apagados definitivamente.
 - A remoção funcional deve ocorrer por meio de desativação.
 - O Solicitante não pode alterar o próprio perfil.

@@ -1,3 +1,5 @@
+import { ROOT_PROFILE_LABEL } from '$lib/utils/profile-labels';
+
 /**
  * Ids e nomes dos Perfis base compartilhados entre os mocks de sessão
  * (`auth.mock`) e de catálogo (`profiles.mock`). Os ids são estáveis e vêm do
@@ -16,4 +18,14 @@ export const BASE_PROFILE_IDS = {
 export const VISUALIZADOR_PROFILE = {
 	id: BASE_PROFILE_IDS.Visualizador,
 	name: 'Visualizador'
+} as const;
+
+/**
+ * Referência canônica do Perfil de sistema. O rótulo amigável é decisão de
+ * apresentação registrada na ADR 0002; a autorização usa apenas `isRoot`.
+ */
+export const ROOT_PROFILE = {
+	id: BASE_PROFILE_IDS['Admin Root'],
+	name: ROOT_PROFILE_LABEL,
+	isRoot: true
 } as const;
