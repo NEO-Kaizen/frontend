@@ -237,7 +237,8 @@
 								{/if}
 								{#if checked && (lockedKeys ?? []).includes(entry.key)}
 									<small class="requirement-note">
-										Vinculada à flag de atribuição do perfil.
+										Exigida pela flag de atribuição (Triagem ou Mapeamento). Desligue a flag
+										correspondente para remover.
 									</small>
 								{/if}
 								{#if !canGrant}

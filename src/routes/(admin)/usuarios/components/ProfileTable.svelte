@@ -23,10 +23,13 @@
 	function showFloatingTooltip(text: string, element: HTMLElement) {
 		if (!text) return;
 		const rect = element.getBoundingClientRect();
+		const tooltipWidth = Math.min(220, window.innerWidth * 0.6);
+		let left = rect.left + rect.width / 2;
+		left = Math.max(tooltipWidth / 2 + 8, Math.min(window.innerWidth - tooltipWidth / 2 - 8, left));
 		floatingTooltip = {
 			text,
 			top: rect.bottom + 8,
-			left: rect.left + rect.width / 2
+			left
 		};
 	}
 
@@ -213,6 +216,7 @@
 {#if floatingTooltip}
 	<div
 		class="floating-tooltip"
+		aria-hidden="true"
 		style:top="{floatingTooltip.top}px"
 		style:left="{floatingTooltip.left}px"
 	>
