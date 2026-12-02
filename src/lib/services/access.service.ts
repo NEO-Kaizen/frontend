@@ -1,4 +1,5 @@
 import { redirect } from '@sveltejs/kit';
+import { base } from '$app/paths';
 import type { RouteId } from '$app/types';
 import type { SessionUser } from '$lib/types/auth';
 import type { UserType } from '$lib/types/user';
@@ -9,6 +10,12 @@ const CHANGE_PASSWORD_PATH = '/redefinir-senha' as const;
 const HOME_PATH = '/' as const;
 const DASHBOARD_ROUTE = '/(admin)/home' as const;
 const DASHBOARD_PATH = '/home' as const;
+
+// Os caminhos são relativos ao base path. Sem o prefixo, um redirect sai da área
+// publicada pela aplicação (o proxy só encaminha o subcaminho configurado).
+function withBase(path: string): string {
+	return `${base}${path}`;
+}
 
 type PostLoginRoute = typeof CHANGE_PASSWORD_PATH | typeof DASHBOARD_PATH | typeof HOME_PATH;
 
@@ -102,12 +109,12 @@ export function guard(rule: GuardRuleId, user: SessionUser | null, pathname?: st
 	if (!user) {
 		const returnUrl =
 			pathname && isAllowedReturnTo(pathname)
-				? `${LOGIN_PATH}?returnTo=${encodeURIComponent(pathname)}`
-				: LOGIN_PATH;
+				? `${withBase(LOGIN_PATH)}?returnTo=${encodeURIComponent(pathname)}`
+				: withBase(LOGIN_PATH);
 		redirect(303, returnUrl);
 	}
 	if (!isProfileAllowed(user.role, profiles)) {
-		redirect(303, UNAUTHORIZED_PATH);
+		redirect(303, withBase(UNAUTHORIZED_PATH));
 	}
 }
 
@@ -131,21 +138,21 @@ export function isPasswordChangeRequired(user: SessionUser | null): boolean {
 }
 
 export function isPasswordChangeRoute(pathname: string): boolean {
-	return pathname.startsWith(CHANGE_PASSWORD_PATH);
+	return pathname.startsWith(withBase(CHANGE_PASSWORD_PATH));
 }
 
 export function guardPasswordChange(user: SessionUser | null, pathname: string): void {
 	if (user && isPasswordChangeRequired(user) && !isPasswordChangeRoute(pathname)) {
-		redirect(303, CHANGE_PASSWORD_PATH);
+		redirect(303, withBase(CHANGE_PASSWORD_PATH));
 	}
 }
 
 export function getPostLoginRedirect(user: SessionUser, returnTo?: string | null): string {
 	if (isPasswordChangeRequired(user)) {
 		if (returnTo && isAllowedReturnTo(returnTo)) {
-			return `${CHANGE_PASSWORD_PATH}?returnTo=${encodeURIComponent(returnTo)}`;
+			return `${withBase(CHANGE_PASSWORD_PATH)}?returnTo=${encodeURIComponent(returnTo)}`;
 		}
-		return CHANGE_PASSWORD_PATH;
+		return withBase(CHANGE_PASSWORD_PATH);
 	}
 
 	if (returnTo && isAllowedReturnTo(returnTo)) {
@@ -153,8 +160,8 @@ export function getPostLoginRedirect(user: SessionUser, returnTo?: string | null
 	}
 
 	if (INTERNAL_PROFILES.includes(user.role)) {
-		return DASHBOARD_PATH;
+		return withBase(DASHBOARD_PATH);
 	}
 
-	return HOME_PATH;
+	return withBase(HOME_PATH);
 }
