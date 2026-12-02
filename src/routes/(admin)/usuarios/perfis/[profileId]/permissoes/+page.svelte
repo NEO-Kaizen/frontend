@@ -42,6 +42,11 @@
 	const mode = $derived(data.mode);
 	const initialProfile = $derived(mode === 'duplicate' ? sourceProfile : profile);
 	const initialName = $derived(initialProfile ? profileDisplayName(initialProfile) : '');
+	const routeKey = $derived(
+		mode === 'duplicate'
+			? `duplicate:${data.sourceProfile?.id ?? ''}`
+			: `${mode}:${data.profile?.id ?? 'novo'}`
+	);
 
 	let name = $state(
 		untrack(() =>
@@ -65,6 +70,34 @@
 	let nameError = $state('');
 	let isSaving = $state(false);
 	let confirmOpen = $state(false);
+
+	let appliedRouteKey = untrack(() => routeKey);
+
+	function resetOnRouteChange(): void {
+		const currentRouteKey = routeKey;
+		if (currentRouteKey === appliedRouteKey) return;
+		appliedRouteKey = currentRouteKey;
+
+		const initial = untrack(() => initialProfile);
+		const currentMode = untrack(() => mode);
+		const displayName = initial ? profileDisplayName(initial) : '';
+
+		name = currentMode === 'duplicate' && initial ? duplicateProfileName(displayName) : displayName;
+		description = initial?.description ?? '';
+		selectedKeys = initial?.permissions.map((permission) => permission.key) ?? [];
+		selectedCustodies = Object.fromEntries(
+			initial?.permissions.map((permission) => [permission.key, permission.custody]) ?? []
+		);
+		isAssignableTriage = initial?.isAssignableTriage ?? false;
+		isAssignableMapping = initial?.isAssignableMapping ?? false;
+		removedSelfServiceConfirmed = [];
+		saveError = '';
+		nameError = '';
+		confirmOpen = false;
+		isSaving = false;
+	}
+
+	$effect(resetOnRouteChange);
 
 	const resources = $derived(catalog ? groupCatalogResources(catalog) : []);
 	const catalogKeys = $derived(resources.flatMap((r) => r.keys));
@@ -231,6 +264,11 @@
 		return !nameError && !saveError;
 	}
 
+	function handleSubmit(event: SubmitEvent): void {
+		event.preventDefault();
+		if (mode !== 'view') requestSave();
+	}
+
 	function requestSave(): void {
 		if (isSaving || !validate()) return;
 		if (
@@ -259,7 +297,7 @@
 					saveError = result.error.message;
 					return;
 				}
-				goto(resolve('/(admin)/usuarios?tab=perfis'));
+				goto(resolve('/(admin)/usuarios?tab=perfis&saved=duplicado'));
 				return;
 			}
 			const result = await createProfile(
@@ -276,7 +314,7 @@
 				saveError = result.error.message;
 				return;
 			}
-			goto(resolve('/(admin)/usuarios?tab=perfis'));
+			goto(resolve('/(admin)/usuarios?tab=perfis&saved=criado'));
 			return;
 		}
 		// edit
@@ -330,7 +368,12 @@
 				{#if (mode === 'edit' || mode === 'view') && profile}
 					<p class="page-subtitle">Perfil: {profileDisplayName(profile)}</p>
 				{/if}
-				<span class={['mode-badge', { edit: mode === 'edit' || mode === 'create' }]}>
+				<span
+					class={[
+						'mode-badge',
+						{ edit: mode === 'edit' || mode === 'create' || mode === 'duplicate' }
+					]}
+				>
 					{mode === 'view' ? 'Visualização' : 'Edição'}
 				</span>
 			</div>
@@ -347,133 +390,139 @@
 			<Button variant="outline" onclick={() => refreshAll()}>Tentar novamente</Button>
 		</div>
 	{:else}
-		{#if mode === 'create' || mode === 'duplicate'}
-			<ProfileIdentityFields bind:name bind:description {nameError} disabled={isSaving} />
-		{:else}
-			{#if profile}
-				<section class="profile-summary" aria-label="Resumo do perfil">
-					<div class="summary-row">
-						<span class="summary-label">Perfil</span>
-						<strong>{profileDisplayName(profile)}</strong>
-						<span class={['status-pill', { active: profile.isActive }]}>
-							{profile.isActive ? 'Ativo' : 'Inativo'}
-						</span>
-					</div>
-					{#if profile.description}
-						<div class="summary-row">
-							<span class="summary-label">Descrição</span>
-							<span>{profile.description}</span>
+		{#key routeKey}
+			<form class="permissions-form" onsubmit={handleSubmit}>
+				{#if mode === 'create' || mode === 'duplicate' || mode === 'edit'}
+					<ProfileIdentityFields bind:name bind:description {nameError} disabled={isSaving} />
+				{:else if mode === 'view'}
+					{#if profile}
+						<section class="profile-summary" aria-label="Resumo do perfil">
+							<div class="summary-row">
+								<span class="summary-label">Perfil</span>
+								<strong>{profileDisplayName(profile)}</strong>
+								<span class={['status-pill', { active: profile.isActive }]}>
+									{profile.isActive ? 'Ativo' : 'Inativo'}
+								</span>
+							</div>
+							{#if profile.description}
+								<div class="summary-row">
+									<span class="summary-label">Descrição</span>
+									<span>{profile.description}</span>
+								</div>
+							{/if}
+						</section>
+					{/if}
+				{/if}
+
+				{#if mode !== 'duplicate'}
+					<ProfileCompositionSection
+						{resources}
+						{catalog}
+						{user}
+						canEditComposition={mode === 'view' ? false : canEditComposition}
+						isCompositionLocked={mode === 'edit' && !canEditComposition}
+						{compositionLimit}
+						{isSaving}
+						{missingDependencies}
+						{removedSelfServiceKeys}
+						lockedKeys={lockedByFlags}
+						bind:selectedKeys
+						bind:selectedCustodies
+						bind:removedSelfServiceConfirmed
+					/>
+
+					{#if mode === 'view'}
+						<ProfileAssignmentFlags
+							{isAssignableTriage}
+							{isAssignableMapping}
+							{triageMissingLabels}
+							{mappingMissingLabels}
+							{isSaving}
+							readonly
+							onflagchange={undefined}
+						/>
+					{:else}
+						<ProfileAssignmentFlags
+							{isAssignableTriage}
+							{isAssignableMapping}
+							{triageMissingLabels}
+							{mappingMissingLabels}
+							{isSaving}
+							onflagchange={setAssignmentFlag}
+						/>
+					{/if}
+
+					{#if missingDependencies.length > 0}
+						<div class="dependency-error" role="alert">
+							<strong>Dependências faltantes</strong>
+							<ul>
+								{#each missingDependencies as missing, index (`${missing.key}-${missing.dependency}-${index}`)}
+									<li>{missing.key} exige {missing.dependency}.</li>
+								{/each}
+							</ul>
 						</div>
 					{/if}
-				</section>
-			{/if}
-		{/if}
 
-		{#if mode !== 'duplicate'}
-			<ProfileCompositionSection
-				{resources}
-				{catalog}
-				{user}
-				canEditComposition={mode === 'view' ? false : canEditComposition}
-				isCompositionLocked={mode === 'edit' && !canEditComposition}
-				{compositionLimit}
-				{isSaving}
-				{missingDependencies}
-				{removedSelfServiceKeys}
-				lockedKeys={lockedByFlags}
-				bind:selectedKeys
-				bind:selectedCustodies
-				bind:removedSelfServiceConfirmed
-			/>
+					{#if removedSelfServiceKeys.length > 0}
+						<div class="self-service-confirmations">
+							<strong>Confirme as consequências de remover permissões de autoatendimento</strong>
+							{#each removedSelfServiceKeys as key (key)}
+								<label>
+									<input
+										type="checkbox"
+										checked={removedSelfServiceConfirmed.includes(key)}
+										disabled={isSaving}
+										onchange={(event) => {
+											removedSelfServiceConfirmed = event.currentTarget.checked
+												? [...removedSelfServiceConfirmed, key]
+												: removedSelfServiceConfirmed.filter((item) => item !== key);
+										}}
+									/>
+									<span
+										>Confirmo que ao remover <code>{key}</code>, {SELF_SERVICE_CONSEQUENCES[
+											key
+										]}</span
+									>
+								</label>
+							{/each}
+						</div>
+					{/if}
+				{/if}
 
-			{#if mode === 'view'}
-				<ProfileAssignmentFlags
-					{isAssignableTriage}
-					{isAssignableMapping}
-					{triageMissingLabels}
-					{mappingMissingLabels}
-					{isSaving}
-					readonly
-					onflagchange={undefined}
-				/>
-			{:else}
-				<ProfileAssignmentFlags
-					{isAssignableTriage}
-					{isAssignableMapping}
-					{triageMissingLabels}
-					{mappingMissingLabels}
-					{isSaving}
-					onflagchange={setAssignmentFlag}
-				/>
-			{/if}
+				{#if saveError}
+					<p class="form-error" role="alert">{saveError}</p>
+				{/if}
 
-			{#if missingDependencies.length > 0}
-				<div class="dependency-error" role="alert">
-					<strong>Dependências faltantes</strong>
-					<ul>
-						{#each missingDependencies as missing, index (`${missing.key}-${missing.dependency}-${index}`)}
-							<li>{missing.key} exige {missing.dependency}.</li>
-						{/each}
-					</ul>
-				</div>
-			{/if}
+				{#if nameError}
+					<p class="form-error" role="alert">{nameError}</p>
+				{/if}
 
-			{#if removedSelfServiceKeys.length > 0}
-				<div class="self-service-confirmations">
-					<strong>Confirme as consequências de remover permissões de autoatendimento</strong>
-					{#each removedSelfServiceKeys as key (key)}
-						<label>
-							<input
-								type="checkbox"
-								checked={removedSelfServiceConfirmed.includes(key)}
-								disabled={isSaving}
-								onchange={(event) => {
-									removedSelfServiceConfirmed = event.currentTarget.checked
-										? [...removedSelfServiceConfirmed, key]
-										: removedSelfServiceConfirmed.filter((item) => item !== key);
-								}}
-							/>
-							<span
-								>Confirmo que ao remover <code>{key}</code>, {SELF_SERVICE_CONSEQUENCES[key]}</span
-							>
-						</label>
-					{/each}
-				</div>
-			{/if}
-		{/if}
-
-		{#if saveError}
-			<p class="form-error" role="alert">{saveError}</p>
-		{/if}
-
-		{#if nameError}
-			<p class="form-error" role="alert">{nameError}</p>
-		{/if}
-
-		{#if mode !== 'view'}
-			<div class="modal-actions">
-				<Button
-					variant="outline-neutral"
-					disabled={isSaving}
-					onclick={() => goto(resolve('/(admin)/usuarios?tab=perfis'))}
-				>
-					Cancelar
-				</Button>
-				<Button
-					type="button"
-					variant="primary"
-					loading={isSaving}
-					disabled={mode === 'edit' && !hasPendingChanges}
-					onclick={requestSave}
-				>
-					{mode === 'create'
-						? 'Criar perfil'
-						: mode === 'duplicate'
-							? 'Duplicar perfil'
-							: 'Salvar alterações'}
-				</Button>
-			</div>
-		{/if}
+				{#if mode !== 'view'}
+					<div class="modal-actions">
+						<Button
+							type="button"
+							variant="outline-neutral"
+							disabled={isSaving}
+							onclick={() => goto(resolve('/(admin)/usuarios?tab=perfis'))}
+						>
+							Cancelar
+						</Button>
+						<Button
+							type="submit"
+							variant="primary"
+							loading={isSaving}
+							disabled={mode === 'edit' && !hasPendingChanges}
+						>
+							{mode === 'create'
+								? 'Criar perfil'
+								: mode === 'duplicate'
+									? 'Duplicar perfil'
+									: 'Salvar alterações'}
+						</Button>
+					</div>
+				{/if}
+			</form>
+		{/key}
 	{/if}
 </main>
 
@@ -537,6 +586,12 @@
 
 <style>
 	.permissions-page {
+		display: flex;
+		flex-direction: column;
+		gap: var(--spacing-lg);
+	}
+
+	.permissions-form {
 		display: flex;
 		flex-direction: column;
 		gap: var(--spacing-lg);

@@ -61,7 +61,6 @@ export const load: PageServerLoad = async ({ fetch, locals, params, url }) => {
 		sourceProfile,
 		catalog: catalogResult.ok ? catalogResult.data : null,
 		catalogError: catalogResult.ok ? '' : catalogResult.error.message,
-		canManage,
 		mode,
 		saved: url.searchParams.get('saved') === '1'
 	};

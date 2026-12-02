@@ -146,6 +146,22 @@ describe('ProfileTable — edição de permissões bloqueada', () => {
 	});
 });
 
+describe('ProfileTable — leitura com gestão sem alçada', () => {
+	it('oferece Ver permissões quando o gestor não domina a linha', async () => {
+		const { onpermissions } = renderTable([makeProfile({ name: 'Admin Root', isRoot: true })]);
+
+		const viewButton = screen.getByRole('button', {
+			name: /Ver permissões do perfil Gestor Administrador/
+		});
+		await fireEvent.click(viewButton);
+
+		expect(onpermissions).toHaveBeenCalledTimes(1);
+		expect(
+			screen.getByRole('button', { name: /Editar permissões do perfil Gestor Administrador/ })
+		).toHaveAttribute('aria-disabled', 'true');
+	});
+});
+
 describe('ProfileTable — ações permitidas', () => {
 	it('permite focar e acionar as ações sem descrição de bloqueio', async () => {
 		const { onpermissions, onduplicate, onstatus } = renderTable([makeProfile()]);

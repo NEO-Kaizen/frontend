@@ -80,19 +80,22 @@ describe('página de permissões — derivação do modo', () => {
 			expect.anything(),
 			'/perfis/7/permissoes'
 		);
-		expect(result).toMatchObject({ mode: 'view', canManage: false, profile });
+		expect(result).toMatchObject({ mode: 'view', profile });
+		expect(result).not.toHaveProperty('canManage');
 	});
 
 	it('abre em modo de edição para quem tem profile:manage', async () => {
 		const result = await invoke('7', makeUser(['profile:read', 'profile:manage']));
 
-		expect(result).toMatchObject({ mode: 'edit', canManage: true, profile });
+		expect(result).toMatchObject({ mode: 'edit', profile });
+		expect(result).not.toHaveProperty('canManage');
 	});
 
 	it('respeita ?mode=view mesmo com profile:manage', async () => {
 		const result = await invoke('7', makeUser(['profile:read', 'profile:manage']), '?mode=view');
 
-		expect(result).toMatchObject({ mode: 'view', canManage: true });
+		expect(result).toMatchObject({ mode: 'view' });
+		expect(result).not.toHaveProperty('canManage');
 	});
 
 	it('abre em criação e duplicação quando profile:manage está presente', async () => {

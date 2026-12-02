@@ -24,6 +24,7 @@ export const load: PageServerLoad = async ({ fetch, locals, url }) => {
 	const profileIdParam = url.searchParams.get('profileId');
 	const requestedProfileId =
 		profileIdParam && /^[1-9]\d*$/.test(profileIdParam) ? profileIdParam : undefined;
+	const savedParam = url.searchParams.get('saved');
 
 	const emptyUsers: Result<PaginatedResponse<AdminUser>> = {
 		ok: true,
@@ -76,6 +77,7 @@ export const load: PageServerLoad = async ({ fetch, locals, url }) => {
 		profiles: allProfiles,
 		profilesResult,
 		tab: url.searchParams.get('tab') === 'perfis' ? 'perfis' : '',
+		saved: savedParam === 'criado' || savedParam === 'duplicado' ? savedParam : '',
 		profilesError: profilesResult && !profilesResult.ok ? profilesResult.error : null
 	};
 };

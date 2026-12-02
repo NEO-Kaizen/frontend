@@ -394,6 +394,12 @@
 		</p>
 	{/if}
 
+	{#if data.saved === 'criado' || data.saved === 'duplicado'}
+		<p class="success-banner" role="status">
+			{data.saved === 'criado' ? 'Perfil criado com sucesso.' : 'Perfil duplicado com sucesso.'}
+		</p>
+	{/if}
+
 	{#if profilesErrorMessage}
 		<div id="profiles-status" class="profiles-error" role="alert">
 			<p>{profilesErrorMessage}</p>

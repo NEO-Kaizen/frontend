@@ -83,17 +83,23 @@ A coluna de permissões e o acordeão da tabela foram removidos. A edição pass
 acontecer em `/usuarios/perfis/[profileId]/permissoes`, com os modos criar,
 duplicar, editar e visualizar derivados no `load` da rota a partir de
 `profile:manage`. A rota exige `profile:read`; sem `profile:manage` ela resolve
-sempre para o modo **visualização**, inclusive na tabela, que passa a exibir a
-ação “Ver permissões” também para quem não pode gerenciar.
+sempre para o modo **visualização**. A tabela exibe “Ver permissões” tanto para
+quem não pode gerenciar quanto para gestores sem alçada sobre a linha (por
+exemplo, o perfil Root), já que `profile:manage` não implica dominância sobre
+todos os perfis.
 
-No modo **duplicar** não são exibidos composição e flags: o endpoint de
-duplicação copia o perfil de origem e aceita apenas nome e descrição. Mostrar
-controles editáveis que seriam descartados no save seria enganoso. No modo
-**visualização**, composição e flags aparecem somente-leitura.
+Nome e descrição continuam editáveis em **criar**, **duplicar** e **editar**;
+somente o modo **visualização** usa o resumo do perfil. No modo **duplicar** não
+são exibidos composição e flags: o endpoint de duplicação copia o perfil de
+origem e aceita apenas nome e descrição. Mostrar controles editáveis que seriam
+descartados no save seria enganoso. No modo **visualização**, composição e flags
+aparecem somente-leitura.
 
-O retorno para `/usuarios` usa `?tab=perfis` para preservar a aba de origem.
-Ações bloqueadas continuam expondo o motivo por `aria-describedby` e tooltip no
-hover/foco, agora também na ação de editar permissões.
+O retorno para `/usuarios` usa `?tab=perfis` para preservar a aba de origem, com
+`?saved=criado` ou `?saved=duplicado` quando aplicável. Ações bloqueadas
+continuam expondo o motivo por `aria-describedby` e tooltip no hover/foco, agora
+também na ação de editar permissões. Os campos ficam dentro de um `<form>`, de
+modo que Enter também salva.
 
 ## Alternativas rejeitadas
 
@@ -114,8 +120,9 @@ hover/foco, agora também na ação de editar permissões.
   motivo ao focar a ação;
 - o layout da tabela fica mais compacto, com menos colunas e menos textos;
 - a leitura da composição de permissões continua disponível para `profile:read`,
-  sem exigir `profile:manage`;
+  sem exigir `profile:manage`, e também para gestores sem alçada sobre o perfil;
+- nome e descrição seguem editáveis em qualquer modo de edição;
 - a duplicação mantém a composição e as flags do perfil de origem, sem controles
   cujas edições seriam descartadas;
 - o retorno da página de permissões volta para a aba Perfis, não para a lista de
-  usuários.
+  usuários, com feedback explícito após criar ou duplicar.

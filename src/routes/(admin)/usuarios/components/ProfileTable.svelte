@@ -126,6 +126,16 @@
 						<td class="actions-cell">
 							{#if canManage}
 								<div class="row-actions">
+									{#if !canEdit}
+										<button
+											type="button"
+											class="icon-action"
+											aria-label={`Ver permissões do perfil ${displayName}`}
+											onclick={() => onpermissions(profile)}
+										>
+											<Icon iconName="visibility" iconSize="sm" />
+										</button>
+									{/if}
 									<span class="action-wrapper">
 										<button
 											type="button"
