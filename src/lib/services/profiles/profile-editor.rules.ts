@@ -340,10 +340,10 @@ export function updateProfilePayload({
 	if (compositionChanged && canEditComposition) {
 		payload.permissions = permissions;
 	}
-	if (isAssignableTriage !== (profile?.isAssignableTriage ?? false)) {
+	if (canEditComposition && isAssignableTriage !== (profile?.isAssignableTriage ?? false)) {
 		payload.isAssignableTriage = isAssignableTriage;
 	}
-	if (isAssignableMapping !== (profile?.isAssignableMapping ?? false)) {
+	if (canEditComposition && isAssignableMapping !== (profile?.isAssignableMapping ?? false)) {
 		payload.isAssignableMapping = isAssignableMapping;
 	}
 	return payload;
