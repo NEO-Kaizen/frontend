@@ -3,6 +3,7 @@ import { getInternalRequestMock } from './requests.mock';
 import { ApiError } from '$lib/types/result';
 import { can } from '$lib/utils/permission-checks';
 import type { ProfileReference, ProfileSnapshot } from '$lib/types/profile';
+import { BASE_PROFILE_IDS, VISUALIZADOR_PROFILE } from './profile-seed.mock';
 import {
 	INTERNAL_NOTE_PAGE_DEFAULT,
 	INTERNAL_NOTE_PAGE_MAX,
@@ -26,17 +27,16 @@ const EVENT_RANK = 1;
 let nextInternalNoteId = 3;
 
 const PROFILE_REFERENCES = {
-	solicitante: { id: '1', name: 'Solicitante' },
-	analista: { id: '2', name: 'Analista' },
-	administrador: { id: '4', name: 'Administrador' },
-	adminRoot: { id: '5', name: 'Admin Root' }
+	analista: { id: BASE_PROFILE_IDS.Analista, name: 'Analista' },
+	administrador: { id: BASE_PROFILE_IDS.Administrador, name: 'Administrador' }
 } as const satisfies Record<string, ProfileReference>;
 
 const LEGACY_PROFILE: ProfileSnapshot = { id: null, name: 'Analista' };
 
 // Snapshot histórico: notas antigas conservam o rótulo da época da criação.
+// O id é estável; apenas o nome da época (`Gestor`) é preservado.
 const PROFILE_SNAPSHOT_BEFORE_VISUALIZADOR_RENAME: ProfileSnapshot = {
-	id: '3',
+	id: VISUALIZADOR_PROFILE.id,
 	name: 'Gestor'
 };
 

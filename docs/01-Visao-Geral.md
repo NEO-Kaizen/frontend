@@ -34,7 +34,7 @@ O sistema possui diferentes perfis, com permissões distintas.
 | Root         | Gerencia administradores e possui permissões administrativas especiais |
 | Admin        | Gerencia usuários, visualiza solicitações e delega solicitações        |
 | Analista     | Visualiza solicitações atribuídas e realiza atendimentos               |
-| Visualizador | Visualiza e acompanha solicitações                                     |
+| Visualizador | Visualiza a fila e solicitações; registra notas internas               |
 | Solicitante  | Cria e acompanha suas próprias solicitações                            |
 
 ### Regras preliminares

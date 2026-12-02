@@ -1,4 +1,4 @@
-import type { ProfileReference } from './profile';
+import type { SessionProfileReference } from './profile';
 import type { Permission } from './permission';
 
 export interface LoginCredentials {
@@ -11,8 +11,8 @@ export interface SessionUser {
 	name: string;
 	email: string;
 	avatarUrl: string | null;
-	profile: ProfileReference;
-	/** Marca estável do Perfil Root. Autorização nunca usa `profile.name`. */
+	profile: SessionProfileReference;
+	/** Derivado de `profile.isRoot`; autorização nunca usa `profile.name`. */
 	isRoot: boolean;
 	mustChangePassword: boolean;
 	permissions: Permission[];

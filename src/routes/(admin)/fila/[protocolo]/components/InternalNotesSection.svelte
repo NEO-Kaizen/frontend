@@ -5,7 +5,7 @@
 	import Icon from '$lib/components/Icon.svelte';
 	import Textarea from '$lib/components/Textarea.svelte';
 	import { toastState } from '$lib/states/toast.svelte';
-	import { canAccessResponsible } from '$lib/utils/permission-checks';
+	import { canAccessCurrentResponsible } from '$lib/utils/permission-checks';
 	import {
 		createInternalNote,
 		getInternalNotes,
@@ -31,15 +31,17 @@
 	interface Props {
 		protocol: string;
 		assigneeId: string | null;
+		mappingAssigneeId: string | null;
 		items: TimelineItem[];
 		nextCursor: string | null;
 		triages: TriageHistoryEntry[];
 		mappings: MappingHistoryEntry[];
 		loadError: string | null;
+		loadRetryable: boolean;
 		currentUserId: string;
 		onNotesLoaded: (response: InternalNotesResponse) => void;
 		onOlderLoaded: (olderItems: TimelineItem[], nextCursor: string | null) => void;
-		onLoadError: (message: string) => void;
+		onLoadError: (message: string, retryable: boolean) => void;
 		onNoteCreated: (note: TimelineNote) => void;
 		onMarkedRead: () => void;
 	}
@@ -47,11 +49,13 @@
 	let {
 		protocol,
 		assigneeId,
+		mappingAssigneeId,
 		items,
 		nextCursor,
 		triages,
 		mappings,
 		loadError,
+		loadRetryable,
 		currentUserId,
 		onNotesLoaded,
 		onOlderLoaded,
@@ -70,9 +74,14 @@
 
 	// Leitura e escrita são chaves distintas: quem só lê continua vendo a
 	// timeline, mas o composer não aparece. A escrita também respeita a
-	// custódia `assigned` (só o Responsável corrente envia).
+	// custódia `assigned` (o Responsável da triagem ou do mapeamento envia).
 	const canWrite = $derived(
-		canAccessResponsible('internal_note:write', page.data.user, assigneeId)
+		canAccessCurrentResponsible(
+			'internal_note:write',
+			page.data.user,
+			assigneeId,
+			mappingAssigneeId
+		)
 	);
 
 	// Página mais recente invertida para ordem canônica → última nota dela é a
@@ -86,12 +95,14 @@
 	let sentinelEl = $state<HTMLElement | null>(null);
 	let isLoadingOlder = $state(false);
 	let olderError = $state<string | null>(null);
+	let olderErrorRetryable = $state(false);
 
 	const EVENT_ICONS: Record<TimelineEventAction, IconName> = {
 		'request.assign': 'person',
 		'request.reassign': 'autorenew',
 		'request.unassign': 'doNotDisturb',
 		'request.status_change': 'history',
+		'request.reopen': 'history',
 		'mapping.assign': 'calendarCheck'
 	};
 
@@ -252,7 +263,7 @@
 		isReloading = false;
 
 		if (!result.ok) {
-			onLoadError(result.error.message);
+			onLoadError(result.error.message, result.error.retryable === true);
 			return;
 		}
 
@@ -267,11 +278,13 @@
 		if (!nextCursor || isLoadingOlder) return;
 		isLoadingOlder = true;
 		olderError = null;
+		olderErrorRetryable = false;
 		const result = await getInternalNotes(protocol, { cursor: nextCursor });
 		isLoadingOlder = false;
 
 		if (!result.ok) {
 			olderError = result.error.message;
+			olderErrorRetryable = result.error.retryable === true;
 			return;
 		}
 
@@ -350,9 +363,11 @@
 		<div class="load-state error-state" role="alert">
 			<Icon iconName="warning" iconSize="lg" />
 			<p>{loadError}</p>
-			<Button variant="outline" loading={isReloading} onclick={handleReload}>
-				Tentar novamente
-			</Button>
+			{#if loadRetryable}
+				<Button variant="outline" loading={isReloading} onclick={handleReload}>
+					Tentar novamente
+				</Button>
+			{/if}
 		</div>
 	{:else}
 		<div class="notes-timeline" bind:this={timelineEl} aria-live="polite">
@@ -371,14 +386,16 @@
 					<div class="older-loader" bind:this={sentinelEl}>
 						{#if olderError}
 							<span>{olderError}</span>
-							<button
-								type="button"
-								class="loader-retry"
-								disabled={isLoadingOlder}
-								onclick={handleRetryOlder}
-							>
-								Tentar novamente
-							</button>
+							{#if olderErrorRetryable}
+								<button
+									type="button"
+									class="loader-retry"
+									disabled={isLoadingOlder}
+									onclick={handleRetryOlder}
+								>
+									Tentar novamente
+								</button>
+							{/if}
 						{:else if isLoadingOlder}
 							<span class="loader-spinner" aria-hidden="true"></span>
 							<span>Carregando observações anteriores…</span>
@@ -415,7 +432,7 @@
 									{#if item.justification && item.justification.trim() !== ''}
 										<p class="justification-text">{item.justification}</p>
 									{/if}
-									{#if item.action === 'request.status_change' && item.lastTechnicalMessage}
+									{#if item.lastTechnicalMessage}
 										<p class="justification-text public-return-text">
 											<strong>Retorno ao solicitante</strong>
 											<span>{item.lastTechnicalMessage}</span>

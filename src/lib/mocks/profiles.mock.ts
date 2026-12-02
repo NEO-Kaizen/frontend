@@ -1,6 +1,7 @@
 import { getMockSessionUser } from '$lib/mocks/auth.mock';
-import { BASE_PROFILE_IDS } from './profile-seed.mock';
+import { BASE_PROFILE_IDS, VISUALIZADOR_PROFILE } from './profile-seed.mock';
 import { ApiError } from '$lib/types/result';
+import { ROOT_PROFILE_LABEL } from '$lib/utils/profile-labels';
 import {
 	GLOBAL_PERMISSION_KEYS,
 	PERMISSION_KEYS,
@@ -74,8 +75,8 @@ const profileRecords: Profile[] = [
 		permissions: ANALYST_PERMISSIONS
 	},
 	{
-		id: BASE_PROFILE_IDS.Visualizador,
-		name: 'Visualizador',
+		id: VISUALIZADOR_PROFILE.id,
+		name: VISUALIZADOR_PROFILE.name,
 		description: 'Acompanhamento das solicitações e indicadores.',
 		isActive: true,
 		isRoot: false,
@@ -97,8 +98,8 @@ const profileRecords: Profile[] = [
 	},
 	{
 		id: BASE_PROFILE_IDS['Admin Root'],
-		name: 'Admin Root',
-		description: 'Perfil raiz com acesso irrestrito.',
+		name: ROOT_PROFILE_LABEL,
+		description: 'Perfil de sistema com acesso irrestrito.',
 		isActive: true,
 		isRoot: true,
 		isAssignableTriage: false,
@@ -196,10 +197,10 @@ export async function updateProfileMock(id: string, payload: ProfileUpdateInput)
 	if (next.name !== current.name) assertNameAvailable(next.name, id);
 	if (current.isRoot) {
 		if (!next.permissions.some((permission) => permission.key === 'profile:manage')) {
-			throw new ApiError(400, 'O perfil Admin Root não pode perder profile:manage.');
+			throw new ApiError(400, 'O perfil de sistema não pode perder profile:manage.');
 		}
 		if (next.isAssignableTriage || next.isAssignableMapping) {
-			throw new ApiError(400, 'O perfil Admin Root não é atribuível.');
+			throw new ApiError(400, 'O perfil de sistema não é atribuível.');
 		}
 	}
 	assertWorkKeyGuard(current, next);
@@ -220,7 +221,7 @@ export async function changeProfileStatusMock(
 		throw new ApiError(403, 'Seu perfil não tem autoridade suficiente para alterar este perfil.');
 	}
 	if (profile.isRoot && !isActive) {
-		throw new ApiError(400, 'O perfil Admin Root não pode ser desativado.');
+		throw new ApiError(400, 'O perfil de sistema não pode ser desativado.');
 	}
 	if (!isActive && profile.userCount > 0) {
 		throw new ApiError(

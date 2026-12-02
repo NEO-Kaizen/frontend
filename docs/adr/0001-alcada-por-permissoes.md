@@ -34,7 +34,7 @@ A alçada administrativa será calculada por **dominância estrita de permissõe
 
 - **Comparar nomes como “Analista” ou “Administrador”**: quebra com Perfis customizados e renomes.
 - **Usar `isActive` como critério de autorização**: impede a administração de usuários de Perfis inativos, inclusive a migração para Perfis ativos.
-- **Derivar Root de permissões**: o Perfil “Administrador” e o Root possuem o mesmo conjunto de permissões no contrato atual; não há distinção confiável sem `SessionUser.profile`.
+- **Derivar Root de permissões**: o Perfil “Administrador” e o Root possuem o mesmo conjunto de permissões no contrato atual; a distinção só é confiável pela marca `isRoot` da sessão, hoje derivada de `profile.isRoot`.
 - **Ampliar `SessionUser` naquele momento**: mudava o contrato de autenticação de #229 e todas as suas fontes, fora do escopo da #230; a evolução foi incorporada depois na #237.
 
 ## Consequências
@@ -46,7 +46,7 @@ A alçada administrativa será calculada por **dominância estrita de permissõe
 - O filtro por Perfil inativo envia `profileId` ao backend; a canonicalização via `redirect(303)` só ocorre com o catálogo carregado, e a aceitação de Perfis inativos em `GET /users` é premissa do contrato do backend.
 - Ao migrar para um Perfil sem bloco profissional, o frontend omite `professional`; a extensão existente é preservada, coerente com o contrato de atualização sem reenvio de Perfil.
 - O Perfil Admin Root permanece fora das rotas administrativas mesmo para o ator Root, como no backend (`is_root`); “Root vê tudo” significa todos os Perfis não-Root.
-- `profile.name` permanece apenas como fallback do rótulo de exibição de `role` no `SessionUser`; ele não participa da autorização nem da identificação do Root.
+- `profile.name` é exibido pela interface e não participa da autorização nem da identificação do Root; o `role` legado só é aceito como fallback de nome na sanitização, e a marca `isRoot` deriva exclusivamente de `profile.isRoot`.
 - O shim de Root por nome foi removido: `isRootActor(user)` usa `user.isRoot === true`, a sessão recebe `profile.isRoot` obrigatório e o nome do Perfil Root voltou a ser editável. Um Perfil customizado chamado “Admin Root” não recebe autoridade de Root.
 - O mock de notas internas preserva snapshots históricos de Perfil (inclusive o nome `Gestor` anterior ao rename para `Visualizador`) e monta novas notas a partir de `SessionUser.profile`, sem derivar Perfil por rótulo de sessão. A checagem de acesso usa as chaves `internal_note:*`.
 - Mocks devem derivar comportamento de flags (`isAssignableTriage`, `isAssignableMapping`, `isRoot`) e permissões, não de rótulos. A matriz de permissões tem fonte única em `src/lib/mocks/profile-permissions.mock.ts`, e o catálogo inclui um Perfil inativo com permissões e usuários para exercitar a alçada.

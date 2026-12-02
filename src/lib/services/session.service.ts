@@ -1,4 +1,5 @@
 import { dev } from '$app/environment';
+import { UNNAMED_PROFILE_LABEL } from '$lib/utils/profile-labels';
 import type { SessionUser } from '$lib/types/auth';
 import {
 	isAllowedPermissionCustody,
@@ -19,10 +20,11 @@ export function sanitizeSessionUser(raw: unknown): SessionUser | null {
 	const legacyRoleName = readString(source.role)?.trim() || null;
 	const profileName = readProfileName(source.profile);
 	const profileIsRoot = readProfileIsRoot(source.profile);
+	const isRoot = profileIsRoot === true;
 
 	if (!legacyRoleName && !profileName && dev) {
 		// Contrato de sessão incompleto: nem `role` legado nem `profile.name`.
-		console.warn('[session] payload sem role/profile.name; usando "Solicitante".', {
+		console.warn(`[session] payload sem role/profile.name; usando "${UNNAMED_PROFILE_LABEL}".`, {
 			keys: Object.keys(source)
 		});
 	}
@@ -41,9 +43,10 @@ export function sanitizeSessionUser(raw: unknown): SessionUser | null {
 		avatarUrl: readString(source.avatarUrl),
 		profile: {
 			id: readProfileId(source.profile) ?? '',
-			name: profileName ?? legacyRoleName ?? 'Solicitante'
+			name: profileName ?? legacyRoleName ?? UNNAMED_PROFILE_LABEL,
+			isRoot
 		},
-		isRoot: profileIsRoot === true,
+		isRoot,
 		mustChangePassword: source.mustChangePassword === true,
 		permissions: sanitizePermissions(source.permissions)
 	};
