@@ -25,6 +25,7 @@ function makeUser(overrides: Partial<SessionUser> = {}): SessionUser {
 		name: 'Usuário Fictício',
 		email: 'usuario@exemplo.br',
 		avatarUrl: null,
+		profile: { id: '3', name: 'Visualizador', isRoot: false },
 		isRoot: false,
 		mustChangePassword: false,
 		permissions: [{ key: 'request:read', custody: 'all' }],

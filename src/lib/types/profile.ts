@@ -5,6 +5,11 @@ export interface ProfileReference {
 	name: string;
 }
 
+/** Referência devolvida por `/auth/me`: inclui a marca de Perfil Root. */
+export interface SessionProfileReference extends ProfileReference {
+	isRoot: boolean;
+}
+
 export interface ProfileSnapshot {
 	id: string | null;
 	name: string;

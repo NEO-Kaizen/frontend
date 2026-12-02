@@ -18,6 +18,9 @@ export const ROOT_PROFILE_LABEL = 'Gestor Administrador';
 /** Nome técnico legado, aceito ainda em sessões e mocks antigos. */
 export const LEGACY_ROOT_PROFILE_LABEL = 'Admin Root';
 
+/** Rótulo neutro para payloads de sessão sem nome de Perfil. */
+export const UNNAMED_PROFILE_LABEL = 'Perfil sem nome';
+
 const LEGACY_ROOT_PROFILE_NAMES = new Set([LEGACY_ROOT_PROFILE_LABEL.toLocaleLowerCase('pt-BR')]);
 
 /**
@@ -31,5 +34,5 @@ export function profileDisplayName(profile: Pick<Profile, 'name' | 'isRoot'>): s
 		return ROOT_PROFILE_LABEL;
 	}
 
-	return name || 'Perfil sem nome';
+	return name || UNNAMED_PROFILE_LABEL;
 }

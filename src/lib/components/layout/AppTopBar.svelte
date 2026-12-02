@@ -14,6 +14,7 @@
 	import { searchRequests } from '$lib/services/request.service';
 	import { getThemeMode, toggleTheme } from '$lib/states/theme.svelte';
 	import { resolveApiAssetUrl } from '$lib/utils/api-assets';
+	import { profileDisplayName } from '$lib/utils/profile-labels';
 	import { isProtocol } from '$lib/utils/validations';
 
 	interface Props {
@@ -32,6 +33,7 @@
 	const PROFILE_PATH = resolve('/(app)/perfil');
 
 	const currentUser = $derived(page.data.user);
+	const profileLabel = $derived(currentUser ? profileDisplayName(currentUser.profile) : '');
 	const appConfig = $derived(page.data.portalConfig);
 	const isAuthenticated = $derived(currentUser != null);
 	// Sem fila nem acompanhamento o fallback público devolve 403: esconde a
@@ -278,15 +280,10 @@
 		<span class="topbar__divider" aria-hidden="true"></span>
 
 		{#if isAuthenticated}
-			<a
-				class="topbar__profile"
-				href={PROFILE_PATH}
-				aria-label="Abrir meus dados"
-				title="Meus dados"
-			>
+			<a class="topbar__profile" href={PROFILE_PATH} title="Meus dados">
 				<span class="topbar__profile-text">
 					<span class="topbar__profile-name">{currentUser?.name}</span>
-					<span class="topbar__profile-role">{currentUser?.role}</span>
+					<span class="topbar__profile-label">{profileLabel}</span>
 				</span>
 				<span class="topbar__avatar">
 					{#if userAvatarUrl}
@@ -487,7 +484,7 @@
 		color: var(--text-color-primary);
 	}
 
-	.topbar__profile-role {
+	.topbar__profile-label {
 		font: var(--paragrafo);
 		font-size: 13px;
 		color: var(--text-color-secondary);

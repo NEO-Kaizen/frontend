@@ -1,7 +1,6 @@
 import { getMockSessionUser } from '$lib/mocks/auth.mock';
-import { BASE_PROFILE_IDS } from './profile-seed.mock';
+import { BASE_PROFILE_IDS, ROOT_PROFILE, VISUALIZADOR_PROFILE } from './profile-seed.mock';
 import { ApiError } from '$lib/types/result';
-import { ROOT_PROFILE_LABEL } from '$lib/utils/profile-labels';
 import {
 	GLOBAL_PERMISSION_KEYS,
 	PERMISSION_KEYS,
@@ -26,7 +25,7 @@ import {
 	ALL_PERMISSIONS,
 	ANALYST_PERMISSIONS,
 	buildProfilePermissions,
-	MANAGER_PERMISSIONS,
+	VIEWER_PERMISSIONS,
 	SELF_SERVICE_PERMISSIONS
 } from './profile-permissions.mock';
 
@@ -75,15 +74,15 @@ const profileRecords: Profile[] = [
 		permissions: ANALYST_PERMISSIONS
 	},
 	{
-		id: BASE_PROFILE_IDS.Gestor,
-		name: 'Gestor',
+		id: VISUALIZADOR_PROFILE.id,
+		name: VISUALIZADOR_PROFILE.name,
 		description: 'Acompanhamento das solicitações e indicadores.',
 		isActive: true,
 		isRoot: false,
 		isAssignableTriage: false,
 		isAssignableMapping: false,
 		userCount: 2,
-		permissions: MANAGER_PERMISSIONS
+		permissions: VIEWER_PERMISSIONS
 	},
 	{
 		id: BASE_PROFILE_IDS.Administrador,
@@ -97,8 +96,8 @@ const profileRecords: Profile[] = [
 		permissions: ALL_PERMISSIONS
 	},
 	{
-		id: BASE_PROFILE_IDS[ROOT_PROFILE_LABEL],
-		name: ROOT_PROFILE_LABEL,
+		id: ROOT_PROFILE.id,
+		name: ROOT_PROFILE.name,
 		description: 'Perfil de sistema com acesso irrestrito.',
 		isActive: true,
 		isRoot: true,
