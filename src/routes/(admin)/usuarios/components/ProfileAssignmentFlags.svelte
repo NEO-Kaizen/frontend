@@ -5,6 +5,7 @@
 		triageMissingLabels: readonly string[];
 		mappingMissingLabels: readonly string[];
 		isSaving: boolean;
+		readOnly?: boolean;
 		onflagchange: (flag: 'isAssignableTriage' | 'isAssignableMapping', checked: boolean) => boolean;
 	}
 
@@ -14,8 +15,11 @@
 		triageMissingLabels,
 		mappingMissingLabels,
 		isSaving,
+		readOnly = false,
 		onflagchange
 	}: Props = $props();
+
+	const disabled = $derived(isSaving || readOnly);
 </script>
 
 <section class="form-section" aria-labelledby="flags-title">
@@ -29,7 +33,7 @@
 		<input
 			type="checkbox"
 			checked={isAssignableTriage}
-			disabled={isSaving}
+			{disabled}
 			onchange={(event) => {
 				const accepted = onflagchange('isAssignableTriage', event.currentTarget.checked);
 				if (!accepted) event.currentTarget.checked = isAssignableTriage;
@@ -50,7 +54,7 @@
 		<input
 			type="checkbox"
 			checked={isAssignableMapping}
-			disabled={isSaving}
+			{disabled}
 			onchange={(event) => {
 				const accepted = onflagchange('isAssignableMapping', event.currentTarget.checked);
 				if (!accepted) event.currentTarget.checked = isAssignableMapping;

@@ -74,6 +74,7 @@ export interface ProfileUpdatePayloadInput {
 	canEditComposition: boolean;
 	isAssignableTriage: boolean;
 	isAssignableMapping: boolean;
+	scope?: 'identity' | 'permissions' | 'full';
 }
 
 const SELF_SERVICE_KEY_SET = new Set<string>(SELF_SERVICE_KEYS);
@@ -269,6 +270,22 @@ export function sameComposition(
 	return permissionSignature(current) === permissionSignature(saved);
 }
 
+export function validateIdentityForm(input: { name: string; description: string }): {
+	nameError: string;
+	saveError: string;
+} {
+	let nameError = '';
+	let saveError = '';
+	if (!input.name.trim()) nameError = 'Informe o nome do perfil.';
+	else if (input.name.trim().length > PROFILE_NAME_MAX_LENGTH) {
+		nameError = `O nome deve ter no mǭximo ${PROFILE_NAME_MAX_LENGTH} caracteres.`;
+	}
+	if (input.description.trim().length > PROFILE_DESCRIPTION_MAX_LENGTH) {
+		saveError = `A descri��ǜo deve ter no mǭximo ${PROFILE_DESCRIPTION_MAX_LENGTH} caracteres.`;
+	}
+	return { nameError, saveError };
+}
+
 export function validateProfileForm(input: ProfileFormValidationInput): ProfileFormValidation {
 	let nameError = '';
 	let saveError = '';
@@ -327,23 +344,35 @@ export function updateProfilePayload({
 	compositionChanged,
 	canEditComposition,
 	isAssignableTriage,
-	isAssignableMapping
+	isAssignableMapping,
+	scope
 }: ProfileUpdatePayloadInput): ProfileUpdateInput {
 	const payload: ProfileUpdateInput = {};
+	const identityScope = scope !== 'permissions';
+	const compositionScope = scope !== 'identity';
 	// A comparação usa o nome de exibição: um nome legado normalizado (ex.:
 	// "Admin Root") não deve gerar um PATCH implícito só por abrir o editor.
-	if (name.trim() !== (profile ? profileDisplayName(profile) : '')) payload.name = name.trim();
-	if (description.trim() !== (profile?.description ?? '')) {
+	if (identityScope && name.trim() !== (profile ? profileDisplayName(profile) : ''))
+		payload.name = name.trim();
+	if (identityScope && description.trim() !== (profile?.description ?? '')) {
 		payload.description = description.trim() || null;
 	}
 	// Composição e flags permanecem juntas no PATCH quando ambas mudam (guarda 6).
-	if (compositionChanged && canEditComposition) {
+	if (compositionScope && compositionChanged && canEditComposition) {
 		payload.permissions = permissions;
 	}
-	if (canEditComposition && isAssignableTriage !== (profile?.isAssignableTriage ?? false)) {
+	if (
+		compositionScope &&
+		canEditComposition &&
+		isAssignableTriage !== (profile?.isAssignableTriage ?? false)
+	) {
 		payload.isAssignableTriage = isAssignableTriage;
 	}
-	if (canEditComposition && isAssignableMapping !== (profile?.isAssignableMapping ?? false)) {
+	if (
+		compositionScope &&
+		canEditComposition &&
+		isAssignableMapping !== (profile?.isAssignableMapping ?? false)
+	) {
 		payload.isAssignableMapping = isAssignableMapping;
 	}
 	return payload;

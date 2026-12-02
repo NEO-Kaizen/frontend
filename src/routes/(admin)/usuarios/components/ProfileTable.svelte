@@ -149,23 +149,31 @@
 						</th>
 						<td class="composition-cell">
 							{#if permissionCount > 0}
-								<button
-									type="button"
-									id={`profile-permissions-toggle-${profile.id}`}
-									class="composition-toggle"
-									aria-expanded={isExpanded}
-									aria-controls={`profile-permissions-${profile.id}`}
-									aria-label={`${isExpanded ? 'Ocultar' : 'Mostrar'} ${permissionsLabel} do perfil ${displayName}`}
-									onclick={() => toggleProfilePermissions(profile.id)}
-								>
-									{permissionsLabel}
-									<span
-										class={['composition-chevron', { expanded: isExpanded }]}
-										aria-hidden="true"
+								<div class="composition-actions">
+									<a
+										class="composition-link"
+										href={`/usuarios/perfis/${profile.id}/permissoes`}
+										aria-label={`Gerenciar permissões do perfil ${displayName}`}
 									>
-										<Icon iconName="expandMore" iconSize="sm" />
-									</span>
-								</button>
+										{permissionsLabel}
+									</a>
+									<button
+										type="button"
+										id={`profile-permissions-toggle-${profile.id}`}
+										class="composition-toggle"
+										aria-expanded={isExpanded}
+										aria-controls={`profile-permissions-${profile.id}`}
+										aria-label={`${isExpanded ? 'Ocultar' : 'Mostrar'} ${permissionsLabel} do perfil ${displayName}`}
+										onclick={() => toggleProfilePermissions(profile.id)}
+									>
+										<span
+											class={['composition-chevron', { expanded: isExpanded }]}
+											aria-hidden="true"
+										>
+											<Icon iconName="expandMore" iconSize="sm" />
+										</span>
+									</button>
+								</div>
 								{#if isExpanded}
 									<div
 										id={`profile-permissions-${profile.id}`}

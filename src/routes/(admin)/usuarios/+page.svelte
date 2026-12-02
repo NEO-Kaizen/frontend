@@ -101,7 +101,7 @@
 	]);
 
 	let selectedProfileId = $state(untrack(() => data.profileId ?? ''));
-	let activeTabSelection = $state('');
+	let activeTabSelection = $state(untrack(() => data.tab ?? ''));
 	let tabButtons: HTMLButtonElement[] = $state([]);
 	let activeTab = $derived(
 		tabs.some((tab) => tab.id === activeTabSelection)
@@ -127,6 +127,7 @@
 		clearTimeout(searchTimer);
 		fetchedResult = null;
 		selectedProfileId = data.profileId ?? '';
+		activeTabSelection = data.tab ?? activeTabSelection;
 		searchQuery = '';
 	});
 

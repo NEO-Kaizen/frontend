@@ -29,6 +29,10 @@ export const load: PageServerLoad = async ({ fetch, locals, url }) => {
 	const requestedProfileId =
 		profileIdParam && /^[1-9]\d*$/.test(profileIdParam) ? profileIdParam : undefined;
 
+	const requestedTab = url.searchParams.get('tab');
+	const tab =
+		requestedTab === 'perfis' ? 'perfis' : requestedTab === 'usuarios' ? 'usuarios' : undefined;
+
 	const emptyUsers: Result<PaginatedResponse<AdminUser>> = {
 		ok: true,
 		data: { data: [], page: 1, pageSize: PAGE_SIZE, total: 0, totalPages: 0 }
@@ -78,6 +82,7 @@ export const load: PageServerLoad = async ({ fetch, locals, url }) => {
 		pageSize: PAGE_SIZE,
 		user: locals.user,
 		profileId: profileId ?? '',
+		tab: tab ?? '',
 		activeProfiles,
 		assignableProfiles,
 		administrableProfileIds,

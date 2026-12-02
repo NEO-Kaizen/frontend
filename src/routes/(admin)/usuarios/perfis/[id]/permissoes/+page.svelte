@@ -1,9 +1,46 @@
-<script lang=" ts>
-	import type { PageProps } from './';
-	let { data }: PageProps = ();
+<script lang="ts">
+	import { goto } from '$app/navigation';
+	import ProfilePermissionsForm from '../../../components/ProfilePermissionsForm.svelte';
+	import type { PageProps } from './$types';
+
+	let { data }: PageProps = $props();
 </script>
-<main class=" content-container>
-	<h1>Permissoes do perfil</h1>
-	<p>{data.profileId}</p>
-</main>
-<a href=" /usuarios>Voltar</a>
+
+{#key data.profile.id}
+	<main class="content-container">
+		<a class="back-link" href="/usuarios?tab=perfis">← Voltar para perfis</a>
+		<h1>Permissões do perfil</h1>
+
+		{#if data.profileResult && !data.profileResult.ok}
+			<p class="error-state" role="alert">
+				{data.profileResult.error.message}
+			</p>
+		{:else if data.catalogResult && !data.catalogResult.ok}
+			<p class="error-state" role="alert">
+				{data.catalogResult.error.message}
+			</p>
+		{:else if data.profile && data.catalog}
+			<ProfilePermissionsForm
+				profile={data.profile}
+				catalog={data.catalog}
+				user={data.user}
+				canEdit={data.canEdit}
+				onback={() => goto('/usuarios?tab=perfis')}
+			/>
+		{:else}
+			<p class="error-state" role="alert">Não foi possível carregar o perfil.</p>
+		{/if}
+	</main>
+{/key}
+
+<style>
+	.back-link {
+		display: inline-block;
+		margin-bottom: var(--spacing-md);
+		color: var(--secondary-color);
+		text-decoration: none;
+	}
+	.error-state {
+		color: var(--status-red);
+	}
+</style>
