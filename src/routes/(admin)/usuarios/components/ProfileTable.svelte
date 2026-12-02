@@ -10,12 +10,13 @@
 		profiles: Profile[];
 		canManage: boolean;
 		user: SessionUser;
-		onpermissions: (profile: Profile) => void;
+		onedit: (profile: Profile) => void;
+		onview: (profile: Profile) => void;
 		onduplicate: (profile: Profile) => void;
 		onstatus: (profile: Profile) => void;
 	}
 
-	let { profiles, canManage, user, onpermissions, onduplicate, onstatus }: Props = $props();
+	let { profiles, canManage, user, onedit, onview, onduplicate, onstatus }: Props = $props();
 	const uid = $props.id();
 
 	let floatingTooltip = $state<{ text: string; top: number; left: number } | null>(null);
@@ -131,7 +132,7 @@
 											type="button"
 											class="icon-action"
 											aria-label={`Ver permissões do perfil ${displayName}`}
-											onclick={() => onpermissions(profile)}
+											onclick={() => onview(profile)}
 										>
 											<Icon iconName="visibility" iconSize="sm" />
 										</button>
@@ -148,7 +149,7 @@
 											onfocus={(event) => showFloatingTooltip(editReason, event.currentTarget)}
 											onblur={hideFloatingTooltip}
 											onclick={() => {
-												if (canEdit) onpermissions(profile);
+												if (canEdit) onedit(profile);
 											}}
 										>
 											<Icon iconName="edit" iconSize="sm" />
@@ -218,7 +219,7 @@
 										type="button"
 										class="icon-action"
 										aria-label={`Ver permissões do perfil ${displayName}`}
-										onclick={() => onpermissions(profile)}
+										onclick={() => onview(profile)}
 									>
 										<Icon iconName="visibility" iconSize="sm" />
 									</button>

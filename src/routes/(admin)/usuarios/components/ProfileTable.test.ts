@@ -34,15 +34,16 @@ function makeUser(overrides: Partial<SessionUser> = {}): SessionUser {
 }
 
 function renderTable(profiles: Profile[], user = makeUser(), canManage = true) {
-	const onpermissions = vi.fn();
+	const onedit = vi.fn();
+	const onview = vi.fn();
 	const onduplicate = vi.fn();
 	const onstatus = vi.fn();
 
 	render(ProfileTable, {
-		props: { profiles, canManage, user, onpermissions, onduplicate, onstatus }
+		props: { profiles, canManage, user, onedit, onview, onduplicate, onstatus }
 	});
 
-	return { onpermissions, onduplicate, onstatus };
+	return { onedit, onview, onduplicate, onstatus };
 }
 
 describe('ProfileTable — status não depende apenas da cor', () => {
@@ -90,7 +91,7 @@ describe('ProfileTable — ações bloqueadas', () => {
 describe('ProfileTable — permissões', () => {
 	it('abre a página de edição pelo ícone de permissões', async () => {
 		const rootUser = makeUser({ isRoot: true });
-		const { onpermissions } = renderTable(
+		const { onedit, onview } = renderTable(
 			[
 				makeProfile({
 					id: 'abc',
@@ -102,14 +103,15 @@ describe('ProfileTable — permissões', () => {
 
 		const button = screen.getByRole('button', { name: /Editar permissões do perfil Analista/ });
 		await fireEvent.click(button);
-		expect(onpermissions).toHaveBeenCalledTimes(1);
+		expect(onedit).toHaveBeenCalledTimes(1);
+		expect(onview).not.toHaveBeenCalled();
 		expect(screen.queryByRole('button', { name: /Ocultar|Mostrar/ })).not.toBeInTheDocument();
 	});
 });
 
 describe('ProfileTable — leitura sem gestão', () => {
 	it('exibe apenas a ação de ver permissões', async () => {
-		const { onpermissions, onduplicate, onstatus } = renderTable(
+		const { onedit, onview, onduplicate, onstatus } = renderTable(
 			[makeProfile()],
 			makeUser(),
 			false
@@ -119,7 +121,8 @@ describe('ProfileTable — leitura sem gestão', () => {
 		expect(button).not.toHaveAttribute('aria-disabled', 'true');
 		await fireEvent.click(button);
 
-		expect(onpermissions).toHaveBeenCalledTimes(1);
+		expect(onview).toHaveBeenCalledTimes(1);
+		expect(onedit).not.toHaveBeenCalled();
 		expect(onduplicate).not.toHaveBeenCalled();
 		expect(onstatus).not.toHaveBeenCalled();
 		expect(screen.queryByRole('button', { name: /Editar permissões/ })).not.toBeInTheDocument();
@@ -129,7 +132,7 @@ describe('ProfileTable — leitura sem gestão', () => {
 describe('ProfileTable — edição de permissões bloqueada', () => {
 	it('expõe o motivo e não dispara a ação quando falta alçada', async () => {
 		const user = makeUser();
-		const { onpermissions } = renderTable(
+		const { onedit, onview } = renderTable(
 			[makeProfile({ permissions: [{ key: 'profile:manage', custody: 'all' }] })],
 			user
 		);
@@ -142,20 +145,22 @@ describe('ProfileTable — edição de permissões bloqueada', () => {
 		expect(document.getElementById(reasonId as string)).toHaveTextContent(/autoridade suficiente/);
 
 		await fireEvent.click(button);
-		expect(onpermissions).not.toHaveBeenCalled();
+		expect(onedit).not.toHaveBeenCalled();
+		expect(onview).not.toHaveBeenCalled();
 	});
 });
 
 describe('ProfileTable — leitura com gestão sem alçada', () => {
 	it('oferece Ver permissões quando o gestor não domina a linha', async () => {
-		const { onpermissions } = renderTable([makeProfile({ name: 'Admin Root', isRoot: true })]);
+		const { onedit, onview } = renderTable([makeProfile({ name: 'Admin Root', isRoot: true })]);
 
 		const viewButton = screen.getByRole('button', {
 			name: /Ver permissões do perfil Gestor Administrador/
 		});
 		await fireEvent.click(viewButton);
 
-		expect(onpermissions).toHaveBeenCalledTimes(1);
+		expect(onview).toHaveBeenCalledTimes(1);
+		expect(onedit).not.toHaveBeenCalled();
 		expect(
 			screen.getByRole('button', { name: /Editar permissões do perfil Gestor Administrador/ })
 		).toHaveAttribute('aria-disabled', 'true');
@@ -164,9 +169,9 @@ describe('ProfileTable — leitura com gestão sem alçada', () => {
 
 describe('ProfileTable — ações permitidas', () => {
 	it('permite focar e acionar as ações sem descrição de bloqueio', async () => {
-		const { onpermissions, onduplicate, onstatus } = renderTable([makeProfile()]);
+		const { onedit, onduplicate, onstatus } = renderTable([makeProfile()]);
 		const actions = [
-			{ name: /Editar permissões do perfil Analista/, callback: onpermissions },
+			{ name: /Editar permissões do perfil Analista/, callback: onedit },
 			{ name: /Duplicar perfil Analista/, callback: onduplicate },
 			{ name: /Desativar perfil Analista/, callback: onstatus }
 		];

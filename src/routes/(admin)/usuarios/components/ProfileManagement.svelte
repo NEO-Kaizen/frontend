@@ -217,7 +217,13 @@
 				profiles={visibleProfiles}
 				{canManage}
 				{user}
-				onpermissions={(profile) =>
+				onedit={(profile) =>
+					goto(
+						resolve(`/(admin)/usuarios/perfis/[profileId]/permissoes`, {
+							profileId: profile.id
+						})
+					)}
+				onview={(profile) =>
 					goto(
 						resolve(`/(admin)/usuarios/perfis/[profileId]/permissoes?mode=view`, {
 							profileId: profile.id
