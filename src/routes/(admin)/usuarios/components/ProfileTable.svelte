@@ -10,12 +10,12 @@
 		profiles: Profile[];
 		canManage: boolean;
 		user: SessionUser;
-		onedit: (profile: Profile) => void;
+		onpermissions: (profile: Profile) => void;
 		onduplicate: (profile: Profile) => void;
 		onstatus: (profile: Profile) => void;
 	}
 
-	let { profiles, canManage, user, onedit, onduplicate, onstatus }: Props = $props();
+	let { profiles, canManage, user, onpermissions, onduplicate, onstatus }: Props = $props();
 	const uid = $props.id();
 
 	let floatingTooltip = $state<{ text: string; top: number; left: number } | null>(null);
@@ -61,7 +61,6 @@
 			<thead>
 				<tr>
 					<th scope="col">Perfil</th>
-					<th scope="col">Permissões</th>
 					<th scope="col">Atribuições</th>
 					<th scope="col" class="users-header">Usuários</th>
 					{#if canManage}
@@ -87,8 +86,6 @@
 					{@const editReasonId = `${uid}-edit-${profile.id}`}
 					{@const duplicateReasonId = `${uid}-duplicate-${profile.id}`}
 					{@const statusReasonId = `${uid}-status-${profile.id}`}
-					{@const permissionCount = profile.permissions.length}
-					{@const permissionsLabel = `${permissionCount} ${permissionCount === 1 ? 'permissão' : 'permissões'}`}
 					<tr>
 						<th scope="row">
 							<div class="profile-cell">
@@ -110,24 +107,6 @@
 								</div>
 							</div>
 						</th>
-						<td class="composition-cell">
-							{#if permissionCount > 0}
-								<button
-									type="button"
-									class="composition-link"
-									aria-disabled={!canEdit}
-									aria-label={`Ver permissões do perfil ${displayName}`}
-									onclick={() => {
-										if (canEdit) onedit(profile);
-									}}
-								>
-									{permissionsLabel}
-									<Icon iconName="visibility" iconSize="sm" />
-								</button>
-							{:else}
-								<span class="muted">Nenhuma permissão</span>
-							{/if}
-						</td>
 						<td class="assignments-cell">
 							{#if profile.isAssignableTriage || profile.isAssignableMapping}
 								<div class="flags">
@@ -151,14 +130,14 @@
 											type="button"
 											class="icon-action"
 											aria-disabled={!canEdit}
-											aria-label={`Editar perfil ${displayName}`}
+											aria-label={`Editar permissões do perfil ${displayName}`}
 											aria-describedby={editReason ? editReasonId : undefined}
 											onmouseenter={(event) => showFloatingTooltip(editReason, event.currentTarget)}
 											onmouseleave={hideFloatingTooltip}
 											onfocus={(event) => showFloatingTooltip(editReason, event.currentTarget)}
 											onblur={hideFloatingTooltip}
 											onclick={() => {
-												if (canEdit) onedit(profile);
+												if (canEdit) onpermissions(profile);
 											}}
 										>
 											<Icon iconName="edit" iconSize="sm" />
@@ -176,8 +155,7 @@
 											aria-disabled={!canDuplicate}
 											aria-label={`Duplicar perfil ${displayName}`}
 											aria-describedby={duplicateReason ? duplicateReasonId : undefined}
-											onmouseenter={(event) =>
-												showFloatingTooltip(duplicateReason, event.currentTarget)}
+											onmouseenter={(event) => showFloatingTooltip(duplicateReason, event.currentTarget)}
 											onmouseleave={hideFloatingTooltip}
 											onfocus={(event) => showFloatingTooltip(duplicateReason, event.currentTarget)}
 											onblur={hideFloatingTooltip}
@@ -206,8 +184,7 @@
 											onmouseenter={(event) =>
 												showFloatingTooltip(statusRestriction.tableMessage, event.currentTarget)}
 											onmouseleave={hideFloatingTooltip}
-											onfocus={(event) =>
-												showFloatingTooltip(statusRestriction.tableMessage, event.currentTarget)}
+											onfocus={(event) => showFloatingTooltip(statusRestriction.tableMessage, event.currentTarget)}
 											onblur={hideFloatingTooltip}
 											onclick={() => {
 												if (!statusRestriction.blocked) onstatus(profile);
@@ -249,7 +226,7 @@
 	}
 	table {
 		width: 100%;
-		min-width: 760px;
+		min-width: 640px;
 		border-collapse: collapse;
 	}
 	th,
@@ -329,33 +306,6 @@
 		white-space: nowrap;
 		text-overflow: ellipsis;
 	}
-	.composition-cell {
-		width: 200px;
-		max-width: 200px;
-	}
-	.composition-link {
-		display: inline-flex;
-		align-items: center;
-		gap: var(--spacing-xs);
-		padding: var(--spacing-xs) var(--spacing-sm);
-		border: var(--border-default);
-		border-radius: var(--radius-sm);
-		background-color: var(--white);
-		color: var(--secondary-color);
-		font: var(--label);
-		text-decoration: none;
-		cursor: pointer;
-		transition: var(--transition-default);
-	}
-	.composition-link:hover {
-		border-color: var(--secondary-color);
-		background-color: var(--tint);
-		color: var(--primary-color);
-	}
-	.composition-link:focus-visible {
-		outline: 2px solid var(--secondary-color);
-		outline-offset: 2px;
-	}
 	.assignments-cell {
 		white-space: nowrap;
 	}
@@ -396,10 +346,6 @@
 	}
 	.action-reason {
 		display: none;
-		position: absolute;
-		top: calc(100% + 8px);
-		left: 50%;
-		transform: translateX(-50%);
 		width: min(220px, 60vw);
 		padding: var(--spacing-sm);
 		border: var(--border-default);
@@ -410,20 +356,7 @@
 		line-height: 1.4;
 		text-align: left;
 		white-space: normal;
-		z-index: 20;
-		box-shadow: var(--regular-shadow);
 	}
-	.action-reason::after {
-		content: '';
-		position: absolute;
-		bottom: 100%;
-		left: 50%;
-		transform: translateX(-50%);
-		border: 6px solid transparent;
-		border-bottom-color: var(--background-color);
-	}
-	/* O aviso flutuante é controlado por JS (floatingTooltip); o span inline
-	   permanece apenas como fonte do texto para aria-describedby. */
 	.icon-action {
 		width: 32px;
 		height: 32px;
@@ -467,17 +400,6 @@
 		color: var(--gray);
 		text-align: center;
 	}
-	.sr-only {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		padding: 0;
-		margin: -1px;
-		overflow: hidden;
-		clip: rect(0, 0, 0, 0);
-		white-space: nowrap;
-		border: 0;
-	}
 	.floating-tooltip {
 		position: fixed;
 		transform: translateX(-50%);
@@ -495,9 +417,18 @@
 		box-shadow: var(--regular-shadow);
 		pointer-events: none;
 	}
-
+	.sr-only {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		padding: 0;
+		margin: -1px;
+		overflow: hidden;
+		clip: rect(0, 0, 0, 0);
+		white-space: nowrap;
+		border: 0;
+	}
 	@media (prefers-reduced-motion: reduce) {
-		.composition-link,
 		.icon-action {
 			transition: none;
 		}
