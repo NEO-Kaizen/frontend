@@ -33,13 +33,13 @@ function makeUser(overrides: Partial<SessionUser> = {}): SessionUser {
 	};
 }
 
-function renderTable(profiles: Profile[], user = makeUser()) {
+function renderTable(profiles: Profile[], user = makeUser(), canManage = true) {
 	const onpermissions = vi.fn();
 	const onduplicate = vi.fn();
 	const onstatus = vi.fn();
 
 	render(ProfileTable, {
-		props: { profiles, canManage: true, user, onpermissions, onduplicate, onstatus }
+		props: { profiles, canManage, user, onpermissions, onduplicate, onstatus }
 	});
 
 	return { onpermissions, onduplicate, onstatus };
@@ -88,7 +88,7 @@ describe('ProfileTable — ações bloqueadas', () => {
 });
 
 describe('ProfileTable — permissões', () => {
-	it('mostra a contagem de permissões como botão que abre a página de edição', async () => {
+	it('abre a página de edição pelo ícone de permissões', async () => {
 		const rootUser = makeUser({ isRoot: true, role: 'Admin' });
 		const { onpermissions } = renderTable(
 			[
@@ -104,6 +104,45 @@ describe('ProfileTable — permissões', () => {
 		await fireEvent.click(button);
 		expect(onpermissions).toHaveBeenCalledTimes(1);
 		expect(screen.queryByRole('button', { name: /Ocultar|Mostrar/ })).not.toBeInTheDocument();
+	});
+});
+
+describe('ProfileTable — leitura sem gestão', () => {
+	it('exibe apenas a ação de ver permissões', async () => {
+		const { onpermissions, onduplicate, onstatus } = renderTable(
+			[makeProfile()],
+			makeUser(),
+			false
+		);
+
+		const button = screen.getByRole('button', { name: /Ver permissões do perfil Analista/ });
+		expect(button).not.toHaveAttribute('aria-disabled', 'true');
+		await fireEvent.click(button);
+
+		expect(onpermissions).toHaveBeenCalledTimes(1);
+		expect(onduplicate).not.toHaveBeenCalled();
+		expect(onstatus).not.toHaveBeenCalled();
+		expect(screen.queryByRole('button', { name: /Editar permissões/ })).not.toBeInTheDocument();
+	});
+});
+
+describe('ProfileTable — edição de permissões bloqueada', () => {
+	it('expõe o motivo e não dispara a ação quando falta alçada', async () => {
+		const user = makeUser();
+		const { onpermissions } = renderTable(
+			[makeProfile({ permissions: [{ key: 'profile:manage', custody: 'all' }] })],
+			user
+		);
+
+		const button = screen.getByRole('button', { name: /Editar permissões do perfil Analista/ });
+		expect(button).toHaveAttribute('aria-disabled', 'true');
+
+		const reasonId = button.getAttribute('aria-describedby');
+		expect(reasonId).toBeTruthy();
+		expect(document.getElementById(reasonId as string)).toHaveTextContent(/autoridade suficiente/);
+
+		await fireEvent.click(button);
+		expect(onpermissions).not.toHaveBeenCalled();
 	});
 });
 

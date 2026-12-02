@@ -61,7 +61,6 @@
 	let isAssignableTriage = $state(untrack(() => initialProfile?.isAssignableTriage ?? false));
 	let isAssignableMapping = $state(untrack(() => initialProfile?.isAssignableMapping ?? false));
 	let removedSelfServiceConfirmed = $state<SelfServiceKey[]>([]);
-	let dependencyFeedback = $state('');
 	let saveError = $state('');
 	let nameError = $state('');
 	let isSaving = $state(false);
@@ -260,7 +259,7 @@
 					saveError = result.error.message;
 					return;
 				}
-				goto(resolve('/(admin)/usuarios'));
+				goto(resolve('/(admin)/usuarios?tab=perfis'));
 				return;
 			}
 			const result = await createProfile(
@@ -277,7 +276,7 @@
 				saveError = result.error.message;
 				return;
 			}
-			goto(resolve('/(admin)/usuarios'));
+			goto(resolve('/(admin)/usuarios?tab=perfis'));
 			return;
 		}
 		// edit
@@ -320,7 +319,7 @@
 
 <main class="content-container permissions-page">
 	<header class="page-header">
-		<a class="back-link" href={resolve('/(admin)/usuarios')}>
+		<a class="back-link" href={resolve('/(admin)/usuarios?tab=perfis')}>
 			<Icon iconName="arrowBack" iconSize="sm" />
 			<span>Voltar para perfis</span>
 		</a>
@@ -370,68 +369,77 @@
 			{/if}
 		{/if}
 
-		<ProfileCompositionSection
-			{resources}
-			{catalog}
-			{user}
-			canEditComposition={mode === 'view' ? false : canEditComposition}
-			isCompositionLocked={mode === 'edit' && !canEditComposition}
-			{compositionLimit}
-			{isSaving}
-			{missingDependencies}
-			{removedSelfServiceKeys}
-			lockedKeys={lockedByFlags}
-			bind:selectedKeys
-			bind:selectedCustodies
-			bind:removedSelfServiceConfirmed
-		/>
-
-		{#if mode !== 'view'}
-			<ProfileAssignmentFlags
-				{isAssignableTriage}
-				{isAssignableMapping}
-				{triageMissingLabels}
-				{mappingMissingLabels}
+		{#if mode !== 'duplicate'}
+			<ProfileCompositionSection
+				{resources}
+				{catalog}
+				{user}
+				canEditComposition={mode === 'view' ? false : canEditComposition}
+				isCompositionLocked={mode === 'edit' && !canEditComposition}
+				{compositionLimit}
 				{isSaving}
-				onflagchange={setAssignmentFlag}
+				{missingDependencies}
+				{removedSelfServiceKeys}
+				lockedKeys={lockedByFlags}
+				bind:selectedKeys
+				bind:selectedCustodies
+				bind:removedSelfServiceConfirmed
 			/>
-		{/if}
 
-		{#if dependencyFeedback}
-			<p class="dependency-guidance" role="status" aria-live="polite">{dependencyFeedback}</p>
-		{/if}
+			{#if mode === 'view'}
+				<ProfileAssignmentFlags
+					{isAssignableTriage}
+					{isAssignableMapping}
+					{triageMissingLabels}
+					{mappingMissingLabels}
+					{isSaving}
+					readonly
+					onflagchange={undefined}
+				/>
+			{:else}
+				<ProfileAssignmentFlags
+					{isAssignableTriage}
+					{isAssignableMapping}
+					{triageMissingLabels}
+					{mappingMissingLabels}
+					{isSaving}
+					onflagchange={setAssignmentFlag}
+				/>
+			{/if}
 
-		{#if missingDependencies.length > 0}
-			<div class="dependency-error" role="alert">
-				<strong>Dependências faltantes</strong>
-				<ul>
-					{#each missingDependencies as missing, index (`${missing.key}-${missing.dependency}-${index}`)}
-						<li>{missing.key} exige {missing.dependency}.</li>
+			{#if missingDependencies.length > 0}
+				<div class="dependency-error" role="alert">
+					<strong>Dependências faltantes</strong>
+					<ul>
+						{#each missingDependencies as missing, index (`${missing.key}-${missing.dependency}-${index}`)}
+							<li>{missing.key} exige {missing.dependency}.</li>
+						{/each}
+					</ul>
+				</div>
+			{/if}
+
+			{#if removedSelfServiceKeys.length > 0}
+				<div class="self-service-confirmations">
+					<strong>Confirme as consequências de remover permissões de autoatendimento</strong>
+					{#each removedSelfServiceKeys as key (key)}
+						<label>
+							<input
+								type="checkbox"
+								checked={removedSelfServiceConfirmed.includes(key)}
+								disabled={isSaving}
+								onchange={(event) => {
+									removedSelfServiceConfirmed = event.currentTarget.checked
+										? [...removedSelfServiceConfirmed, key]
+										: removedSelfServiceConfirmed.filter((item) => item !== key);
+								}}
+							/>
+							<span
+								>Confirmo que ao remover <code>{key}</code>, {SELF_SERVICE_CONSEQUENCES[key]}</span
+							>
+						</label>
 					{/each}
-				</ul>
-			</div>
-		{/if}
-
-		{#if removedSelfServiceKeys.length > 0}
-			<div class="self-service-confirmations">
-				<strong>Confirme as consequências de remover permissões de autoatendimento</strong>
-				{#each removedSelfServiceKeys as key (key)}
-					<label>
-						<input
-							type="checkbox"
-							checked={removedSelfServiceConfirmed.includes(key)}
-							disabled={isSaving}
-							onchange={(event) => {
-								removedSelfServiceConfirmed = event.currentTarget.checked
-									? [...removedSelfServiceConfirmed, key]
-									: removedSelfServiceConfirmed.filter((item) => item !== key);
-							}}
-						/>
-						<span>Confirmo que ao remover <code>{key}</code>, {SELF_SERVICE_CONSEQUENCES[key]}</span
-						>
-					</label>
-				{/each}
-			</div>
+				</div>
+			{/if}
 		{/if}
 
 		{#if saveError}
@@ -447,7 +455,7 @@
 				<Button
 					variant="outline-neutral"
 					disabled={isSaving}
-					onclick={() => goto(resolve('/(admin)/usuarios'))}
+					onclick={() => goto(resolve('/(admin)/usuarios?tab=perfis'))}
 				>
 					Cancelar
 				</Button>
@@ -665,20 +673,6 @@
 
 	.state.error {
 		color: var(--status-red);
-	}
-
-	.dependency-guidance {
-		margin: 0;
-		padding: var(--spacing-sm) var(--spacing-md);
-		border-radius: var(--radius-sm);
-		background: var(--background-color);
-		color: var(--gray);
-		border: 1px solid var(--status-orange);
-		color: var(--heading-color);
-	}
-
-	.dependency-guidance:empty {
-		display: none;
 	}
 
 	.dependency-error {

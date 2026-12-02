@@ -66,9 +66,7 @@
 					<th scope="col">Perfil</th>
 					<th scope="col">Atribuições</th>
 					<th scope="col" class="users-header">Usuários</th>
-					{#if canManage}
-						<th scope="col" class="actions-header"><span class="sr-only">Ações</span></th>
-					{/if}
+					<th scope="col" class="actions-header"><span class="sr-only">Ações</span></th>
 				</tr>
 			</thead>
 			<tbody>
@@ -125,8 +123,8 @@
 							{/if}
 						</td>
 						<td class="users-cell">{profile.userCount}</td>
-						{#if canManage}
-							<td class="actions-cell">
+						<td class="actions-cell">
+							{#if canManage}
 								<div class="row-actions">
 									<span class="action-wrapper">
 										<button
@@ -204,8 +202,19 @@
 										{/if}
 									</span>
 								</div>
-							</td>
-						{/if}
+							{:else}
+								<div class="row-actions">
+									<button
+										type="button"
+										class="icon-action"
+										aria-label={`Ver permissões do perfil ${displayName}`}
+										onclick={() => onpermissions(profile)}
+									>
+										<Icon iconName="visibility" iconSize="sm" />
+									</button>
+								</div>
+							{/if}
+						</td>
 					</tr>
 				{/each}
 			</tbody>

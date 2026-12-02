@@ -5,14 +5,10 @@ import {
 	listAdministrableProfiles,
 	listAssignableProfiles
 } from '$lib/services/account-authority.service';
-import {
-	filterActiveProfiles,
-	getProfileKeyCatalog,
-	listProfiles
-} from '$lib/services/profile.service';
+import { filterActiveProfiles, listProfiles } from '$lib/services/profile.service';
 import { getUserStats, listUsers } from '$lib/services/user.service';
 import type { AdminUser, UserStats } from '$lib/types/user';
-import type { Profile, ProfileKeyCatalog } from '$lib/types/profile';
+import type { Profile } from '$lib/types/profile';
 import type { PaginatedResponse } from '$lib/types/request';
 import type { Result } from '$lib/types/result';
 import type { PageServerLoad } from './$types';
@@ -36,7 +32,6 @@ export const load: PageServerLoad = async ({ fetch, locals, url }) => {
 	const emptyStats: UserStats = { total: 0, active: 0, pending: 0, admins: 0 };
 
 	let profilesResult: Result<Profile[]> | null = null;
-	let profileKeyCatalogResult: Result<ProfileKeyCatalog> | null = null;
 	let allProfiles: Profile[] = [];
 	let activeProfiles: Profile[] = [];
 	let assignableProfiles: Profile[] = [];
@@ -44,10 +39,7 @@ export const load: PageServerLoad = async ({ fetch, locals, url }) => {
 	const profileId = requestedProfileId;
 
 	if (canReadProfiles) {
-		[profilesResult, profileKeyCatalogResult] = await Promise.all([
-			listProfiles(fetch),
-			getProfileKeyCatalog(fetch)
-		]);
+		profilesResult = await listProfiles(fetch);
 
 		if (profilesResult.ok) {
 			allProfiles = profilesResult.data;
@@ -57,8 +49,8 @@ export const load: PageServerLoad = async ({ fetch, locals, url }) => {
 				(profile) => profile.id
 			);
 
-			// Formato é defesa local; existência fica com o backend. Com o catálogo
-			// carregado, um id inexistente é canonicalizado para a URL e a UI.
+			// Formato é defesa local; existência fica com o backend. Um id inexistente
+			// é canonicalizado para a URL e a UI.
 			if (profileId && !allProfiles.some((profile) => profile.id === profileId)) {
 				redirect(303, url.pathname);
 			}
@@ -83,7 +75,7 @@ export const load: PageServerLoad = async ({ fetch, locals, url }) => {
 		administrableProfileIds,
 		profiles: allProfiles,
 		profilesResult,
-		profileKeyCatalogResult,
+		tab: url.searchParams.get('tab') === 'perfis' ? 'perfis' : '',
 		profilesError: profilesResult && !profilesResult.ok ? profilesResult.error : null
 	};
 };

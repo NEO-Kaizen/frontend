@@ -10,22 +10,29 @@ const USUARIOS_PATH = resolve('/(admin)/usuarios');
 export const load: PageServerLoad = async ({ fetch, locals, params, url }) => {
 	guardAny(['profile:read'], locals.user, url.pathname);
 
+	const canManage = has('profile:manage', locals.user);
 	const profileId = params.profileId;
 	const isCreate = profileId === 'novo';
+
+	// Sem `profile:manage`, a rota só serve leitura; "/novo" não tem perfil
+	// para ser exibido e não deve renderizar uma página vazia.
+	if (isCreate && !canManage) {
+		redirect(303, `${USUARIOS_PATH}?tab=perfis`);
+	}
 
 	let profile = null;
 	let sourceProfile = null;
 
 	if (!isCreate) {
 		if (!/^[1-9]\d*$/.test(profileId)) {
-			redirect(303, USUARIOS_PATH);
+			redirect(303, `${USUARIOS_PATH}?tab=perfis`);
 		}
 		const profilesResult = await listProfiles(fetch);
 		profile = profilesResult.ok
 			? (profilesResult.data.find((item) => item.id === profileId) ?? null)
 			: null;
 		if (!profile) {
-			redirect(303, USUARIOS_PATH);
+			redirect(303, `${USUARIOS_PATH}?tab=perfis`);
 		}
 	} else {
 		const duplicateId = url.searchParams.get('duplicate');
@@ -38,8 +45,6 @@ export const load: PageServerLoad = async ({ fetch, locals, params, url }) => {
 	}
 
 	const catalogResult = await getProfileKeyCatalog(fetch);
-
-	const canManage = has('profile:manage', locals.user);
 
 	let mode: 'create' | 'edit' | 'duplicate' | 'view' = 'view';
 	if (canManage) {
