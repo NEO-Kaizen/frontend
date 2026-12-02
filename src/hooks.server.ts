@@ -1,4 +1,5 @@
 import type { Handle, HandleFetch } from '@sveltejs/kit';
+import { base } from '$app/paths';
 import { env as privateEnv } from '$env/dynamic/private';
 import { env as publicEnv } from '$env/dynamic/public';
 import { getMe } from '$lib/services/auth.service';
@@ -6,12 +7,23 @@ import { loadPortalConfig } from '$lib/config/portal-config.service';
 
 const SESSION_COOKIE_NAME = 'session_id';
 
+// O backend grava o cookie com `Path=/` e o proxy reescreve para o base path do
+// ambiente. Excluímos a sessão inválida no mesmo path para o navegador parar de
+// enviá-la em requisições anônimas.
+function sessionCookiePath(): string {
+	return base ? `${base}/` : '/';
+}
+
 export const handle: Handle = async ({ event, resolve }) => {
 	const sessionId = event.cookies.get(SESSION_COOKIE_NAME);
 
 	if (sessionId) {
 		const result = await getMe(event.fetch, sessionId);
 		event.locals.user = result.ok ? result.data : null;
+
+		if (!result.ok && result.error.status === 401) {
+			event.cookies.delete(SESSION_COOKIE_NAME, { path: sessionCookiePath() });
+		}
 	} else {
 		event.locals.user = null;
 	}
