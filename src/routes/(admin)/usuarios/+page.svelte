@@ -362,13 +362,13 @@
 	========================= -->
 
 	<header class="page-header">
-		<h1>{canReadUsers ? 'Gerenciamento de Usuários' : 'Gerenciamento de Perfis'}</h1>
+		<h1>{activeTab === 'perfis' ? 'Gerenciamento de Perfis' : 'Gerenciamento de Usuários'}</h1>
 
 		<p class="page-subtitle">
-			{#if canReadUsers}
-				Controle o acesso e permissões dos colaboradores no {data.portalConfig.platformName}.
+			{#if activeTab === 'perfis'}
+				Gerencie os perfis de acesso do {data.portalConfig.platformName}.
 			{:else}
-				Consulte e gerencie os perfis de acesso do {data.portalConfig.platformName}.
+				Controle o acesso e permissões dos colaboradores no {data.portalConfig.platformName}.
 			{/if}
 		</p>
 	</header>
@@ -377,7 +377,7 @@
 	     CARDS
 	========================= -->
 
-	{#if canReadUsers}
+	{#if canReadUsers && activeTab === 'usuarios'}
 		<section class="stats-section">
 			<MetricsSummary {metrics} />
 		</section>

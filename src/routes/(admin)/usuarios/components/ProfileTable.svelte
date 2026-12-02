@@ -1,12 +1,10 @@
 <script lang="ts">
-	import Button from '$lib/components/Button.svelte';
 	import Icon from '$lib/components/Icon.svelte';
-	import InfoTip from '$lib/components/InfoTip.svelte';
 	import type { SessionUser } from '$lib/types/auth';
 	import type { Permission } from '$lib/types/permission';
 	import type { Profile } from '$lib/types/profile';
 	import { permissionLabel, resourceLabel } from '$lib/services/profiles/permission-ui';
-	import { custodyLabels } from '$lib/utils/profile-labels';
+	import { custodyLabels, profileDisplayName } from '$lib/utils/profile-labels';
 	import { canEditProfile, canGrantCustody } from '$lib/utils/permission-checks';
 	import { profileStatusRestriction } from '$lib/services/profiles/profile-status.service';
 
@@ -26,6 +24,7 @@
 	}
 
 	let { profiles, canManage, user, onedit, onduplicate, onstatus }: Props = $props();
+	const uid = $props.id();
 	const PERMISSION_PREVIEW_MAX_HEIGHT = 120;
 
 	let requestedProfileId = $state<string | null>(null);
@@ -86,15 +85,15 @@
 {:else}
 	<div class="table-scroll">
 		<table>
+			<caption class="sr-only">Perfis de acesso</caption>
 			<thead>
 				<tr>
-					<th scope="col">Nome</th>
-					<th scope="col">Composição</th>
-					<th scope="col">Atribuição</th>
-					<th scope="col">Status</th>
-					<th scope="col">Usuários</th>
+					<th scope="col">Perfil</th>
+					<th scope="col">Permissões</th>
+					<th scope="col">Atribuições</th>
+					<th scope="col" class="users-header">Usuários</th>
 					{#if canManage}
-						<th scope="col"><span class="sr-only">Ações</span></th>
+						<th scope="col" class="actions-header"><span class="sr-only">Ações</span></th>
 					{/if}
 				</tr>
 			</thead>
@@ -102,27 +101,43 @@
 				{#each profiles as profile (profile.id)}
 					{@const canDuplicate = canDuplicateProfile(profile)}
 					{@const canEdit = canEditProfile(user, profile)}
-					{@const displayName = profile.name || 'Perfil sem nome'}
-					{@const editRestrictionMessage = `Seu perfil não tem autoridade suficiente para editar este perfil. ${authorityRestrictionSuffix}`}
+					{@const displayName = profileDisplayName(profile)}
+					{@const editReason = canEdit
+						? ''
+						: `Seu perfil não tem autoridade suficiente para editar este perfil. ${authorityRestrictionSuffix}`}
+					{@const duplicateReason = !canEdit
+						? `Seu perfil não tem autoridade suficiente para duplicar este perfil. ${authorityRestrictionSuffix}`
+						: canDuplicate
+							? ''
+							: duplicateRestrictionMessage}
+					{@const statusRestriction = profileStatusRestriction(profile, { canEdit })}
+					{@const statusAction = profile.isActive ? 'Desativar' : 'Ativar'}
+					{@const editReasonId = `${uid}-edit-${profile.id}`}
+					{@const duplicateReasonId = `${uid}-duplicate-${profile.id}`}
+					{@const statusReasonId = `${uid}-status-${profile.id}`}
 					{@const permissionCount = profile.permissions.length}
 					{@const isExpanded = expandedProfileId === profile.id}
 					{@const permissionsLabel = `${permissionCount} ${permissionCount === 1 ? 'permissão' : 'permissões'}`}
-					{@const duplicateRestriction = !canEdit
-						? `Seu perfil não tem autoridade suficiente para duplicar este perfil. ${authorityRestrictionSuffix}`
-						: duplicateRestrictionMessage}
-					{@const statusRestriction = profileStatusRestriction(profile, { canEdit })}
-					{@const statusRestrictionMessage = statusRestriction.tableMessage}
 					<tr>
 						<th scope="row">
-							<div class="name-cell">
-								<strong>{profile.name || 'Perfil sem nome'}</strong>
-								{#if profile.isRoot}
-									<span class="root-badge">Root</span>
-								{/if}
+							<div class="profile-cell">
+								<span class={['status-dot', { active: profile.isActive }]} aria-hidden="true"
+								></span>
+								<div class="profile-info">
+									<div class="name-line">
+										<strong>{displayName}</strong>
+										{#if profile.isRoot}
+											<span class="system-badge" title="Perfil de sistema">Sistema</span>
+										{/if}
+									</div>
+									{#if profile.description}
+										<span class="description" title={profile.description}
+											>{profile.description}</span
+										>
+									{/if}
+									<span class="status-text">{profile.isActive ? 'Ativo' : 'Inativo'}</span>
+								</div>
 							</div>
-							{#if profile.description}
-								<span class="description">{profile.description}</span>
-							{/if}
 						</th>
 						<td class="composition-cell">
 							{#if permissionCount > 0}
@@ -176,7 +191,7 @@
 																	>{permissionLabel(permission.key)}</span
 																>
 																<span class="permission-scope"
-																	>Escopo: {custodyLabels[permission.custody]}</span
+																	>{custodyLabels[permission.custody]}</span
 																>
 															</li>
 														{/each}
@@ -198,81 +213,87 @@
 									{/if}
 								{/if}
 							{:else}
-								<span class="composition-empty">Nenhuma permissão</span>
+								<span class="muted">Nenhuma permissão</span>
 							{/if}
 						</td>
-						<td>
-							<div class="flags">
-								<span class={{ enabled: profile.isAssignableTriage }}>
-									Triagem<span class="sr-only">
-										{profile.isAssignableTriage ? ': habilitado' : ': desabilitado'}</span
-									>
-								</span>
-								<span class={{ enabled: profile.isAssignableMapping }}>
-									Mapeamento<span class="sr-only">
-										{profile.isAssignableMapping ? ': habilitado' : ': desabilitado'}</span
-									>
-								</span>
-							</div>
+						<td class="assignments-cell">
+							{#if profile.isAssignableTriage || profile.isAssignableMapping}
+								<div class="flags">
+									{#if profile.isAssignableTriage}
+										<span class="flag">Triagem</span>
+									{/if}
+									{#if profile.isAssignableMapping}
+										<span class="flag">Mapeamento</span>
+									{/if}
+								</div>
+							{:else}
+								<span class="muted" aria-label="Sem atribuições">—</span>
+							{/if}
 						</td>
-						<td>
-							<span class={['status', { active: profile.isActive }]}>
-								<span aria-hidden="true"></span>
-								{profile.isActive ? 'Ativo' : 'Inativo'}
-							</span>
-						</td>
-						<td>{profile.userCount}</td>
+						<td class="users-cell">{profile.userCount}</td>
 						{#if canManage}
-							<td>
+							<td class="actions-cell">
 								<div class="row-actions">
-									<Button
-										variant="outline"
-										disabled={!canEdit}
-										aria-label={`Editar perfil ${displayName}`}
-										onclick={() => onedit(profile)}
-									>
-										Editar
-									</Button>
-									{#if !canEdit}
-										<InfoTip
-											side="top"
-											align="end"
-											label={`Motivo da restrição para editar o perfil ${displayName}`}
-											text={editRestrictionMessage}
-										/>
-									{/if}
-									<Button
-										variant="outline"
-										disabled={!canDuplicate}
-										aria-label={`Duplicar perfil ${displayName}`}
-										onclick={() => onduplicate(profile)}
-									>
-										Duplicar
-									</Button>
-									{#if !canDuplicate}
-										<InfoTip
-											side="top"
-											align="end"
-											label={`Motivo da restrição para duplicar o perfil ${displayName}`}
-											text={duplicateRestriction}
-										/>
-									{/if}
-									<Button
-										variant="outline-neutral"
-										disabled={statusRestriction.blocked}
-										aria-label={`${profile.isActive ? 'Desativar' : 'Ativar'} perfil ${displayName}`}
-										onclick={() => onstatus(profile)}
-									>
-										{profile.isActive ? 'Desativar' : 'Ativar'}
-									</Button>
-									{#if statusRestriction.blocked}
-										<InfoTip
-											side="top"
-											align="end"
-											label={`Motivo da restrição para ${profile.isActive ? 'desativar' : 'ativar'} o perfil ${displayName}`}
-											text={statusRestrictionMessage}
-										/>
-									{/if}
+									<span class="action-wrapper">
+										<button
+											type="button"
+											class="icon-action"
+											aria-disabled={!canEdit}
+											aria-label={`Editar perfil ${displayName}`}
+											aria-describedby={editReason ? editReasonId : undefined}
+											onclick={() => {
+												if (canEdit) onedit(profile);
+											}}
+										>
+											<Icon iconName="edit" iconSize="sm" />
+										</button>
+										{#if editReason}
+											<span role="tooltip" id={editReasonId} class="action-reason">
+												{editReason}
+											</span>
+										{/if}
+									</span>
+									<span class="action-wrapper">
+										<button
+											type="button"
+											class="icon-action"
+											aria-disabled={!canDuplicate}
+											aria-label={`Duplicar perfil ${displayName}`}
+											aria-describedby={duplicateReason ? duplicateReasonId : undefined}
+											onclick={() => {
+												if (canDuplicate) onduplicate(profile);
+											}}
+										>
+											<Icon iconName="content_copy" iconSize="sm" />
+										</button>
+										{#if duplicateReason}
+											<span role="tooltip" id={duplicateReasonId} class="action-reason">
+												{duplicateReason}
+											</span>
+										{/if}
+									</span>
+									<span class="action-wrapper">
+										<button
+											type="button"
+											class={[
+												'icon-action',
+												{ danger: profile.isActive, success: !profile.isActive }
+											]}
+											aria-disabled={statusRestriction.blocked}
+											aria-label={`${statusAction} perfil ${displayName}`}
+											aria-describedby={statusRestriction.tableMessage ? statusReasonId : undefined}
+											onclick={() => {
+												if (!statusRestriction.blocked) onstatus(profile);
+											}}
+										>
+											<Icon iconName={profile.isActive ? 'block' : 'lockOpen'} iconSize="sm" />
+										</button>
+										{#if statusRestriction.tableMessage}
+											<span role="tooltip" id={statusReasonId} class="action-reason">
+												{statusRestriction.tableMessage}
+											</span>
+										{/if}
+									</span>
 								</div>
 							</td>
 						{/if}
@@ -291,17 +312,18 @@
 	}
 	table {
 		width: 100%;
-		min-width: 880px;
+		min-width: 760px;
 		border-collapse: collapse;
 	}
 	th,
 	td {
-		padding: var(--spacing-sm) var(--spacing-md);
+		padding: var(--spacing-md);
 		border-bottom: var(--border-default);
 		text-align: left;
-		vertical-align: top;
+		vertical-align: middle;
 	}
 	thead th {
+		padding: var(--spacing-sm) var(--spacing-md);
 		background: var(--background-color);
 		color: var(--gray);
 		font: var(--label);
@@ -315,33 +337,64 @@
 	tbody th {
 		font-weight: 400;
 	}
-	.name-cell,
-	.flags,
-	.row-actions {
+	.profile-cell {
 		display: flex;
+		align-items: flex-start;
+		gap: var(--spacing-sm);
+		min-width: 0;
+	}
+	.profile-info {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		min-width: 0;
+	}
+	.name-line {
+		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		gap: var(--spacing-xs);
 	}
-	.name-cell strong {
+	.name-line strong {
 		color: var(--heading-color);
 	}
-	.root-badge {
-		padding: 2px 8px;
-		border-radius: 999px;
-		background: var(--tint);
-		color: var(--secondary-color);
-		font: var(--label);
+	.status-dot {
+		width: 8px;
+		height: 8px;
+		margin-top: 6px;
+		flex-shrink: 0;
+		border-radius: 50%;
+		background: var(--gray);
+	}
+	.status-dot.active {
+		background: var(--status-green);
+	}
+	.status-text {
+		color: var(--status-neutral);
 		font-size: 11px;
+		line-height: 1.4;
+	}
+	.system-badge {
+		padding: 1px 6px;
+		border: 1px solid var(--border-color);
+		border-radius: 999px;
+		color: var(--gray);
+		font: var(--label);
+		font-size: 10px;
+		white-space: nowrap;
 	}
 	.description {
 		display: block;
-		margin-top: 4px;
-		font-size: 12px;
+		overflow: hidden;
 		color: var(--gray);
+		font-size: 12px;
+		line-height: 1.4;
+		white-space: nowrap;
+		text-overflow: ellipsis;
 	}
 	.composition-cell {
-		width: 320px;
-		max-width: 320px;
+		width: 340px;
+		max-width: 340px;
 	}
 	.composition-toggle {
 		display: inline-flex;
@@ -378,10 +431,6 @@
 	}
 	.composition-chevron.expanded {
 		transform: rotate(180deg);
-	}
-	.composition-empty {
-		color: var(--gray);
-		font-size: 12px;
 	}
 	.permission-list {
 		position: relative;
@@ -489,41 +538,99 @@
 		outline: 2px solid var(--secondary-color);
 		outline-offset: 2px;
 	}
-	.flags {
-		flex-wrap: wrap;
+	.assignments-cell {
+		white-space: nowrap;
 	}
-	.flags span {
-		padding: 3px 7px;
+	.flags {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--spacing-xs);
+	}
+	.flag {
+		padding: 2px 7px;
 		border-radius: 999px;
 		background: var(--background-color);
-		color: var(--gray);
+		color: var(--text-color-secondary);
+		font: var(--label);
 		font-size: 11px;
 	}
-	.flags span.enabled {
+	.users-header,
+	.users-cell {
+		text-align: center;
+	}
+	.users-cell {
+		color: var(--gray);
+	}
+	.actions-header,
+	.actions-cell {
+		text-align: right;
+	}
+	.row-actions {
+		display: inline-flex;
+		align-items: flex-start;
+		gap: 2px;
+	}
+	.action-wrapper {
+		display: inline-flex;
+		flex-direction: column;
+		align-items: center;
+	}
+	.action-reason {
+		display: none;
+		width: min(220px, 60vw);
+		padding: var(--spacing-sm);
+		border: var(--border-default);
+		border-radius: var(--radius-sm);
+		background: var(--background-color);
+		color: var(--status-neutral);
+		font-size: 11px;
+		line-height: 1.4;
+		text-align: left;
+		white-space: normal;
+	}
+	.action-wrapper:hover .action-reason,
+	.action-wrapper:focus-within .action-reason {
+		display: block;
+	}
+	.icon-action {
+		width: 32px;
+		height: 32px;
+
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+
+		border: 1px solid transparent;
+		border-radius: var(--radius-sm);
+
+		background: transparent;
+		color: var(--gray);
+
+		cursor: pointer;
+		transition: var(--transition-default);
+	}
+	.icon-action:hover:not([aria-disabled='true']) {
+		background: var(--background-color);
+		color: var(--primary-color);
+	}
+	.icon-action:focus-visible {
+		outline: 2px solid var(--secondary-color);
+		outline-offset: 1px;
+	}
+	.icon-action[aria-disabled='true'] {
+		cursor: not-allowed;
+		opacity: 0.4;
+	}
+	.icon-action.danger:hover:not([aria-disabled='true']) {
+		background: var(--status-error-bg);
+		color: var(--status-red);
+	}
+	.icon-action.success:hover:not([aria-disabled='true']) {
 		background: var(--status-green-bg);
 		color: var(--status-green);
 	}
-	.status {
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
+	.muted {
 		color: var(--gray);
-		white-space: nowrap;
-	}
-	.status > span {
-		width: 7px;
-		height: 7px;
-		border-radius: 50%;
-		background: currentColor;
-	}
-	.status.active {
-		color: var(--status-green);
-	}
-	.row-actions {
-		flex-wrap: wrap;
-	}
-	.row-actions > :global(button) {
-		padding: 6px 8px;
 		font-size: 12px;
 	}
 	.empty-state {
@@ -545,7 +652,8 @@
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.composition-toggle,
-		.composition-chevron {
+		.composition-chevron,
+		.icon-action {
 			transition: none;
 		}
 	}
