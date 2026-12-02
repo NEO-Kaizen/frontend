@@ -101,7 +101,7 @@
 	]);
 
 	let selectedProfileId = $state(untrack(() => data.profileId ?? ''));
-	let activeTabSelection = $state('');
+	let activeTabSelection = $state(untrack(() => (data.tab === 'perfis' ? 'perfis' : '')));
 	let tabButtons: HTMLButtonElement[] = $state([]);
 	let activeTab = $derived(
 		tabs.some((tab) => tab.id === activeTabSelection)
@@ -127,6 +127,7 @@
 		clearTimeout(searchTimer);
 		fetchedResult = null;
 		selectedProfileId = data.profileId ?? '';
+		activeTabSelection = data.tab === 'perfis' ? 'perfis' : '';
 		searchQuery = '';
 	});
 
@@ -362,13 +363,13 @@
 	========================= -->
 
 	<header class="page-header">
-		<h1>{canReadUsers ? 'Gerenciamento de Usuários' : 'Gerenciamento de Perfis'}</h1>
+		<h1>{activeTab === 'perfis' ? 'Gerenciamento de Perfis' : 'Gerenciamento de Usuários'}</h1>
 
 		<p class="page-subtitle">
-			{#if canReadUsers}
-				Controle o acesso e permissões dos colaboradores no {data.portalConfig.platformName}.
+			{#if activeTab === 'perfis'}
+				Gerencie os perfis de acesso do {data.portalConfig.platformName}.
 			{:else}
-				Consulte e gerencie os perfis de acesso do {data.portalConfig.platformName}.
+				Controle o acesso e permissões dos colaboradores no {data.portalConfig.platformName}.
 			{/if}
 		</p>
 	</header>
@@ -377,7 +378,7 @@
 	     CARDS
 	========================= -->
 
-	{#if canReadUsers}
+	{#if canReadUsers && activeTab === 'usuarios'}
 		<section class="stats-section">
 			<MetricsSummary {metrics} />
 		</section>
@@ -390,6 +391,12 @@
 	{#if canReadUsers && successMessage}
 		<p class="success-banner" role="status">
 			{successMessage}
+		</p>
+	{/if}
+
+	{#if canReadProfiles && (data.saved === 'criado' || data.saved === 'duplicado')}
+		<p class="success-banner" role="status">
+			{data.saved === 'criado' ? 'Perfil criado com sucesso.' : 'Perfil duplicado com sucesso.'}
 		</p>
 	{/if}
 
@@ -458,7 +465,6 @@
 							user={data.user}
 							canManage={canManageProfiles}
 							profilesResult={data.profilesResult}
-							profileKeyCatalogResult={data.profileKeyCatalogResult}
 						/>
 					{/if}
 				{:else if activeTab === 'usuarios' && canReadUsers}

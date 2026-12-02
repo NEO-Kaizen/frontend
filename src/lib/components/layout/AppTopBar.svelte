@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
+	import { afterNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
@@ -9,11 +9,13 @@
 	import Icon from '$lib/components/Icon.svelte';
 	import Input from '$lib/components/Input.svelte';
 	import NotificationBell from '$lib/components/NotificationBell.svelte';
-	import { can, hasAny } from '$lib/services/access.service';
+	import { can, getHomePath, hasAny } from '$lib/services/access.service';
 	import { QUEUE_SEARCH_KEYS } from '$lib/types/permission';
 	import { searchRequests } from '$lib/services/request.service';
 	import { getThemeMode, toggleTheme } from '$lib/states/theme.svelte';
 	import { resolveApiAssetUrl } from '$lib/utils/api-assets';
+	import { profileDisplayName } from '$lib/utils/profile-labels';
+	import { isProtocol } from '$lib/utils/validations';
 
 	interface Props {
 		onMenu: () => void;
@@ -31,6 +33,7 @@
 	const PROFILE_PATH = resolve('/(app)/perfil');
 
 	const currentUser = $derived(page.data.user);
+	const profileLabel = $derived(currentUser ? profileDisplayName(currentUser.profile) : '');
 	const appConfig = $derived(page.data.portalConfig);
 	const isAuthenticated = $derived(currentUser != null);
 	// Sem fila nem acompanhamento o fallback público devolve 403: esconde a
@@ -38,6 +41,13 @@
 	const canSearchQueue = $derived(hasAny(QUEUE_SEARCH_KEYS, currentUser));
 	const canSearch = $derived(
 		!isAuthenticated || canSearchQueue || can('request:track', 'own', currentUser)
+	);
+	const isOwnTrackingHome = $derived(
+		isAuthenticated &&
+			!canSearchQueue &&
+			can('request:track', 'own', currentUser) &&
+			getHomePath(currentUser) === TRACKING_PATH &&
+			page.url.pathname === TRACKING_PATH
 	);
 	const userAvatarUrl = $derived(resolveApiAssetUrl(currentUser?.avatarUrl));
 	const activeSearch = $derived(page.url.searchParams.get('search') ?? '');
@@ -54,10 +64,36 @@
 	type SearchFeedback = {
 		message: string;
 		canRetry: boolean;
+		contextual?: boolean;
 	};
 
 	let isSearching = $state(false);
 	let searchError = $state<SearchFeedback | null>(null);
+	let searchContextGeneration = 0;
+	let previousSearchContext: string | null = null;
+
+	function invalidateContextualFeedback() {
+		searchContextGeneration += 1;
+
+		if (searchError?.contextual) {
+			searchError = null;
+		}
+	}
+
+	afterNavigate(({ from, to }) => {
+		if (from?.url.pathname !== to?.url.pathname) {
+			invalidateContextualFeedback();
+		}
+	});
+
+	$effect(() => {
+		const context = isOwnTrackingHome ? String(currentUser?.id) : null;
+
+		if (context !== previousSearchContext) {
+			previousSearchContext = context;
+			invalidateContextualFeedback();
+		}
+	});
 	let searchForm = $state<HTMLFormElement | null>(null);
 
 	function readSearchTerm(form: HTMLFormElement | null): string {
@@ -84,12 +120,33 @@
 				return;
 			}
 
+			const ownTrackingSearch = isOwnTrackingHome && isProtocol(value);
+			const searchUserId = currentUser?.id;
+			const searchGeneration = searchContextGeneration;
 			const result = await searchRequests(value);
 
+			if (
+				ownTrackingSearch &&
+				(!isOwnTrackingHome ||
+					currentUser?.id !== searchUserId ||
+					searchGeneration !== searchContextGeneration)
+			) {
+				return;
+			}
+
 			if (!result.ok) {
+				const isOwnTrackingNotFound =
+					ownTrackingSearch &&
+					isOwnTrackingHome &&
+					currentUser?.id === searchUserId &&
+					result.error.status === 404;
+
 				searchError = {
-					message: result.error.message,
-					canRetry: result.error.retryable ?? false
+					message: isOwnTrackingNotFound
+						? 'Solicitação não localizada. Verifique o protocolo e o vínculo com sua conta.'
+						: result.error.message,
+					canRetry: isOwnTrackingNotFound ? false : (result.error.retryable ?? false),
+					contextual: isOwnTrackingNotFound
 				};
 				return;
 			}
@@ -223,15 +280,10 @@
 		<span class="topbar__divider" aria-hidden="true"></span>
 
 		{#if isAuthenticated}
-			<a
-				class="topbar__profile"
-				href={PROFILE_PATH}
-				aria-label="Abrir meus dados"
-				title="Meus dados"
-			>
+			<a class="topbar__profile" href={PROFILE_PATH} title="Meus dados">
 				<span class="topbar__profile-text">
 					<span class="topbar__profile-name">{currentUser?.name}</span>
-					<span class="topbar__profile-role">{currentUser?.role}</span>
+					<span class="topbar__profile-label">{profileLabel}</span>
 				</span>
 				<span class="topbar__avatar">
 					{#if userAvatarUrl}
@@ -432,7 +484,7 @@
 		color: var(--text-color-primary);
 	}
 
-	.topbar__profile-role {
+	.topbar__profile-label {
 		font: var(--paragrafo);
 		font-size: 13px;
 		color: var(--text-color-secondary);

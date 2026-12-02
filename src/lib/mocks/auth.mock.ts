@@ -2,16 +2,18 @@ import { browser } from '$app/environment';
 import type { ChangePasswordPayload, LoginCredentials, SessionUser } from '$lib/types/auth';
 import { ApiError } from '$lib/types/result';
 import { PORTAL_READ_KEYS } from '$lib/types/permission';
-import { BASE_PROFILE_IDS } from './profile-seed.mock';
+import { BASE_PROFILE_IDS, ROOT_PROFILE, VISUALIZADOR_PROFILE } from './profile-seed.mock';
 import {
 	ALL_PERMISSIONS,
 	ANALYST_PERMISSIONS,
 	buildProfilePermissions,
-	MANAGER_PERMISSIONS,
-	SELF_SERVICE_PERMISSIONS
+	SELF_SERVICE_PERMISSIONS,
+	VIEWER_PERMISSIONS
 } from './profile-permissions.mock';
 
-type MockUser = SessionUser & { password: string };
+// `isRoot` existe apenas em `profile`, como no contrato de `/auth/me`; a
+// marca de `SessionUser` é derivada dali na conversão da sessão.
+type MockUser = Omit<SessionUser, 'isRoot'> & { password: string };
 
 const CUSTOM_PORTAL_READER_PERMISSIONS = buildProfilePermissions({
 	global: ['request:create', ...PORTAL_READ_KEYS],
@@ -24,8 +26,7 @@ const MOCK_USERS: MockUser[] = [
 		name: 'Ana Souza',
 		email: 'analista@maat.com.br',
 		avatarUrl: null,
-		role: 'Analista',
-		isRoot: false,
+		profile: { id: BASE_PROFILE_IDS.Analista, name: 'Analista', isRoot: false },
 		mustChangePassword: false,
 		permissions: ANALYST_PERMISSIONS,
 		password: 'admin'
@@ -33,12 +34,11 @@ const MOCK_USERS: MockUser[] = [
 	{
 		id: '2',
 		name: 'Marcos Lima',
-		email: 'gestor@maat.com.br',
+		email: 'visualizador@maat.com.br',
 		avatarUrl: null,
-		role: 'Gestor',
-		isRoot: false,
+		profile: { ...VISUALIZADOR_PROFILE, isRoot: false },
 		mustChangePassword: false,
-		permissions: MANAGER_PERMISSIONS,
+		permissions: VIEWER_PERMISSIONS,
 		password: 'admin'
 	},
 	{
@@ -46,8 +46,7 @@ const MOCK_USERS: MockUser[] = [
 		name: 'Adriana Castro',
 		email: 'admin@maat.com.br',
 		avatarUrl: null,
-		role: 'Administrador',
-		isRoot: false,
+		profile: { id: BASE_PROFILE_IDS.Administrador, name: 'Administrador', isRoot: false },
 		mustChangePassword: false,
 		permissions: ALL_PERMISSIONS,
 		password: 'admin'
@@ -57,8 +56,7 @@ const MOCK_USERS: MockUser[] = [
 		name: 'Carlos Mendes',
 		email: 'solicitante@maat.com.br',
 		avatarUrl: null,
-		role: 'Solicitante',
-		isRoot: false,
+		profile: { id: BASE_PROFILE_IDS.Solicitante, name: 'Solicitante', isRoot: false },
 		mustChangePassword: false,
 		permissions: SELF_SERVICE_PERMISSIONS,
 		password: 'temp123'
@@ -68,8 +66,7 @@ const MOCK_USERS: MockUser[] = [
 		name: 'Beatriz Rocha',
 		email: 'root@maat.com.br',
 		avatarUrl: null,
-		role: 'Admin Root',
-		isRoot: true,
+		profile: structuredClone(ROOT_PROFILE),
 		mustChangePassword: false,
 		permissions: ALL_PERMISSIONS,
 		password: 'admin'
@@ -79,8 +76,7 @@ const MOCK_USERS: MockUser[] = [
 		name: 'Rafael Nunes',
 		email: 'portal@maat.com.br',
 		avatarUrl: null,
-		role: 'Leitura de portal',
-		isRoot: false,
+		profile: { id: '', name: 'Leitura de portal', isRoot: false },
 		mustChangePassword: false,
 		permissions: CUSTOM_PORTAL_READER_PERMISSIONS,
 		password: 'admin'
@@ -162,15 +158,21 @@ export function getMockSessionUser(): SessionUser | null {
 	return user ? toSessionUser(user) : null;
 }
 
-function toSessionUser(user: MockUser): SessionUser {
+function toSessionIdentity(user: MockUser) {
 	return {
 		id: user.id,
 		name: user.name,
 		email: user.email,
 		avatarUrl: user.avatarUrl,
-		role: user.role,
-		isRoot: user.isRoot,
-		mustChangePassword: user.mustChangePassword,
+		profile: structuredClone(user.profile),
+		mustChangePassword: user.mustChangePassword
+	};
+}
+
+function toSessionUser(user: MockUser): SessionUser {
+	return {
+		...toSessionIdentity(user),
+		isRoot: user.profile.isRoot,
 		permissions: structuredClone(user.permissions)
 	};
 }
@@ -178,16 +180,7 @@ function toSessionUser(user: MockUser): SessionUser {
 // Espelha GET /auth/me: identidade em `profile`, sem `role` legado.
 function toSessionPayload(user: MockUser) {
 	return {
-		id: user.id,
-		name: user.name,
-		email: user.email,
-		avatarUrl: user.avatarUrl,
-		profile: {
-			id: BASE_PROFILE_IDS[user.role as keyof typeof BASE_PROFILE_IDS] ?? '',
-			name: user.role,
-			isRoot: user.isRoot
-		},
-		mustChangePassword: user.mustChangePassword,
+		...toSessionIdentity(user),
 		permissions: structuredClone(user.permissions)
 	};
 }

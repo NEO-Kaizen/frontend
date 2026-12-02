@@ -5,7 +5,11 @@
 		triageMissingLabels: readonly string[];
 		mappingMissingLabels: readonly string[];
 		isSaving: boolean;
-		onflagchange: (flag: 'isAssignableTriage' | 'isAssignableMapping', checked: boolean) => boolean;
+		readonly?: boolean;
+		onflagchange?: (
+			flag: 'isAssignableTriage' | 'isAssignableMapping',
+			checked: boolean
+		) => boolean;
 	}
 
 	let {
@@ -14,6 +18,7 @@
 		triageMissingLabels,
 		mappingMissingLabels,
 		isSaving,
+		readonly = false,
 		onflagchange
 	}: Props = $props();
 </script>
@@ -29,10 +34,13 @@
 		<input
 			type="checkbox"
 			checked={isAssignableTriage}
-			disabled={isSaving}
+			disabled={isSaving || readonly}
 			onchange={(event) => {
-				const accepted = onflagchange('isAssignableTriage', event.currentTarget.checked);
-				if (!accepted) event.currentTarget.checked = isAssignableTriage;
+				if (!readonly) {
+					const accepted =
+						onflagchange?.('isAssignableTriage', event.currentTarget.checked) ?? true;
+					if (!accepted) event.currentTarget.checked = isAssignableTriage;
+				}
 			}}
 		/>
 		<span>
@@ -50,10 +58,13 @@
 		<input
 			type="checkbox"
 			checked={isAssignableMapping}
-			disabled={isSaving}
+			disabled={isSaving || readonly}
 			onchange={(event) => {
-				const accepted = onflagchange('isAssignableMapping', event.currentTarget.checked);
-				if (!accepted) event.currentTarget.checked = isAssignableMapping;
+				if (!readonly) {
+					const accepted =
+						onflagchange?.('isAssignableMapping', event.currentTarget.checked) ?? true;
+					if (!accepted) event.currentTarget.checked = isAssignableMapping;
+				}
 			}}
 		/>
 		<span>

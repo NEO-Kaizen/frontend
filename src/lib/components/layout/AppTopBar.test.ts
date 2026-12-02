@@ -23,6 +23,8 @@ const mocks = vi.hoisted(() => ({
 	},
 	searchRequests: vi.fn(),
 	goto: vi.fn(),
+	afterNavigate: vi.fn(),
+	getHomePath: vi.fn(),
 	hasAny: vi.fn(() => false),
 	can: vi.fn(() => false),
 	getThemeMode: vi.fn(() => 'light'),
@@ -32,7 +34,8 @@ const mocks = vi.hoisted(() => ({
 vi.mock('$app/state', () => ({ page: mocks.page }));
 
 vi.mock('$app/navigation', () => ({
-	goto: mocks.goto
+	goto: mocks.goto,
+	afterNavigate: mocks.afterNavigate
 }));
 
 vi.mock('$app/paths', () => ({
@@ -41,12 +44,16 @@ vi.mock('$app/paths', () => ({
 		for (const [key, value] of Object.entries(params ?? {})) {
 			path = path.replace(`[${key}]`, value);
 		}
-		return path;
+		return path || '/';
 	}
 }));
 
 vi.mock('$lib/services/request.service', () => ({ searchRequests: mocks.searchRequests }));
-vi.mock('$lib/services/access.service', () => ({ hasAny: mocks.hasAny, can: mocks.can }));
+vi.mock('$lib/services/access.service', () => ({
+	getHomePath: mocks.getHomePath,
+	hasAny: mocks.hasAny,
+	can: mocks.can
+}));
 vi.mock('$lib/states/theme.svelte', () => ({
 	getThemeMode: mocks.getThemeMode,
 	toggleTheme: mocks.toggleTheme
@@ -61,7 +68,7 @@ const solicitante: SessionUser = {
 	name: 'Pessoa Fictícia',
 	email: 'pessoa@exemplo.invalid',
 	avatarUrl: null,
-	role: 'Solicitante',
+	profile: { id: '1', name: 'Solicitante', isRoot: false },
 	isRoot: false,
 	mustChangePassword: false,
 	permissions: [{ key: 'request:track', custody: 'own' }]
@@ -70,17 +77,32 @@ const solicitante: SessionUser = {
 const analista: SessionUser = {
 	...solicitante,
 	id: 'usuario-ficticio-2',
-	role: 'Analista',
+	profile: { id: '2', name: 'Analista', isRoot: false },
 	permissions: [{ key: 'queue:read', custody: 'assigned' }]
+};
+
+const visualizador: SessionUser = {
+	...solicitante,
+	id: 'usuario-ficticio-3',
+	profile: { id: '3', name: 'Visualizador', isRoot: false }
 };
 
 const emptyPage = { data: [], page: 1, pageSize: 5, total: 0, totalPages: 0 };
 
-function renderTopBar(user: SessionUser | null, canSearchQueue = false, canTrack = false) {
+function renderTopBar(
+	user: SessionUser | null,
+	canSearchQueue = false,
+	canTrack = false,
+	pathname = '/acompanhar',
+	homePath?: string
+) {
 	mocks.page.data.user = user;
-	mocks.page.url = new URL('http://localhost/');
+	mocks.page.url = new URL(pathname, 'http://localhost');
 	mocks.hasAny.mockReturnValue(canSearchQueue);
 	mocks.can.mockReturnValue(canTrack);
+	mocks.getHomePath.mockReturnValue(
+		homePath ?? (canSearchQueue ? '/fila' : canTrack ? '/acompanhar' : null)
+	);
 
 	render(AppTopBar, {
 		props: {
@@ -100,7 +122,101 @@ async function submitSearch(term: string) {
 	await fireEvent.submit(screen.getByRole('search'));
 }
 
+describe('AppTopBar — identidade do Perfil', () => {
+	it('exibe o nome real do Perfil da sessão autenticada', () => {
+		renderTopBar(visualizador);
+
+		expect(screen.getByText('Visualizador')).toBeInTheDocument();
+	});
+});
+
 describe('AppTopBar — busca global', () => {
+	it.each([
+		{
+			id: 'C05-T01',
+			retornar: false
+		},
+		{
+			id: 'C05-T02',
+			retornar: true
+		}
+	])(
+		'$id: descarta resposta 404 de pesquisa iniciada em contexto anterior',
+		async ({ retornar }) => {
+			const resposta = {
+				ok: false as const,
+				error: {
+					status: 404,
+					retryable: false,
+					message: 'Solicitação não encontrada.'
+				}
+			};
+
+			let liberarResposta!: (value: typeof resposta) => void;
+
+			const respostaPendente = new Promise<typeof resposta>((resolve) => {
+				liberarResposta = resolve;
+			});
+
+			mocks.searchRequests.mockReturnValueOnce(respostaPendente);
+
+			renderTopBar(solicitante, false, true, '/acompanhar');
+
+			const chamadas = mocks.afterNavigate.mock.calls;
+			const ultimaChamada = chamadas[chamadas.length - 1];
+
+			expect(ultimaChamada).toBeDefined();
+
+			const navegar = ultimaChamada[0];
+
+			const submissao = submitSearch('MAAT-RF2A-AAA2');
+
+			await waitFor(() => {
+				expect(mocks.searchRequests).toHaveBeenCalledWith('MAAT-RF2A-AAA2');
+				expect(screen.getByText(/Buscando/)).toBeInTheDocument();
+			});
+
+			expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+			function navegarPara(destino: string) {
+				const origem = mocks.page.url;
+
+				mocks.page.url = new URL(destino, 'http://localhost');
+
+				navegar({
+					from: { url: origem },
+					to: { url: mocks.page.url },
+					type: 'link',
+					willUnload: false
+				});
+			}
+
+			navegarPara('/solicitacao');
+
+			if (retornar) {
+				navegarPara('/acompanhar');
+			}
+
+			liberarResposta(resposta);
+
+			await submissao;
+
+			await waitFor(() => {
+				expect(screen.queryByText(/Buscando/)).not.toBeInTheDocument();
+			});
+
+			expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+			expect(
+				screen.queryByText(
+					'Solicitação não localizada. Verifique o protocolo e o vínculo com sua conta.'
+				)
+			).not.toBeInTheDocument();
+
+			expect(mocks.goto).not.toHaveBeenCalled();
+		}
+	);
+
 	beforeEach(() => {
 		vi.clearAllMocks();
 		mocks.goto.mockResolvedValue(undefined);
@@ -132,6 +248,108 @@ describe('AppTopBar — busca global', () => {
 		expect(mocks.searchRequests).toHaveBeenCalledTimes(2);
 		expect(mocks.searchRequests).toHaveBeenLastCalledWith('pessoa@exemplo.invalid');
 		expect(mocks.goto).toHaveBeenCalledWith('/acompanhar?email=pessoa%40exemplo.invalid');
+	});
+
+	it.each(['MAAT-RF2A-AAA2', 'MAAT-RF2A-AAA3'])(
+		'apresenta feedback uniforme para protocolo indisponível na Home: %s',
+		async (protocol) => {
+			mocks.searchRequests.mockResolvedValueOnce({
+				ok: false,
+				error: { status: 404, retryable: false, message: 'Solicitação não encontrada.' }
+			});
+
+			renderTopBar(solicitante, false, true);
+			await submitSearch(protocol);
+
+			expect(await screen.findByRole('alert')).toHaveTextContent(
+				'Solicitação não localizada. Verifique o protocolo e o vínculo com sua conta.'
+			);
+			expect(mocks.goto).not.toHaveBeenCalled();
+			expect(screen.queryByRole('button', { name: 'Tentar novamente' })).not.toBeInTheDocument();
+
+			mocks.searchRequests.mockResolvedValueOnce({ ok: true, data: { protocol } });
+			await submitSearch(protocol);
+
+			await waitFor(() => expect(mocks.goto).toHaveBeenCalledWith(`/acompanhar/${protocol}`));
+			expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+		}
+	);
+
+	it('preserva o feedback original fora da Home', async () => {
+		mocks.searchRequests.mockResolvedValueOnce({
+			ok: false,
+			error: { status: 404, retryable: false, message: 'Solicitação não encontrada.' }
+		});
+
+		renderTopBar(solicitante, false, true, '/solicitacao');
+		await submitSearch('MAAT-RF2A-AAA2');
+
+		expect(await screen.findByRole('alert')).toHaveTextContent('Solicitação não encontrada.');
+		expect(screen.getByRole('alert')).not.toHaveTextContent('vínculo');
+	});
+
+	it('preserva o feedback original quando a Home oficial pertence a outro contexto', async () => {
+		mocks.searchRequests.mockResolvedValueOnce({
+			ok: false,
+			error: { status: 404, retryable: false, message: 'Solicitação não encontrada.' }
+		});
+
+		renderTopBar(solicitante, false, true, '/acompanhar', '/dashboard');
+
+		await submitSearch('MAAT-RF2A-AAA2');
+
+		expect(await screen.findByRole('alert')).toHaveTextContent('Solicitação não encontrada.');
+		expect(screen.getByRole('alert')).not.toHaveTextContent('vínculo');
+	});
+
+	it('preserva o feedback da pesquisa anônima', async () => {
+		mocks.searchRequests.mockResolvedValueOnce({
+			ok: false,
+			error: { status: 404, retryable: false, message: 'Solicitação não encontrada.' }
+		});
+
+		renderTopBar(null);
+		await submitSearch('MAAT-RF2A-AAA2');
+
+		expect(await screen.findByRole('alert')).toHaveTextContent('Solicitação não encontrada.');
+		expect(screen.getByRole('alert')).not.toHaveTextContent('vínculo');
+	});
+
+	it('preserva o feedback da pesquisa por e-mail', async () => {
+		mocks.searchRequests.mockResolvedValueOnce({
+			ok: false,
+			error: { status: 404, retryable: false, message: 'Feedback original.' }
+		});
+
+		renderTopBar(solicitante, false, true);
+		await submitSearch('pessoa@exemplo.invalid');
+
+		expect(await screen.findByRole('alert')).toHaveTextContent('Feedback original.');
+	});
+
+	it.each([401, 403, 429, 500])('preserva o tratamento original do HTTP %s', async (status) => {
+		mocks.searchRequests.mockResolvedValueOnce({
+			ok: false,
+			error: {
+				status,
+				retryable: status === 500,
+				message: 'Feedback original.'
+			}
+		});
+
+		renderTopBar(solicitante, false, true);
+		await submitSearch('MAAT-RF2A-AAA2');
+
+		expect(await screen.findByRole('alert')).toHaveTextContent('Feedback original.');
+		expect(mocks.goto).not.toHaveBeenCalled();
+
+		const retry = screen.queryByRole('button', { name: 'Tentar novamente' });
+
+		if (status === 500) {
+			expect(retry).toBeInTheDocument();
+		} else {
+			expect(retry).not.toBeInTheDocument();
+		}
 	});
 
 	it('não oferece retry para erro de validação', async () => {
