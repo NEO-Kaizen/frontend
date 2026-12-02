@@ -178,19 +178,12 @@
 		{@const selectedCount = resource.keys.filter((entry) =>
 			selectedKeys.includes(entry.key)
 		).length}
-		<details
+		<div
 			class={['resource-group', { 'has-selection': selectedCount > 0 }]}
 			open={openGroups[resource.id] ?? false}
 			ontoggle={(event) => toggleGroup(resource.id, event.currentTarget.open)}
 		>
-			<summary
-				class="resource-summary"
-				aria-label={`${resource.label}: ${selectedCount} de ${resource.keys.length} selecionadas`}
-			>
-				<span class="chevron" aria-hidden="true">▸</span>
-				<span class="resource-name">{resource.label}</span>
-				<span class="resource-count">{selectedCount}/{resource.keys.length}</span>
-			</summary>
+			
 			<div class="resource-content" role="group" aria-label={resource.label}>
 				{#each resource.keys as entry (entry.key)}
 					{@const checked = selectedKeys.includes(entry.key)}
@@ -279,7 +272,7 @@
 					</div>
 				{/each}
 			</div>
-		</details>
+		</div>
 	{:else}
 		<p class="catalog-empty">O catálogo não contém permissões disponíveis.</p>
 	{/each}
