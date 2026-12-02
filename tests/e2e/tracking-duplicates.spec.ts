@@ -91,6 +91,8 @@ const publicDetails = {
 const { impacts, ...authenticatedBase } = publicDetails;
 const authenticatedDetails = {
 	...authenticatedBase,
+	canCancel: false,
+	canReopen: false,
 	operational: {
 		...impacts,
 		processDescription: 'Conferência mensal.',
@@ -131,7 +133,11 @@ test.beforeAll(async () => {
 						role: 'Solicitante',
 						mustChangePassword: false
 					}
-				: {};
+				: pathname === '/notifications/unread-count'
+					? { unreadCount: 0 }
+					: pathname === '/notifications'
+						? { items: [], nextCursor: null }
+						: {};
 		response.writeHead(200, { ...corsHeaders, 'Content-Type': 'application/json' });
 		response.end(JSON.stringify(data));
 	});

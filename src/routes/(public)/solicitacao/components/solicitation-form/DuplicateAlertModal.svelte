@@ -21,6 +21,7 @@
 	onclose={onreview}
 	size="lg"
 	describedBy={`${instanceId}-description`}
+	trapFocus
 >
 	<div class="duplicate-dialog">
 		<DuplicateAlertIntro variant="modal" idPrefix={instanceId} />

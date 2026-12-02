@@ -1,4 +1,5 @@
-import type { UserType } from './user';
+import type { SessionProfileReference } from './profile';
+import type { Permission } from './permission';
 
 export interface LoginCredentials {
 	email: string;
@@ -10,8 +11,11 @@ export interface SessionUser {
 	name: string;
 	email: string;
 	avatarUrl: string | null;
-	role: UserType;
+	profile: SessionProfileReference;
+	/** Derivado de `profile.isRoot`; autorização nunca usa `profile.name`. */
+	isRoot: boolean;
 	mustChangePassword: boolean;
+	permissions: Permission[];
 }
 
 export interface ChangePasswordPayload {
@@ -20,5 +24,5 @@ export interface ChangePasswordPayload {
 	confirmNewPassword: string;
 }
 
-// Login e /auth/me devolvem o mesmo DTO flat (id string, mustChangePassword).
+// Login e /auth/me devolvem o mesmo DTO de sessão (id string, permissões efetivas).
 export type LoginResponse = SessionUser;

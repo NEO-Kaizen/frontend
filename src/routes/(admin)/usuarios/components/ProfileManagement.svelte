@@ -1,0 +1,326 @@
+<script lang="ts">
+	import { goto, invalidateAll } from '$app/navigation';
+	import { resolve } from '$app/paths';
+	import { onDestroy, tick } from 'svelte';
+	import Button from '$lib/components/Button.svelte';
+	import Icon from '$lib/components/Icon.svelte';
+
+	import type { Profile } from '$lib/types/profile';
+	import type { SessionUser } from '$lib/types/auth';
+	import type { Result } from '$lib/types/result';
+	import { changeProfileStatus } from '$lib/services/profile.service';
+	import { sameComposition } from '$lib/services/profiles/profile-editor.rules';
+	import { profileStatusRestriction } from '$lib/services/profiles/profile-status.service';
+	import { profileDisplayName } from '$lib/utils/profile-labels';
+	import ManagementToolbar from './ManagementToolbar.svelte';
+	import ProfileStatusDialog from './ProfileStatusDialog.svelte';
+	import ProfileTable from './ProfileTable.svelte';
+
+	interface Props {
+		user: SessionUser;
+		canManage: boolean;
+		profilesResult: Result<Profile[]> | null;
+	}
+
+	let { user, canManage, profilesResult }: Props = $props();
+	let profilesOverride = $state<Profile[] | null>(null);
+	let profiles = $derived(profileSource());
+	let profileSearchQuery = $state('');
+	let visibleProfiles = $derived.by(() => {
+		const query = profileSearchQuery.trim().toLocaleLowerCase('pt-BR');
+		if (!query) return profiles;
+
+		return profiles.filter(
+			(profile) =>
+				profile.name.toLocaleLowerCase('pt-BR').includes(query) ||
+				profileDisplayName(profile).toLocaleLowerCase('pt-BR').includes(query) ||
+				(profile.description ?? '').toLocaleLowerCase('pt-BR').includes(query)
+		);
+	});
+	let loadError = $derived(
+		profilesOverride
+			? ''
+			: profilesResult && !profilesResult.ok
+				? profilesResult.error.message
+				: profilesResult
+					? ''
+					: 'Não foi possível carregar os perfis.'
+	);
+	let isLoading = $state(false);
+	let pendingStatus = $state<Profile | null>(null);
+	let isChangingStatus = $state(false);
+	let statusError = $state('');
+	let successMessage = $state('');
+	let successMessageTimer: ReturnType<typeof setTimeout> | undefined;
+
+	function profileSource(): Profile[] {
+		return profilesOverride ?? (profilesResult?.ok ? profilesResult.data : []);
+	}
+
+	function clearSuccessMessage() {
+		if (successMessageTimer) clearTimeout(successMessageTimer);
+		successMessageTimer = undefined;
+		successMessage = '';
+	}
+
+	function showSuccessMessage(message: string) {
+		clearSuccessMessage();
+		successMessage = message;
+		successMessageTimer = setTimeout(() => {
+			successMessage = '';
+			successMessageTimer = undefined;
+		}, 5000);
+	}
+
+	onDestroy(() => {
+		if (successMessageTimer) clearTimeout(successMessageTimer);
+	});
+
+	async function reloadData() {
+		profilesOverride = null;
+		isLoading = true;
+		try {
+			await invalidateAll();
+		} finally {
+			isLoading = false;
+		}
+	}
+
+	function openStatus(profile: Profile) {
+		clearSuccessMessage();
+		statusError = '';
+		pendingStatus = profile;
+	}
+
+	// Recarrega o `load` da página depois de mutações: filtro de usuários,
+	// perfis atribuíveis e contagens derivam do SSR, não só da aba Perfis.
+	// Cada perfil igual ao SSR volta a usar os dados do servidor; diferenças
+	// locais (incluindo perfis só existentes no mock) continuam no override.
+	async function syncPageData() {
+		try {
+			await invalidateAll();
+			await tick();
+			const localProfiles = profilesOverride;
+			const refreshed = profilesResult?.ok ? profilesResult.data : null;
+			if (localProfiles && refreshed) {
+				profilesOverride = reconcileProfiles(localProfiles, refreshed);
+			}
+		} catch {
+			// Mantém o estado local da aba; a próxima navegação recarrega o resto.
+		}
+	}
+
+	function sameProfile(current: Profile, refreshed: Profile): boolean {
+		return (
+			current.name === refreshed.name &&
+			(current.description ?? '') === (refreshed.description ?? '') &&
+			current.isActive === refreshed.isActive &&
+			current.isAssignableTriage === refreshed.isAssignableTriage &&
+			current.isAssignableMapping === refreshed.isAssignableMapping &&
+			sameComposition(current.permissions, refreshed.permissions)
+		);
+	}
+
+	function reconcileProfiles(
+		localProfiles: Profile[],
+		refreshedProfiles: Profile[]
+	): Profile[] | null {
+		const refreshedById = new Map(refreshedProfiles.map((profile) => [profile.id, profile]));
+		const localById = new Map(localProfiles.map((profile) => [profile.id, profile]));
+		let hasLocalDifferences = false;
+		const reconciled = refreshedProfiles.map((refreshedProfile) => {
+			const localProfile = localById.get(refreshedProfile.id);
+			if (!localProfile || sameProfile(localProfile, refreshedProfile)) return refreshedProfile;
+
+			hasLocalDifferences = true;
+			return { ...localProfile, userCount: refreshedProfile.userCount };
+		});
+		const localOnlyProfiles = localProfiles.filter((profile) => !refreshedById.has(profile.id));
+
+		return hasLocalDifferences || localOnlyProfiles.length > 0
+			? [...reconciled, ...localOnlyProfiles]
+			: null;
+	}
+
+	async function confirmStatusChange() {
+		if (!canManage || !pendingStatus) {
+			return;
+		}
+		if (profileStatusRestriction(pendingStatus, { canEdit: canManage }).blocked) {
+			return;
+		}
+		clearSuccessMessage();
+		isChangingStatus = true;
+		statusError = '';
+		const profile = pendingStatus;
+		const result = await changeProfileStatus(profile.id, !profile.isActive);
+		isChangingStatus = false;
+		if (!result.ok) {
+			statusError = result.error.message;
+			return;
+		}
+		pendingStatus = null;
+		profilesOverride = profileSource().map((item) =>
+			item.id === profile.id ? { ...item, isActive: !profile.isActive } : item
+		);
+		showSuccessMessage(
+			`Perfil "${profileDisplayName(profile)}" ${profile.isActive ? 'desativado' : 'ativado'} com sucesso.`
+		);
+		void syncPageData();
+	}
+</script>
+
+<section class="profiles-panel" aria-label="Gerenciamento de perfis">
+	<ManagementToolbar
+		placeholder="Buscar perfil..."
+		ariaLabel="Buscar perfis por nome ou descrição"
+		hasActions={canManage}
+		bind:value={profileSearchQuery}
+	>
+		{#snippet actions()}
+			{#if canManage}
+				<Button
+					variant="primary"
+					onclick={() =>
+						goto(resolve('/(admin)/usuarios/perfis/[profileId]/permissoes', { profileId: 'novo' }))}
+				>
+					<Icon iconName="addCircle" iconSize="sm" />
+					Criar perfil
+				</Button>
+			{/if}
+		{/snippet}
+	</ManagementToolbar>
+
+	<div class="panel-body">
+		{#if profileSearchQuery.trim() !== '' && !isLoading && profilesResult?.ok && visibleProfiles.length > 0}
+			<p class="sr-only" role="status" aria-live="polite" aria-atomic="true">
+				{visibleProfiles.length}
+				{visibleProfiles.length === 1 ? 'perfil encontrado' : 'perfis encontrados'}.
+			</p>
+		{/if}
+
+		{#if successMessage}
+			<p class="success-message" role="status">{successMessage}</p>
+		{/if}
+
+		{#if isLoading}
+			<div class="state" role="status">
+				<span class="spinner" aria-hidden="true"></span>Carregando perfis...
+			</div>
+		{:else if loadError}
+			<div class="state error" role="alert">
+				<p>{loadError}</p>
+				<Button variant="outline" onclick={reloadData}>Tentar novamente</Button>
+			</div>
+		{:else}
+			<ProfileTable
+				profiles={visibleProfiles}
+				{canManage}
+				{user}
+				onedit={(profile) =>
+					goto(
+						resolve(`/(admin)/usuarios/perfis/[profileId]/permissoes`, {
+							profileId: profile.id
+						})
+					)}
+				onview={(profile) =>
+					goto(
+						resolve(`/(admin)/usuarios/perfis/[profileId]/permissoes?mode=view`, {
+							profileId: profile.id
+						})
+					)}
+				onduplicate={(profile) =>
+					goto(
+						resolve(`/(admin)/usuarios/perfis/[profileId]/permissoes?duplicate=${profile.id}`, {
+							profileId: 'novo'
+						})
+					)}
+				onstatus={openStatus}
+			/>
+		{/if}
+	</div>
+</section>
+
+{#if pendingStatus}
+	<ProfileStatusDialog
+		profile={pendingStatus}
+		{isChangingStatus}
+		{statusError}
+		onclose={() => (pendingStatus = null)}
+		onconfirm={confirmStatusChange}
+	/>
+{/if}
+
+<style>
+	.profiles-panel {
+		width: 100%;
+
+		display: flex;
+		flex-direction: column;
+	}
+	.panel-body {
+		width: 100%;
+		min-width: 0;
+
+		display: flex;
+		flex-direction: column;
+
+		gap: var(--spacing-md);
+
+		padding: var(--spacing-md);
+	}
+	.success-message {
+		margin: 0;
+		padding: var(--spacing-sm) var(--spacing-md);
+		border-radius: var(--radius-sm);
+		background: var(--status-green-bg);
+		color: var(--status-green);
+	}
+	.state {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: var(--spacing-md);
+		min-height: 180px;
+		margin: 0;
+		padding: var(--spacing-xl);
+		color: var(--gray);
+		text-align: center;
+	}
+	.state p {
+		margin: 0;
+	}
+	.state.error {
+		color: var(--status-red);
+	}
+	.spinner {
+		width: 24px;
+		height: 24px;
+		border: 3px solid var(--white-gray);
+		border-top-color: var(--primary-color);
+		border-radius: 50%;
+		animation: spin 0.7s linear infinite;
+	}
+	.sr-only {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		padding: 0;
+		margin: -1px;
+		overflow: hidden;
+		clip: rect(0, 0, 0, 0);
+		white-space: nowrap;
+		border: 0;
+	}
+	@keyframes spin {
+		to {
+			transform: rotate(360deg);
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.spinner {
+			animation: none;
+		}
+	}
+</style>

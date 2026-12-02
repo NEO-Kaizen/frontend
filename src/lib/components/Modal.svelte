@@ -10,10 +10,11 @@
 		onclose: () => void;
 		size?: 'sm' | 'lg' | 'default' | 'large';
 		describedBy?: string;
+		trapFocus?: boolean;
 		children: Snippet;
 	}
 
-	let { title, onclose, children, size = 'sm', describedBy }: Props = $props();
+	let { title, onclose, children, size = 'sm', describedBy, trapFocus = false }: Props = $props();
 	const resolvedSize = $derived(size === 'large' ? 'lg' : size === 'default' ? 'sm' : size);
 
 	const uid = $props.id();
@@ -43,7 +44,7 @@
 			return;
 		}
 
-		if (event.key !== 'Tab') return;
+		if (!trapFocus || event.key !== 'Tab') return;
 
 		const focusable = getFocusableElements();
 		if (focusable.length === 0) {

@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { onDestroy, onMount } from 'svelte';
+	import { onDestroy, tick, untrack } from 'svelte';
+	import Button from '$lib/components/Button.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import NotFoundState from '$lib/components/NotFoundState.svelte';
 	import {
@@ -8,10 +9,13 @@
 		saveRequesterIdentity
 	} from '$lib/services/requester-identity.service';
 	import {
+		cancelRequest,
 		getPublicTracking,
 		getSessionTracking,
 		getPendingItems,
-		isAuthenticatedDetails
+		isAuthenticatedDetails,
+		MAX_REQUEST_JUSTIFICATION_LENGTH,
+		reopenRequest
 	} from '$lib/services/requester-tracking.service';
 	import { countUnreadRequesterItems } from '$lib/services/pendency.service';
 	import { getRelatedTrackingRequests } from '$lib/services/tracking-duplicates.service';
@@ -27,6 +31,7 @@
 	import { isClosingStatus, statusThemeVars } from '$lib/utils/status';
 	import type { PageProps } from './$types';
 	import PublicValidationForm from './components/PublicValidationForm.svelte';
+	import RequestOperationModal from './components/RequestOperationModal.svelte';
 	import RequesterDetails from './components/RequesterDetails.svelte';
 	import RelatedTrackingRequests from './components/RelatedTrackingRequests.svelte';
 	import RequesterPendencies from './components/RequesterPendencies.svelte';
@@ -44,28 +49,78 @@
 	// fica só na autenticação/transporte — a UI de pendências é a mesma.
 	const viaSession = $derived(!needsValidation);
 
-	// `needsValidation` vem do server load (modo + sessão) e só muda com
-	// navegação (que remonta a página): capturar o valor inicial é correto.
-	// svelte-ignore state_referenced_locally
-	let accessState = $state<TrackingAccessState>(
-		needsValidation ? 'validation-required' : 'checking'
-	);
-	// svelte-ignore state_referenced_locally
-	let detailsState = $state<DetailsState>(needsValidation ? 'empty' : 'loading');
+	interface TrackingView {
+		protocol: string;
+		viewer: string | null;
+		viaSession: boolean;
+	}
+
+	const viewer = $derived(user ? JSON.stringify(user) : null);
+	let view = $state.raw<TrackingView | null>(null);
+	let detailsVersion = 0;
+	let accessState = $state<TrackingAccessState>('checking');
+	let detailsState = $state<DetailsState>('loading');
 	let tracking = $state<TrackingDetailsResponse | null>(null);
 	let detailsError = $state<string | null>(null);
+	let detailsErrorStatus = $state<number | undefined>(undefined);
 	let notFound = $state(false);
-	// Identidade pública (sessionStorage): só existe no fluxo público, só
-	// durante a permanência nesta página e só para este protocolo.
 	let identity = $state<RequesterIdentity | null>(null);
 	let unreadCount = $state(0);
 	let relatedItems = $state<DuplicateAlertItem[]>([]);
 	let relatedRequestVersion = 0;
+	let isRefreshingDetails = $state(false);
+	let requiresRevalidation = $state(false);
+	let refreshError = $state<string | null>(null);
+
+	type RequestConfirmation = { view: TrackingView } & (
+		{ action: 'cancel'; cancelCycleRef?: string } | { action: 'reopen'; closureRef: string }
+	);
+	let confirmation = $state.raw<RequestConfirmation | null>(null);
+	let isSubmitting = $state(false);
+	let operationError = $state<string | null>(null);
+	let heading = $state<HTMLHeadingElement>();
 
 	type TrackingTabId = 'solicitacao' | 'pendencias';
 	let activeTab = $state<TrackingTabId>('solicitacao');
 
-	const details = $derived(tracking?.details ?? null);
+	function isCurrentView(candidate: TrackingView): boolean {
+		return (
+			view === candidate &&
+			candidate.protocol === protocol &&
+			candidate.viewer === viewer &&
+			candidate.viaSession === viaSession
+		);
+	}
+
+	const details = $derived(
+		view && isCurrentView(view) && tracking?.details.protocol === protocol ? tracking.details : null
+	);
+	const reopenRef = $derived(
+		!!user &&
+			viaSession &&
+			details &&
+			tracking?.mode === 'authenticated' &&
+			tracking.details.canReopen === true &&
+			typeof tracking.details.closureRef === 'string'
+			? tracking.details.closureRef
+			: null
+	);
+	const canReopen = $derived(
+		!!reopenRef && detailsState === 'loaded' && !isRefreshingDetails && !requiresRevalidation
+	);
+	const cancelCycleRef = $derived(
+		details && tracking?.mode === 'authenticated' ? tracking.details.cancelCycleRef : undefined
+	);
+	const canCancel = $derived(
+		!!user &&
+			viaSession &&
+			!!details &&
+			tracking?.mode === 'authenticated' &&
+			tracking.details.canCancel === true &&
+			detailsState === 'loaded' &&
+			!isRefreshingDetails &&
+			!requiresRevalidation
+	);
 	const detailsMode = $derived(tracking?.mode ?? null);
 	const prazoDesejado = $derived(
 		tracking && isAuthenticatedDetails(tracking)
@@ -91,48 +146,60 @@
 		relatedItems = [];
 	}
 
-	async function loadDetails(session: boolean): Promise<void> {
+	async function loadDetails(current: TrackingView, silent = false): Promise<void> {
+		if (!isCurrentView(current)) return;
 		resetRelatedItems();
+		const requesterIdentity = identity;
+		if (!current.viaSession && !requesterIdentity) return;
 
-		// Fluxo público sem identidade (expirada/limpa) → validação novamente.
-		if (!session && !identity) {
-			accessState = 'validation-required';
-			detailsState = 'empty';
-			tracking = null;
+		const version = ++detailsVersion;
+		isRefreshingDetails = silent;
+		refreshError = null;
+		if (!silent) {
+			detailsState = 'loading';
+			detailsError = null;
+			detailsErrorStatus = undefined;
+			notFound = false;
+		}
+
+		const result =
+			requesterIdentity && !current.viaSession
+				? await getPublicTracking(current.protocol, requesterIdentity)
+				: await getSessionTracking(current.protocol);
+		if (!isCurrentView(current) || version !== detailsVersion) return;
+
+		isRefreshingDetails = false;
+		if (!result.ok) {
+			if (handleTrackingAccessError(current, result.error.status, result.error.message)) return;
+			if (silent) {
+				if (requiresRevalidation) refreshError = result.error.message;
+			} else {
+				detailsState = 'error';
+				accessState = 'error';
+				detailsError = result.error.message;
+				detailsErrorStatus = result.error.status;
+			}
 			return;
 		}
 
-		detailsState = 'loading';
-		detailsError = null;
-		notFound = false;
-
-		const result = session
-			? await getSessionTracking(protocol)
-			: await getPublicTracking(protocol, identity!);
-
-		if (!result.ok) {
-			if (result.error.status === 404) {
-				detailsState = 'empty';
-				notFound = true;
-				return;
-			}
-			if (result.error.status === 401 && !session) {
-				// Identidade ausente/divergente/expirada (ou protocolo trocado
-				// na URL — anti-IDOR): volta para a validação sem expor dados.
-				handleUnauthorized();
-				return;
-			}
-			detailsState = 'error';
-			detailsError = result.error.message;
+		if (result.data.details.protocol !== current.protocol) {
+			handleTrackingAccessError(current, 404, 'Solicitação não encontrada.');
 			return;
 		}
 
 		tracking = result.data;
 		detailsState = 'loaded';
 		accessState = 'authorized';
-		void refreshUnread();
+		requiresRevalidation = false;
+		if (
+			(confirmation?.action === 'reopen' && reopenRef !== confirmation.closureRef) ||
+			(confirmation?.action === 'cancel' &&
+				(!canCancel || confirmation.cancelCycleRef !== cancelCycleRef))
+		)
+			confirmation = null;
+		void refreshUnread(current, version);
 		// Não aguarda a consulta de duplicidades: o acompanhamento já está disponível.
-		void refreshRelatedItems(session ? null : identity);
+		void refreshRelatedItems(requesterIdentity);
 	}
 
 	async function refreshRelatedItems(verifiedIdentity: RequesterIdentity | null): Promise<void> {
@@ -142,85 +209,180 @@
 		relatedItems = items;
 	}
 
-	// Badge da aba Pendências (`unread` = itens `requested`, sem "marcar como
-	// lido"). A lista completa é carregada pela aba; aqui só o contador.
-	async function refreshUnread(): Promise<void> {
-		if (!viaSession && !identity) return;
-		const result = await getPendingItems(protocol, viaSession ? null : identity);
+	async function refreshUnread(current: TrackingView, version: number): Promise<void> {
+		const result = await getPendingItems(current.protocol, current.viaSession ? null : identity);
+		if (!isCurrentView(current) || version !== detailsVersion) return;
 		if (!result.ok) {
-			if (result.error.status === 401 && !viaSession) handleUnauthorized();
+			if (result.error.status === 401 && !current.viaSession) {
+				handleTrackingAccessError(current, 401, result.error.message);
+			}
 			return;
 		}
 		unreadCount = countUnreadRequesterItems(result.data.items);
 	}
 
-	function handleVerified(verified: { name: string; email: string }): void {
-		identity = saveRequesterIdentity({ protocol, ...verified });
+	function handleVerified(current: TrackingView, verified: { name: string; email: string }): void {
+		if (!isCurrentView(current)) return;
+		identity = saveRequesterIdentity({ protocol: current.protocol, ...verified });
 		accessState = 'validating';
-		void loadDetails(false);
+		void loadDetails(current);
 	}
 
-	// 401 público: descarta a identidade e volta para a validação com mensagem
-	// genérica (sem revelar qual dado divergiu ou se o protocolo existe).
-	function handleUnauthorized(): void {
+	function handleTrackingAccessError(
+		current: TrackingView,
+		status: number | undefined,
+		message: string
+	): boolean {
+		if (status !== 401 && status !== 403 && status !== 404) return false;
+		// Trocar a instância invalida também interações ainda em voo no mesmo protocolo.
+		view = { ...current };
 		clearRequesterIdentity();
 		identity = null;
 		tracking = null;
-		accessState = 'validation-required';
-		detailsState = 'empty';
+		confirmation = null;
+		isSubmitting = false;
+		isRefreshingDetails = false;
+		requiresRevalidation = false;
+		refreshError = null;
 		unreadCount = 0;
 		resetRelatedItems();
-		toastState.add('Valide seus dados para acompanhar esta solicitação.', 'error');
-	}
-
-	// Revalidação silenciosa: o PATCH de resposta não devolve
-	// `solicitationStatus`, então o status geral é observado pelo tracking em
-	// segundo plano — SEM tocar em `detailsState`/`activeTab`, para não
-	// desmontar a tela, perder scroll nem fechar accordions (contrato v0.5 §9).
-	async function refreshDetails(): Promise<void> {
-		if (!viaSession && !identity) return;
-
-		const result = viaSession
-			? await getSessionTracking(protocol)
-			: await getPublicTracking(protocol, identity!);
-
-		if (!result.ok) {
-			// 401 público: identidade expirada/divergente — volta à validação.
-			if (result.error.status === 401 && !viaSession) {
-				handleUnauthorized();
-			}
-			return;
+		notFound = status === 404;
+		detailsError = message;
+		detailsErrorStatus = status;
+		if (status === 401 && !current.viaSession) {
+			accessState = 'validation-required';
+			detailsState = 'empty';
+			toastState.add('Valide seus dados para acompanhar esta solicitação.', 'error');
+		} else {
+			accessState = notFound ? 'invalid' : 'error';
+			detailsState = notFound ? 'empty' : 'error';
 		}
-
-		tracking = result.data;
-		accessState = 'authorized';
+		return true;
 	}
 
-	function handleDataChanged(): void {
-		void refreshDetails();
+	function openOperation(action: RequestConfirmation['action']) {
+		if (!view || isSubmitting) return;
+		if (action === 'cancel' && canCancel) confirmation = { view, action, cancelCycleRef };
+		else if (action === 'reopen' && canReopen && reopenRef)
+			confirmation = { view, action, closureRef: reopenRef };
+		operationError = null;
+	}
+
+	function closeOperation(target: RequestConfirmation) {
+		if (!isSubmitting && confirmation === target) confirmation = null;
+	}
+
+	async function confirmOperation(target: RequestConfirmation, justification: string) {
+		const current = target.view;
+		if (
+			isSubmitting ||
+			confirmation !== target ||
+			!isCurrentView(current) ||
+			(target.action === 'reopen' && (!canReopen || reopenRef !== target.closureRef)) ||
+			(target.action === 'cancel' && (!canCancel || target.cancelCycleRef !== cancelCycleRef)) ||
+			!justification ||
+			justification.length > MAX_REQUEST_JUSTIFICATION_LENGTH
+		)
+			return;
+
+		isSubmitting = true;
+		operationError = null;
+		try {
+			const result =
+				target.action === 'reopen'
+					? await reopenRequest(current.protocol, { justification, closureRef: target.closureRef })
+					: await cancelRequest(current.protocol, justification, target.cancelCycleRef);
+			if (!isCurrentView(current)) return;
+
+			if (!result.ok) {
+				const { status, code, message } = result.error;
+				if (handleTrackingAccessError(current, status, message)) return;
+				if (status === 422 && code !== 'rf07_not_eligible') {
+					operationError = message;
+					return;
+				}
+				confirmation = null;
+				requiresRevalidation = true;
+				toastState.add(
+					status === 409 || code === 'rf07_not_eligible'
+						? target.action === 'reopen'
+							? 'O encerramento mudou. Confira os dados atualizados antes de confirmar novamente.'
+							: 'A situação mudou. Confira os dados atualizados antes de confirmar novamente.'
+						: 'Não foi possível confirmar a operação. Consulte a situação atual antes de tentar novamente.',
+					'error'
+				);
+			} else {
+				confirmation = null;
+				requiresRevalidation = true;
+				if (tracking?.mode === 'authenticated') {
+					tracking = {
+						...tracking,
+						details: {
+							...tracking.details,
+							status: result.data.status,
+							canCancel: false,
+							cancelCycleRef: undefined,
+							canReopen: false,
+							closureRef: undefined
+						}
+					};
+				}
+				activeTab = 'solicitacao';
+				toastState.add(
+					target.action === 'reopen'
+						? 'Solicitação reaberta com sucesso.'
+						: 'Solicitação cancelada com sucesso.',
+					'success'
+				);
+			}
+			await loadDetails(current, true);
+			if (result.ok && isCurrentView(current)) {
+				await tick();
+				if (isCurrentView(current)) heading?.focus({ preventScroll: true });
+			}
+		} finally {
+			if (isCurrentView(current)) isSubmitting = false;
+		}
+	}
+
+	function handleDataChanged(current: TrackingView): void {
+		if (isCurrentView(current) && !isSubmitting) void loadDetails(current, true);
 	}
 
 	function selectTab(tab: TrackingTabId): void {
 		activeTab = tab;
 	}
 
-	onMount(() => {
-		if (needsValidation) {
-			// Reaproveita a validação da sessão da página (sessionStorage) —
-			// ela continua valendo só para este protocolo.
-			const stored = loadRequesterIdentity(protocol);
-			if (stored) {
-				identity = stored;
-				accessState = 'checking';
-				void loadDetails(false);
+	$effect(() => {
+		const current = { protocol, viewer, viaSession };
+		untrack(() => {
+			if (view?.protocol !== current.protocol) {
+				if (view) clearRequesterIdentity();
 			}
-			return;
-		}
-		void loadDetails(true);
+			view = current;
+			tracking = null;
+			confirmation = null;
+			operationError = null;
+			isSubmitting = false;
+			isRefreshingDetails = false;
+			requiresRevalidation = false;
+			refreshError = null;
+			notFound = false;
+			detailsError = null;
+			detailsErrorStatus = undefined;
+			unreadCount = 0;
+			activeTab = 'solicitacao';
+			identity = current.viaSession ? null : loadRequesterIdentity(current.protocol);
+			const mustValidate = !current.viaSession && !identity;
+			accessState = mustValidate ? 'validation-required' : 'checking';
+			detailsState = mustValidate ? 'empty' : 'loading';
+			if (!mustValidate) void loadDetails(current);
+		});
 	});
 
 	onDestroy(() => {
 		resetRelatedItems();
+		view = null;
 		// A identidade pública morre com a página (saída/troca de protocolo).
 		clearRequesterIdentity();
 	});
@@ -236,33 +398,37 @@
 		message={`Não encontramos nenhuma solicitação cadastrada com o protocolo "${protocol ?? ''}".`}
 		hint="Verifique o número digitado e tente novamente."
 	/>
-{:else if accessState === 'validation-required'}
-	<PublicValidationForm {protocol} onVerified={handleVerified} />
+{:else if accessState === 'validation-required' && view}
+	{#key view}
+		{@const current = view}
+		<PublicValidationForm {protocol} onVerified={(verified) => handleVerified(current, verified)} />
+	{/key}
 {:else if accessState === 'validating' || accessState === 'checking' || detailsState === 'loading'}
 	<div class="load-state" role="status" aria-live="polite">
 		<p>Carregando solicitação…</p>
 	</div>
 {:else if detailsState === 'error'}
 	<div class="error-state" role="alert">
-		<p>{detailsError}</p>
-		<button
-			type="button"
-			class="btn-retry"
-			onclick={() => void loadDetails(viaSession || accessState === 'authorized')}
-		>
-			Tentar novamente
-		</button>
+		{#if detailsErrorStatus === 403}
+			<p>Seu perfil não tem permissão para acompanhar esta solicitação.</p>
+		{:else}
+			<p>{detailsError}</p>
+			<button type="button" class="btn-retry" onclick={() => view && void loadDetails(view)}>
+				Tentar novamente
+			</button>
+		{/if}
 	</div>
-{:else if details && detailsMode}
+{:else if details && detailsMode && view}
+	{@const current = view}
 	{@const statusStyle = statusThemeVars(details.status, statuses)}
 	<div class="tracking-page">
 		<div class="tracking-header">
 			<div class="header-left">
 				<span class="badge-active">{badgeLabel}</span>
-				<h1>{details.demand.title}</h1>
+				<h1 bind:this={heading} tabindex="-1">{details.demand.title}</h1>
 				<span class="protocol-code">{details.protocol}</span>
 			</div>
-			<div class="right-status">
+			<div class="right-status" class:has-cancel={canCancel}>
 				<span
 					class="status-pill"
 					style:background-color={statusStyle.bg}
@@ -271,8 +437,33 @@
 				>
 					{details.status}
 				</span>
+				{#if canCancel}
+					<Button
+						variant="outline-neutral"
+						class="cancel-trigger"
+						onclick={() => openOperation('cancel')}
+						disabled={isSubmitting}
+					>
+						<Icon iconName="block" iconSize="sm" />
+						Cancelar solicitação
+					</Button>
+				{/if}
+				{#if canReopen}
+					<Button variant="outline" onclick={() => openOperation('reopen')} disabled={isSubmitting}>
+						Reabrir solicitação
+					</Button>
+				{/if}
 			</div>
 		</div>
+
+		{#if refreshError}
+			<div class="reopen-refresh-error" role="alert">
+				<p>{refreshError}</p>
+				<Button variant="outline" onclick={() => void loadDetails(current, true)}>
+					Atualizar acompanhamento
+				</Button>
+			</div>
+		{/if}
 
 		<hr class="divider" />
 
@@ -349,8 +540,7 @@
 				id="tracking-tab-solicitacao"
 				aria-selected={activeTab === 'solicitacao'}
 				aria-controls="tracking-panel"
-				class="tab-item"
-				class:active={activeTab === 'solicitacao'}
+				class={['tab-item', { active: activeTab === 'solicitacao' }]}
 				onclick={() => selectTab('solicitacao')}
 			>
 				<Icon iconName="description" iconSize="sm" />
@@ -362,8 +552,7 @@
 				id="tracking-tab-pendencias"
 				aria-selected={activeTab === 'pendencias'}
 				aria-controls="tracking-panel"
-				class="tab-item"
-				class:active={activeTab === 'pendencias'}
+				class={['tab-item', { active: activeTab === 'pendencias' }]}
 				onclick={() => selectTab('pendencias')}
 			>
 				<Icon iconName="pending" iconSize="sm" />
@@ -384,16 +573,76 @@
 				<RequesterPendencies
 					{protocol}
 					identity={viaSession ? null : identity}
-					onUnauthorized={handleUnauthorized}
-					onUnreadChange={(count) => (unreadCount = count)}
-					onDataChanged={handleDataChanged}
+					onUnauthorized={() => {
+						if (isCurrentView(current)) {
+							handleTrackingAccessError(current, 401, 'Sua sessão expirou.');
+						}
+					}}
+					onUnreadChange={(count) => {
+						if (isCurrentView(current)) unreadCount = count;
+					}}
+					onDataChanged={() => handleDataChanged(current)}
 				/>
 			{/if}
 		</div>
 	</div>
 {/if}
 
+{#if confirmation && isCurrentView(confirmation.view)}
+	{#key confirmation}
+		{@const target = confirmation}
+		<RequestOperationModal
+			protocol={target.view.protocol}
+			action={target.action}
+			submitting={isSubmitting}
+			serverError={operationError}
+			onclose={() => closeOperation(target)}
+			onsubmit={(justification) => void confirmOperation(target, justification)}
+			onedit={() => {
+				if (confirmation === target) operationError = null;
+			}}
+		/>
+	{/key}
+{/if}
+
 <style>
+	.right-status {
+		--status-inline-padding: 14px;
+		display: flex;
+		flex-direction: column;
+		align-items: flex-end;
+		gap: var(--spacing-sm);
+		max-width: 100%;
+	}
+
+	.right-status :global(.cancel-trigger) {
+		padding-inline: var(--status-inline-padding);
+		justify-content: flex-end;
+		text-align: right;
+		background: transparent;
+		border-color: transparent;
+		border-radius: var(--radius-md);
+		color: color-mix(in srgb, var(--status-red) 65%, var(--text-color-primary));
+		font: var(--label);
+	}
+
+	.right-status :global(.cancel-trigger:hover:not(:disabled)) {
+		background: var(--status-red-bg);
+		opacity: 1;
+	}
+
+	.reopen-refresh-error {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: var(--spacing-sm);
+		margin-top: var(--spacing-md);
+	}
+
+	.reopen-refresh-error p {
+		margin: 0;
+	}
+
 	.load-state {
 		background: var(--white);
 		border: var(--border-default);
@@ -490,7 +739,7 @@
 	}
 
 	.status-pill {
-		padding: 6px 14px;
+		padding: 6px var(--status-inline-padding);
 		border-radius: var(--radius-md);
 		font-size: 13px;
 		font-weight: 600;
@@ -697,6 +946,15 @@
 
 		.tracking-header {
 			flex-direction: column;
+		}
+
+		.right-status {
+			align-items: flex-start;
+		}
+
+		.right-status.has-cancel {
+			align-self: flex-end;
+			align-items: flex-end;
 		}
 
 		.metadata-row {
