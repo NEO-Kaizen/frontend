@@ -25,12 +25,11 @@ function makeUser(overrides: Partial<SessionUser> = {}): SessionUser {
 		name: 'Usuário Fictício',
 		email: 'usuario@exemplo.br',
 		avatarUrl: null,
-		role: 'Gestor',
 		isRoot: false,
 		mustChangePassword: false,
 		permissions: [{ key: 'request:read', custody: 'all' }],
 		...overrides
-	};
+	} as SessionUser;
 }
 
 function renderTable(profiles: Profile[], user = makeUser(), canManage = true) {
@@ -89,7 +88,7 @@ describe('ProfileTable — ações bloqueadas', () => {
 
 describe('ProfileTable — permissões', () => {
 	it('abre a página de edição pelo ícone de permissões', async () => {
-		const rootUser = makeUser({ isRoot: true, role: 'Admin' });
+		const rootUser = makeUser({ isRoot: true });
 		const { onpermissions } = renderTable(
 			[
 				makeProfile({

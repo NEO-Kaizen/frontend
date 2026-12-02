@@ -46,11 +46,10 @@ function makeUser(permissions: string[]): SessionUser {
 		name: 'Usuário Fictício',
 		email: 'usuario@exemplo.br',
 		avatarUrl: null,
-		role: 'Gestor',
 		isRoot: false,
 		mustChangePassword: false,
 		permissions: permissions.map((key) => ({ key: key as PermissionKey, custody: 'all' }))
-	};
+	} as SessionUser;
 }
 
 function invoke(profileId: string, user: SessionUser, search = '') {
