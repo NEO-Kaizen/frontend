@@ -5,7 +5,7 @@
 	import Button from '$lib/components/Button.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 
-	import type { Profile, ProfileKeyCatalog } from '$lib/types/profile';
+	import type { Profile } from '$lib/types/profile';
 	import type { SessionUser } from '$lib/types/auth';
 	import type { Result } from '$lib/types/result';
 	import { changeProfileStatus } from '$lib/services/profile.service';
@@ -20,10 +20,10 @@
 		user: SessionUser;
 		canManage: boolean;
 		profilesResult: Result<Profile[]> | null;
-		profileKeyCatalogResult: Result<ProfileKeyCatalog> | null;
+	
 	}
 
-	let { user, canManage, profilesResult, profileKeyCatalogResult }: Props = $props();
+	let { user, canManage, profilesResult }: Props = $props();
 	let profilesOverride = $state<Profile[] | null>(null);
 	let profiles = $derived(profileSource());
 	let profileSearchQuery = $state('');

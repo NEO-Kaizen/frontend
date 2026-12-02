@@ -458,7 +458,6 @@
 							user={data.user}
 							canManage={canManageProfiles}
 							profilesResult={data.profilesResult}
-							profileKeyCatalogResult={data.profileKeyCatalogResult}
 						/>
 					{/if}
 				{:else if activeTab === 'usuarios' && canReadUsers}

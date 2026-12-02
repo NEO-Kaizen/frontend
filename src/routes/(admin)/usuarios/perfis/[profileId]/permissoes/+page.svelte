@@ -9,7 +9,7 @@
 	import type { SessionUser } from '$lib/types/auth';
 	import type { Permission, PermissionCustody, PermissionKey } from '$lib/types/permission';
 	import { SELF_SERVICE_KEYS } from '$lib/types/permission';
-	import type { Profile, ProfileKeyCatalog } from '$lib/types/profile';
+	import type { ProfileKeyCatalog } from '$lib/types/profile';
 	import { createProfile, duplicateProfile, updateProfile } from '$lib/services/profile.service';
 	import { permissionLabel } from '$lib/services/profiles/permission-ui';
 	import { custodyLabels, profileDisplayName } from '$lib/utils/profile-labels';
@@ -20,14 +20,11 @@
 		createProfilePayload,
 		duplicateProfileName,
 		expandWithDependencies,
-		dependentsOf,
 		findMissingDependencies,
 		flagRequirementsMet,
 		grantableCustodies,
 		groupCatalogResources,
-		isSelfServiceKey,
 		sameComposition,
-		ungrantableDependencies,
 		updateProfilePayload,
 		validateProfileForm,
 		type SelfServiceKey
@@ -43,12 +40,6 @@
 	const catalog = $derived(data.catalog as ProfileKeyCatalog | null);
 	const user = $derived(data.user as SessionUser | null);
 	const mode = $derived(data.mode);
-	const canEdit = $derived(
-		data.canManage && (mode === 'create' || mode === 'duplicate' || mode === 'edit')
-	);
-
-	const isCreate = $derived(mode === 'create' || mode === 'duplicate');
-
 	const initialProfile = $derived(mode === 'duplicate' ? sourceProfile : profile);
 	const initialName = $derived(initialProfile ? profileDisplayName(initialProfile) : '');
 
@@ -220,48 +211,6 @@
 		else isAssignableMapping = true;
 		saveError = '';
 		return true;
-	}
-
-	function setKeySelected(key: PermissionKey, checked: boolean): void {
-		if (!checked) {
-			const dependents = dependentsOf(key, selectedKeys, catalogKeys);
-			if (dependents.length > 0) {
-				dependencyFeedback = `Remova primeiro as permissões que exigem ${permissionLabel(key)}: ${dependents
-					.map(permissionLabel)
-					.join(', ')}.`;
-				return;
-			}
-			if (lockedByFlags.includes(key)) {
-				dependencyFeedback = 'Exigida pela flag de atribuição do perfil.';
-				return;
-			}
-			dependencyFeedback = '';
-			selectedKeys = selectedKeys.filter((item) => item !== key);
-			removedSelfServiceConfirmed = removedSelfServiceConfirmed.filter((item) => item !== key);
-			return;
-		}
-		const blockedDependencies = ungrantableDependencies(
-			user as SessionUser,
-			key,
-			catalog as ProfileKeyCatalog
-		);
-		if (blockedDependencies.length > 0) {
-			dependencyFeedback = `Não é possível incluir ${permissionLabel(key)}: sua conta não pode conceder ${blockedDependencies
-				.map(permissionLabel)
-				.join(', ')}.`;
-			return;
-		}
-		const nextKeys = expandWithDependencies([...selectedKeys, key], catalogKeys);
-		const included = nextKeys.filter(
-			(candidate) => candidate !== key && !selectedKeys.includes(candidate)
-		);
-		selectedKeys = nextKeys;
-		removedSelfServiceConfirmed = removedSelfServiceConfirmed.filter((item) => item !== key);
-		if (included.length > 0) {
-			dependencyFeedback = `Incluímos automaticamente: ${included.map(permissionLabel).join(', ')}.`;
-		} else {
-			dependencyFeedback = '';
-		}
 	}
 
 	function validate(): boolean {
