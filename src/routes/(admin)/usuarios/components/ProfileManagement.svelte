@@ -1,30 +1,28 @@
 <script lang="ts">
-	import { invalidateAll } from '$app/navigation';
+	import { goto, invalidateAll } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import { onDestroy, tick } from 'svelte';
 	import Button from '$lib/components/Button.svelte';
 	import Icon from '$lib/components/Icon.svelte';
-	import Modal from '$lib/components/Modal.svelte';
-	import type { Profile, ProfileKeyCatalog } from '$lib/types/profile';
+
+	import type { Profile } from '$lib/types/profile';
 	import type { SessionUser } from '$lib/types/auth';
 	import type { Result } from '$lib/types/result';
 	import { changeProfileStatus } from '$lib/services/profile.service';
 	import { sameComposition } from '$lib/services/profiles/profile-editor.rules';
 	import { profileStatusRestriction } from '$lib/services/profiles/profile-status.service';
 	import { profileDisplayName } from '$lib/utils/profile-labels';
-	import ProfileEditorModal from './ProfileEditorModal.svelte';
 	import ManagementToolbar from './ManagementToolbar.svelte';
 	import ProfileStatusDialog from './ProfileStatusDialog.svelte';
 	import ProfileTable from './ProfileTable.svelte';
-	import type { EditorMode } from './profile-management.types';
 
 	interface Props {
 		user: SessionUser;
 		canManage: boolean;
 		profilesResult: Result<Profile[]> | null;
-		profileKeyCatalogResult: Result<ProfileKeyCatalog> | null;
 	}
 
-	let { user, canManage, profilesResult, profileKeyCatalogResult }: Props = $props();
+	let { user, canManage, profilesResult }: Props = $props();
 	let profilesOverride = $state<Profile[] | null>(null);
 	let profiles = $derived(profileSource());
 	let profileSearchQuery = $state('');
@@ -48,15 +46,7 @@
 					? ''
 					: 'Não foi possível carregar os perfis.'
 	);
-	let catalog = $derived(profileKeyCatalogResult?.ok ? profileKeyCatalogResult.data : null);
-	let catalogError = $derived(
-		profileKeyCatalogResult && !profileKeyCatalogResult.ok
-			? profileKeyCatalogResult.error.message
-			: ''
-	);
 	let isLoading = $state(false);
-	let editorMode = $state<EditorMode | null>(null);
-	let selectedProfile = $state<Profile | null>(null);
 	let pendingStatus = $state<Profile | null>(null);
 	let isChangingStatus = $state(false);
 	let statusError = $state('');
@@ -94,18 +84,6 @@
 		} finally {
 			isLoading = false;
 		}
-	}
-
-	function openEditor(mode: EditorMode, profile: Profile | null = null) {
-		if (!canManage) return;
-		clearSuccessMessage();
-		editorMode = mode;
-		selectedProfile = profile;
-	}
-
-	function closeEditor() {
-		editorMode = null;
-		selectedProfile = null;
 	}
 
 	function openStatus(profile: Profile) {
@@ -164,17 +142,6 @@
 			: null;
 	}
 
-	function handleSaved(message: string, profile: Profile) {
-		profileSearchQuery = '';
-		const nextProfiles = profileSource();
-		profilesOverride = nextProfiles.some((item) => item.id === profile.id)
-			? nextProfiles.map((item) => (item.id === profile.id ? profile : item))
-			: [...nextProfiles, profile];
-		closeEditor();
-		showSuccessMessage(message);
-		void syncPageData();
-	}
-
 	async function confirmStatusChange() {
 		if (!canManage || !pendingStatus) {
 			return;
@@ -212,7 +179,11 @@
 	>
 		{#snippet actions()}
 			{#if canManage}
-				<Button variant="primary" onclick={() => openEditor('create')}>
+				<Button
+					variant="primary"
+					onclick={() =>
+						goto(resolve('/(admin)/usuarios/perfis/[profileId]/permissoes', { profileId: 'novo' }))}
+				>
 					<Icon iconName="addCircle" iconSize="sm" />
 					Criar perfil
 				</Button>
@@ -246,33 +217,29 @@
 				profiles={visibleProfiles}
 				{canManage}
 				{user}
-				onedit={(profile) => openEditor('edit', profile)}
-				onduplicate={(profile) => openEditor('duplicate', profile)}
+				onedit={(profile) =>
+					goto(
+						resolve(`/(admin)/usuarios/perfis/[profileId]/permissoes`, {
+							profileId: profile.id
+						})
+					)}
+				onview={(profile) =>
+					goto(
+						resolve(`/(admin)/usuarios/perfis/[profileId]/permissoes?mode=view`, {
+							profileId: profile.id
+						})
+					)}
+				onduplicate={(profile) =>
+					goto(
+						resolve(`/(admin)/usuarios/perfis/[profileId]/permissoes?duplicate=${profile.id}`, {
+							profileId: 'novo'
+						})
+					)}
 				onstatus={openStatus}
 			/>
 		{/if}
 	</div>
 </section>
-
-{#if editorMode}
-	{#if catalogError || !catalog}
-		<Modal title="Não foi possível abrir o formulário" onclose={closeEditor}>
-			<div class="state error" role="alert">
-				<p>{catalogError || 'Catálogo de permissões indisponível.'}</p>
-				<Button variant="outline" onclick={reloadData}>Tentar novamente</Button>
-			</div>
-		</Modal>
-	{:else}
-		<ProfileEditorModal
-			mode={editorMode}
-			profile={selectedProfile}
-			{catalog}
-			{user}
-			onclose={closeEditor}
-			onsaved={handleSaved}
-		/>
-	{/if}
-{/if}
 
 {#if pendingStatus}
 	<ProfileStatusDialog
