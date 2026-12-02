@@ -6,3 +6,4 @@
 	<h1>Permissoes do perfil</h1>
 	<p>{data.profileId}</p>
 </main>
+<a href=" /usuarios>Voltar</a>
