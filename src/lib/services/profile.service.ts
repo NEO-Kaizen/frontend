@@ -2,6 +2,7 @@ import {
 	changeProfileStatus as changeProfileStatusApi,
 	createProfile as createProfileApi,
 	duplicateProfile as duplicateProfileApi,
+	getProfile as getProfileApi,
 	getProfileKeyCatalog as getProfileKeyCatalogApi,
 	listProfiles as listProfilesApi,
 	updateProfile as updateProfileApi
@@ -35,6 +36,10 @@ async function runProfileOperation<T>(operation: ProfileOperation<T>): Promise<R
 
 export function listProfiles(fetchImpl?: typeof fetch): Promise<Result<Profile[]>> {
 	return runProfileOperation(() => listProfilesApi(fetchImpl));
+}
+
+export function getProfile(id: string, fetchImpl?: typeof fetch): Promise<Result<Profile>> {
+	return runProfileOperation(() => getProfileApi(id, fetchImpl));
 }
 
 export function getProfileKeyCatalog(fetchImpl?: typeof fetch): Promise<Result<ProfileKeyCatalog>> {

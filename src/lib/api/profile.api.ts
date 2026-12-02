@@ -82,3 +82,12 @@ export async function duplicateProfile(
 		body: JSON.stringify(payload)
 	});
 }
+
+export async function getProfile(id: string, fetchImpl?: typeof fetch): Promise<Profile> {
+	if (import.meta.env.DEV && MOCK_DOMAINS && MOCK_DOMAINS.profiles) {
+		const { getProfileMock } = await import('$lib/mocks/profiles.mock');
+		return getProfileMock(id);
+	}
+
+	return apiClient<Profile>(`${PROFILES_PATH}/${encodeURIComponent(id)}`, {}, fetchImpl);
+}

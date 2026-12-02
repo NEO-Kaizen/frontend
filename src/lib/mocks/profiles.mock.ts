@@ -141,6 +141,12 @@ export function getProfileKeyCatalogMock(): ProfileKeyCatalog {
 	return structuredClone(profileCatalog);
 }
 
+export function getProfileMock(id: string): Profile {
+	const profile = profileRecords.find((item) => item.id === id);
+	if (!profile) throw new ApiError(404, 'Perfil nao encontrado.');
+	return structuredClone(profile);
+}
+
 export async function createProfileMock(payload: ProfileCreateInput): Promise<Profile> {
 	const actor = await requireManagePermission();
 	const name = normalizeName(payload.name);
