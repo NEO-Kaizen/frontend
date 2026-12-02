@@ -20,7 +20,6 @@
 		user: SessionUser;
 		canManage: boolean;
 		profilesResult: Result<Profile[]> | null;
-	
 	}
 
 	let { user, canManage, profilesResult }: Props = $props();

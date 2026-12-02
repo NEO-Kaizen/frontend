@@ -155,7 +155,8 @@
 											aria-disabled={!canDuplicate}
 											aria-label={`Duplicar perfil ${displayName}`}
 											aria-describedby={duplicateReason ? duplicateReasonId : undefined}
-											onmouseenter={(event) => showFloatingTooltip(duplicateReason, event.currentTarget)}
+											onmouseenter={(event) =>
+												showFloatingTooltip(duplicateReason, event.currentTarget)}
 											onmouseleave={hideFloatingTooltip}
 											onfocus={(event) => showFloatingTooltip(duplicateReason, event.currentTarget)}
 											onblur={hideFloatingTooltip}
@@ -184,7 +185,8 @@
 											onmouseenter={(event) =>
 												showFloatingTooltip(statusRestriction.tableMessage, event.currentTarget)}
 											onmouseleave={hideFloatingTooltip}
-											onfocus={(event) => showFloatingTooltip(statusRestriction.tableMessage, event.currentTarget)}
+											onfocus={(event) =>
+												showFloatingTooltip(statusRestriction.tableMessage, event.currentTarget)}
 											onblur={hideFloatingTooltip}
 											onclick={() => {
 												if (!statusRestriction.blocked) onstatus(profile);
