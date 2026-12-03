@@ -18,6 +18,7 @@
 		reopenRequest
 	} from '$lib/services/requester-tracking.service';
 	import { countUnreadRequesterItems } from '$lib/services/pendency.service';
+	import { updateRequesterRequest } from '$lib/services/request.service';
 	import { toastState } from '$lib/states/toast.svelte';
 	import type {
 		DetailsState,
@@ -32,8 +33,18 @@
 	import RequestOperationModal from './components/RequestOperationModal.svelte';
 	import RequesterDetails from './components/RequesterDetails.svelte';
 	import RequesterPendencies from './components/RequesterPendencies.svelte';
+	import {
+		applyRequesterFieldChange,
+		isRequesterDraftDirty,
+		toRequesterEditDraft,
+		toRequesterUpdatePayload,
+		validateRequesterEditDraft,
+		validateRequesterEditField,
+		type RequesterEditDraft
+	} from './components/requester-edit-validation';
 
 	let { data }: PageProps = $props();
+	const discardId = $props.id();
 
 	const protocol = $derived(data.protocol);
 	const solicitationMode = $derived(data.solicitationMode);
@@ -78,6 +89,17 @@
 	type TrackingTabId = 'solicitacao' | 'pendencias';
 	let activeTab = $state<TrackingTabId>('solicitacao');
 
+	let isEditMode = $state(false);
+	let draft = $state<RequesterEditDraft | null>(null);
+	let errors = $state<Record<string, string>>({});
+	let isSaving = $state(false);
+	let saveError = $state<string | null>(null);
+	let saveSuccess = $state<string | null>(null);
+	let showDiscardModal = $state(false);
+	let editButton = $state<HTMLButtonElement | null>(null);
+	let discardDialog = $state<HTMLDivElement | null>(null);
+	let discardReturnFocus: HTMLElement | null = null;
+
 	function isCurrentView(candidate: TrackingView): boolean {
 		return (
 			view === candidate &&
@@ -117,6 +139,16 @@
 			!requiresRevalidation
 	);
 	const detailsMode = $derived(tracking?.mode ?? null);
+	const authenticatedDetails = $derived.by(() => {
+		if (details && detailsMode === 'authenticated' && 'operational' in details) return details;
+		return null;
+	});
+	const canEditRequester = $derived(
+		activeTab === 'solicitacao' &&
+			detailsMode === 'authenticated' &&
+			authenticatedDetails?.status === 'Solicitação enviada' &&
+			!isEditMode
+	);
 	const prazoDesejado = $derived(
 		tracking && isAuthenticatedDetails(tracking)
 			? formatDate(tracking.details.operational.desiredDeadline)
@@ -331,6 +363,199 @@
 		activeTab = tab;
 	}
 
+	function clearFieldErrorKeys(path: string): void {
+		const suffix = 'Detail';
+		const keys = path.endsWith(suffix)
+			? [path, path.slice(0, -suffix.length)]
+			: [path, `${path}${suffix}`];
+		if (!keys.some((key) => key in errors)) return;
+		const next = { ...errors };
+		for (const key of keys) delete next[key];
+		errors = next;
+	}
+
+	function focusFirstEditorField(): void {
+		void tick().then(() => {
+			document
+				.querySelector<HTMLElement>('#requester-details input, #requester-details textarea')
+				?.focus({ preventScroll: true });
+		});
+	}
+
+	async function focusFirstInvalidField(): Promise<void> {
+		await tick();
+		document
+			.querySelector<HTMLElement>('#requester-details [aria-invalid="true"]')
+			?.focus({ preventScroll: false });
+	}
+
+	function handleEdit(): void {
+		if (
+			!authenticatedDetails ||
+			authenticatedDetails.status !== 'Solicitação enviada' ||
+			isEditMode ||
+			isSaving
+		)
+			return;
+
+		draft = toRequesterEditDraft(authenticatedDetails);
+		errors = {};
+		saveError = null;
+		saveSuccess = null;
+		isEditMode = true;
+		focusFirstEditorField();
+	}
+
+	function exitEditMode(): void {
+		isEditMode = false;
+		draft = null;
+		errors = {};
+		saveError = null;
+		showDiscardModal = false;
+		void tick().then(() => editButton?.focus({ preventScroll: true }));
+	}
+
+	function handleCancel(): void {
+		if (!isEditMode || isSaving) return;
+
+		if (draft && authenticatedDetails && isRequesterDraftDirty(draft, authenticatedDetails)) {
+			discardReturnFocus =
+				document.activeElement instanceof HTMLElement ? document.activeElement : null;
+			saveError = null;
+			showDiscardModal = true;
+			return;
+		}
+
+		exitEditMode();
+	}
+
+	function keepEditing(): void {
+		showDiscardModal = false;
+		void tick().then(() => {
+			if (discardReturnFocus?.isConnected) discardReturnFocus.focus({ preventScroll: true });
+			discardReturnFocus = null;
+		});
+	}
+
+	function discardChanges(): void {
+		discardReturnFocus = null;
+		exitEditMode();
+	}
+
+	function handleDiscardKeydown(event: KeyboardEvent): void {
+		if (!showDiscardModal) return;
+
+		if (event.key === 'Escape') {
+			event.preventDefault();
+			keepEditing();
+			return;
+		}
+
+		if (event.key !== 'Tab' || !discardDialog) return;
+
+		const focusable = Array.from(
+			discardDialog.querySelectorAll<HTMLElement>('button:not(:disabled), [href], [tabindex]')
+		).filter((element) => element.getClientRects().length > 0);
+		if (focusable.length === 0) {
+			event.preventDefault();
+			discardDialog.focus();
+			return;
+		}
+
+		const first = focusable[0];
+		const last = focusable.at(-1);
+		const active = document.activeElement;
+		const outside = !discardDialog.contains(active);
+		if (event.shiftKey && (active === first || outside)) {
+			event.preventDefault();
+			last?.focus();
+		} else if (!event.shiftKey && (active === last || outside)) {
+			event.preventDefault();
+			first?.focus();
+		}
+	}
+
+	function handleFieldChange(path: string, value: string): void {
+		if (!draft || !isEditMode || isSaving) return;
+		applyRequesterFieldChange(draft, path, value);
+		clearFieldErrorKeys(path);
+		saveError = null;
+	}
+
+	function handleFieldBlur(path: string): void {
+		if (!draft || !isEditMode || isSaving) return;
+
+		const fieldErrors = validateRequesterEditField(draft, path);
+		const suffix = 'Detail';
+		const keys = path.endsWith(suffix)
+			? [path, path.slice(0, -suffix.length)]
+			: [path, `${path}${suffix}`];
+		const next = { ...errors };
+		for (const key of keys) delete next[key];
+		Object.assign(next, fieldErrors);
+		errors = next;
+	}
+
+	async function handleSave(): Promise<void> {
+		if (!draft || !authenticatedDetails || !isEditMode || isSaving || !view) return;
+		const current = view;
+
+		const validation = validateRequesterEditDraft(draft);
+		errors = validation;
+		if (Object.keys(validation).length > 0) {
+			saveError = 'Verifique os campos destacados antes de salvar.';
+			await focusFirstInvalidField();
+			return;
+		}
+
+		isSaving = true;
+		saveError = null;
+		saveSuccess = null;
+
+		try {
+			const result = await updateRequesterRequest(
+				protocol,
+				toRequesterUpdatePayload(draft, authenticatedDetails)
+			);
+			if (!isCurrentView(current)) return;
+
+			if (!result.ok) {
+				const message = result.error.message || 'Não foi possível salvar as alterações.';
+				saveError = message;
+				toastState.add(message, 'error');
+				return;
+			}
+
+			exitEditMode();
+			saveSuccess = 'Alterações salvas com sucesso.';
+			toastState.add(saveSuccess, 'success');
+			await loadDetails(current, true);
+			if (!isCurrentView(current)) return;
+			await tick();
+			if (isCurrentView(current)) editButton?.focus({ preventScroll: true });
+		} catch {
+			if (isCurrentView(current)) {
+				const message = 'Não foi possível salvar as alterações. Tente novamente.';
+				saveError = message;
+				toastState.add(message, 'error');
+			}
+		} finally {
+			if (isCurrentView(current)) isSaving = false;
+		}
+	}
+
+	$effect(() => {
+		if (!showDiscardModal) return;
+
+		document.getElementById(`${discardId}-continue`)?.focus();
+		const previousOverflow = document.body.style.overflow;
+		document.body.style.overflow = 'hidden';
+
+		return () => {
+			document.body.style.overflow = previousOverflow;
+		};
+	});
+
 	$effect(() => {
 		const current = { protocol, viewer, viaSession };
 		untrack(() => {
@@ -350,6 +575,14 @@
 			detailsErrorStatus = undefined;
 			unreadCount = 0;
 			activeTab = 'solicitacao';
+			isEditMode = false;
+			draft = null;
+			errors = {};
+			isSaving = false;
+			saveError = null;
+			saveSuccess = null;
+			showDiscardModal = false;
+			discardReturnFocus = null;
 			identity = current.viaSession ? null : loadRequesterIdentity(current.protocol);
 			const mustValidate = !current.viaSession && !identity;
 			accessState = mustValidate ? 'validation-required' : 'checking';
@@ -539,11 +772,42 @@
 					</span>
 				{/if}
 			</button>
+			{#if canEditRequester}
+				<button
+					type="button"
+					bind:this={editButton}
+					class="tab-item edit-trigger"
+					title="Editar informações da solicitação"
+					disabled={isSaving}
+					onclick={handleEdit}
+				>
+					<Icon iconName="edit" iconSize="sm" />
+					<span>Editar</span>
+				</button>
+			{/if}
 		</div>
+
+		{#if saveError}
+			<p class="save-feedback save-error" role="alert">{saveError}</p>
+		{/if}
+		{#if saveSuccess && !isEditMode}
+			<p class="save-feedback save-success" role="status">{saveSuccess}</p>
+		{/if}
 
 		<div id="tracking-panel" role="tabpanel" aria-labelledby={tabLabelId}>
 			{#if activeTab === 'solicitacao'}
-				<RequesterDetails {details} mode={detailsMode} />
+				<RequesterDetails
+					{details}
+					mode={detailsMode}
+					isEditMode={isEditMode}
+					{draft}
+					{errors}
+					onFieldChange={handleFieldChange}
+					onFieldBlur={handleFieldBlur}
+					onSave={() => void handleSave()}
+					onCancel={handleCancel}
+					{isSaving}
+				/>
 			{:else}
 				<RequesterPendencies
 					{protocol}
@@ -578,6 +842,45 @@
 			}}
 		/>
 	{/key}
+{/if}
+
+<svelte:window onkeydown={handleDiscardKeydown} />
+
+{#if showDiscardModal}
+	<!-- svelte-ignore a11y_click_events_have_key_events -->
+	<div class="discard-overlay" role="presentation" onclick={keepEditing}>
+		<div
+			bind:this={discardDialog}
+			class="discard-dialog"
+			role="alertdialog"
+			aria-modal="true"
+			aria-labelledby={`${discardId}-title`}
+			aria-describedby={`${discardId}-description`}
+			tabindex="-1"
+			onclick={(event) => event.stopPropagation()}
+		>
+			<h2 id={`${discardId}-title`}>Descartar alterações?</h2>
+			<p id={`${discardId}-description`}>
+				Há alterações não salvas. Deseja descartá-las e sair do modo de edição?
+			</p>
+			<div class="discard-actions">
+				<Button
+					id={`${discardId}-continue`}
+					variant="outline-neutral"
+					onclick={keepEditing}
+				>
+					Continuar editando
+				</Button>
+				<Button
+					id={`${discardId}-discard`}
+					class="discard-confirm"
+					onclick={discardChanges}
+				>
+					Descartar alterações
+				</Button>
+			</div>
+		</div>
+	</div>
 {/if}
 
 <style>
@@ -887,6 +1190,84 @@
 		background: var(--primary-color);
 		color: var(--on-primary);
 		border-color: var(--primary-color);
+	}
+
+	.edit-trigger {
+		margin-left: auto;
+	}
+
+	.tab-item:disabled {
+		opacity: 0.6;
+		cursor: not-allowed;
+	}
+
+	.tab-item:disabled:hover {
+		background: transparent;
+	}
+
+	.save-feedback {
+		margin: 0;
+		padding: 10px 14px;
+		border-radius: var(--radius-sm);
+		font-family: var(--font-inter);
+		font-size: 13px;
+		font-weight: 600;
+	}
+
+	.save-error {
+		background-color: var(--status-red-bg);
+		color: var(--status-red);
+	}
+
+	.save-success {
+		background-color: var(--status-green-bg);
+		color: var(--status-green);
+	}
+
+	.discard-overlay {
+		position: fixed;
+		inset: 0;
+		z-index: 80;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		padding: var(--spacing-md);
+		background-color: rgba(15, 26, 42, 0.55);
+	}
+
+	.discard-dialog {
+		width: 100%;
+		max-width: 440px;
+		padding: var(--spacing-lg);
+		background-color: var(--white);
+		border-radius: var(--radius-md);
+		box-shadow: var(--regular-shadow);
+	}
+
+	.discard-dialog h2 {
+		margin: 0 0 var(--spacing-sm);
+		font: var(--h3);
+		color: var(--heading-color);
+	}
+
+	.discard-dialog p {
+		margin: 0;
+		font: var(--paragrafo);
+		color: var(--text-color-primary);
+	}
+
+	.discard-actions {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: flex-end;
+		gap: var(--spacing-sm);
+		margin-top: var(--spacing-lg);
+	}
+
+	.discard-actions :global(.discard-confirm) {
+		background: color-mix(in srgb, var(--status-red) 65%, var(--rich-black));
+		border-color: transparent;
+		color: var(--on-dark);
 	}
 
 	.tab-badge {

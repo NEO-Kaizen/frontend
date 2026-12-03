@@ -26,6 +26,8 @@ import type {
 	RequestStatus,
 	RequestSummary,
 	UpdateInternalRequestPayload,
+	UpdateRequesterRequestPayload,
+	RequesterUpdateResponse,
 	UpdateStatusRequest,
 	UpdateStatusResponse
 } from '$lib/types/request';
@@ -1711,6 +1713,80 @@ export function updateInternalRequestMock(
 	detail.complementary = payload.complementary ? structuredClone(payload.complementary) : undefined;
 	detail.lastUpdate = new Date().toISOString();
 	return delay(MOCK_LATENCY_MS).then(() => structuredClone(detail));
+}
+
+// Comparação estrutural simples: ignora a ordem das chaves e campos ausentes
+// com valor `undefined` (equivalentes no payload opcional).
+function isSameBlockValue(current: unknown, next: unknown): boolean {
+	if (current === next) return true;
+	if (typeof current !== 'object' || current === null) return false;
+	if (typeof next !== 'object' || next === null) return false;
+
+	if (Array.isArray(current) || Array.isArray(next)) {
+		if (!Array.isArray(current) || !Array.isArray(next)) return false;
+		return (
+			current.length === next.length &&
+			current.every((item, index) => isSameBlockValue(item, next[index]))
+		);
+	}
+
+	const currentEntries = Object.entries(current as Record<string, unknown>).filter(
+		([, value]) => value !== undefined
+	);
+	const nextEntries = Object.entries(next as Record<string, unknown>).filter(
+		([, value]) => value !== undefined
+	);
+	if (currentEntries.length !== nextEntries.length) return false;
+
+	return currentEntries.every(([key, value]) =>
+		isSameBlockValue(value, (next as Record<string, unknown>)[key])
+	);
+}
+
+export function updateRequesterRequestMock(
+	protocol: string,
+	payload: UpdateRequesterRequestPayload
+): Promise<RequesterUpdateResponse> {
+	const normalized = protocol.toLowerCase().trim();
+	const detail = mockInternalRequestDetails.find(
+		(d) => d.protocol.toLowerCase().trim() === normalized
+	);
+	if (!detail) {
+		return Promise.reject(new ApiError(404, 'Solicitação não encontrada.'));
+	}
+
+	const currentRequester = {
+		area: detail.requester.area,
+		department: detail.requester.department,
+		manager: detail.requester.manager,
+		additionalContact: detail.requester.additionalContact
+	};
+	const nextRequester = {
+		area: payload.requester.area,
+		department: payload.requester.department,
+		manager: payload.requester.manager,
+		additionalContact: payload.requester.additionalContact
+	};
+
+	const unchanged =
+		isSameBlockValue(currentRequester, nextRequester) &&
+		isSameBlockValue(detail.demand, payload.demand) &&
+		isSameBlockValue(detail.operational, payload.operational) &&
+		isSameBlockValue(detail.complementary, payload.complementary);
+	if (unchanged) {
+		return Promise.resolve({ protocol: detail.protocol, updated: false });
+	}
+
+	detail.requester = {
+		...structuredClone(detail.requester),
+		...structuredClone(payload.requester)
+	};
+	detail.demand = structuredClone(payload.demand);
+	detail.operational = structuredClone(payload.operational);
+	detail.complementary = payload.complementary ? structuredClone(payload.complementary) : undefined;
+	detail.lastUpdate = new Date().toISOString();
+
+	return Promise.resolve({ protocol: detail.protocol, updated: true });
 }
 
 export async function createTriageMock(
