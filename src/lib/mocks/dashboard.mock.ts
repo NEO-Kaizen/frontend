@@ -17,9 +17,12 @@ import { ApiError } from '$lib/types/result';
 // fictícios e gerados de forma determinística a partir de uma semente; os
 // indicadores são calculados como o backend deve calcular.
 
-// Alterna entre "SLA implementado" e "SLA não configurado" (o SLA está em
-// desenvolvimento por outro time; até lá o backend retorna `sla: null`).
-const MOCK_SLA_ENABLED = true;
+// Toggle manual do SLA no mock. O SLA está em desenvolvimento por outro time
+// e, até lá, o backend retorna `sla: null`.
+// - `true`: simula o SLA implementado (bloco SLA, atrasadas e janela de alerta).
+// - `false`: reproduz o backend atual ("SLA não configurado", valores `null`).
+// Altere aqui e recarregue a página com mocks ligados (`MOCKS_ENABLED`).
+const MOCK_IS_SLA_ENABLED = true;
 const MOCK_REQUEST_COUNT = 160;
 const MOCK_HISTORY_DAYS = 210;
 const MOCK_SEED = 20261129;
@@ -151,11 +154,11 @@ export async function getDashboardMock(query: DashboardQuery): Promise<Dashboard
 			granularity
 		},
 		settings: {
-			slaAlertWindowMs: MOCK_SLA_ENABLED ? SLA_ALERT_WINDOW_MS : null,
+			slaAlertWindowMs: MOCK_IS_SLA_ENABLED ? SLA_ALERT_WINDOW_MS : null,
 			inactivityThresholdMs: INACTIVITY_THRESHOLD_MS
 		},
 		overview: buildOverview(indicatorRequests, period),
-		sla: MOCK_SLA_ENABLED ? buildSla(indicatorRequests, period) : null,
+		sla: MOCK_IS_SLA_ENABLED ? buildSla(indicatorRequests, period) : null,
 		serviceTimes: buildServiceTimes(indicatorRequests, period),
 		operational: buildOperational(indicatorRequests, period),
 		strategic: {
@@ -281,7 +284,7 @@ function matchesSituation(
 	if (!situation) return true;
 	if (situation === 'open') return isPendingAt(request, now);
 	if (situation === 'closed') return !isPendingAt(request, now);
-	if (situation === 'overdue') return MOCK_SLA_ENABLED && isOverdueAt(request, now);
+	if (situation === 'overdue') return MOCK_IS_SLA_ENABLED && isOverdueAt(request, now);
 	return isPendingAt(request, now) && !isAssignedAt(request, now);
 }
 
@@ -294,7 +297,7 @@ function buildSummary(now: number): DashboardApiResponse['summary'] {
 		total: requests.length,
 		open: open.length,
 		closed: requests.length - open.length,
-		overdue: MOCK_SLA_ENABLED
+		overdue: MOCK_IS_SLA_ENABLED
 			? requests.filter((request) => isOverdueAt(request, now)).length
 			: null,
 		unassigned: open.filter((request) => !isAssignedAt(request, now)).length
@@ -306,7 +309,7 @@ function buildOverview(items: MockDashboardRequest[], period: MockPeriod): Dashb
 		created: items.filter((request) => isInPeriod(request.createdAt, period)).length,
 		completed: items.filter((request) => isInPeriod(getCompletedAt(request, period.endAt), period))
 			.length,
-		overdue: MOCK_SLA_ENABLED
+		overdue: MOCK_IS_SLA_ENABLED
 			? items.filter((request) => isOverdueAt(request, period.endAt)).length
 			: null
 	};
@@ -560,7 +563,7 @@ function createMockRequest(random: () => number, now: number): MockDashboardRequ
 		statusHistory,
 		firstAssignedAt: firstAssignedAt !== null && firstAssignedAt <= now ? firstAssignedAt : null,
 		firstResponseAt: firstResponseAt !== null && firstResponseAt <= now ? firstResponseAt : null,
-		dueAt: MOCK_SLA_ENABLED && slaDuration !== null ? createdAt + slaDuration : null,
+		dueAt: MOCK_IS_SLA_ENABLED && slaDuration !== null ? createdAt + slaDuration : null,
 		activityAt
 	};
 }

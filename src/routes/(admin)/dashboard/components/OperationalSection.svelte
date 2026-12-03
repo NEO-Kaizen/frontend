@@ -2,7 +2,7 @@
 	import DashboardStatGroup from '$lib/components/dashboard/DashboardStatGroup.svelte';
 	import type { DashboardOperationalMetrics, DashboardSettings } from '$lib/types/dashboard';
 	import type { MetricItem } from '$lib/types/metrics';
-	import { formatAverageDuration, formatCount, formatRate } from '$lib/utils/dashboard-format';
+	import { formatOptionalDuration, formatCount, formatRate } from '$lib/utils/dashboard-format';
 
 	// Diagnóstico operacional: situação ao final do período selecionado.
 	interface Props {
@@ -40,7 +40,7 @@
 			value: formatCount(operational.stale),
 			iconName: 'pending',
 			tone: 'danger',
-			description: `Abertas sem nenhuma atualização há mais de ${formatAverageDuration(settings.inactivityThresholdMs)}.`
+			description: `Abertas sem nenhuma atualização há mais de ${formatOptionalDuration(settings.inactivityThresholdMs)}.`
 		}
 	]);
 </script>

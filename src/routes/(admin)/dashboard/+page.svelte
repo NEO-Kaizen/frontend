@@ -3,8 +3,8 @@
 	import { resolve } from '$app/paths';
 	import { navigating, page } from '$app/state';
 	import Button from '$lib/components/Button.svelte';
+	import { PRIORITY_SEVERITY_ORDER } from '$lib/constants/dashboard';
 	import { getThemeMode } from '$lib/states/theme.svelte';
-	import type { DashboardPriorityMetric } from '$lib/types/dashboard';
 	import type { PageProps } from './$types';
 	import CurrentSituationSection from './components/CurrentSituationSection.svelte';
 	import OperationalSection from './components/OperationalSection.svelte';
@@ -113,14 +113,6 @@
 		};
 	});
 
-	const priorityOrder: Record<DashboardPriorityMetric['label'], number> = {
-		Crítica: 0,
-		Alta: 1,
-		Média: 2,
-		Baixa: 3,
-		'Não priorizada': 4
-	};
-
 	const situationLabels = {
 		open: 'Abertas',
 		closed: 'Encerradas',
@@ -131,7 +123,8 @@
 	const priorityFilterOptions = $derived.by(() =>
 		dashboard
 			? [...dashboard.filterOptions.priorities].sort(
-					(left, right) => priorityOrder[left.label] - priorityOrder[right.label]
+					(left, right) =>
+						PRIORITY_SEVERITY_ORDER[left.label] - PRIORITY_SEVERITY_ORDER[right.label]
 				)
 			: []
 	);

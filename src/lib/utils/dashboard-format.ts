@@ -44,8 +44,9 @@ export function formatRate(rate: number | null): string {
 	return rate === null ? EMPTY_VALUE : rateFormatter.format(rate);
 }
 
-// Milissegundos → "2 d 3 h 15 min" (mesmo formato do tempo por status).
-export function formatAverageDuration(milliseconds: number | null): string {
+// Milissegundos → "2 d 3 h 15 min" (mesmo formato do tempo por status); `null` → EMPTY_VALUE.
+// Usado para médias e também para limites configurados (janela de SLA, inatividade).
+export function formatOptionalDuration(milliseconds: number | null): string {
 	return milliseconds === null ? EMPTY_VALUE : formatDuration(milliseconds);
 }
 

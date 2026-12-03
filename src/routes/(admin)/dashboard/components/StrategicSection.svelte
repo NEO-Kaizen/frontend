@@ -4,6 +4,7 @@
 	import DashboardPanel from '$lib/components/dashboard/DashboardPanel.svelte';
 	import DashboardSection from '$lib/components/dashboard/DashboardSection.svelte';
 	import DashboardSeriesChart from '$lib/components/dashboard/DashboardSeriesChart.svelte';
+	import { PRIORITY_SEVERITY_ORDER } from '$lib/constants/dashboard';
 	import type {
 		DashboardGranularity,
 		DashboardPriorityMetric,
@@ -22,14 +23,6 @@
 	}
 
 	let { strategic, granularity, palette }: Props = $props();
-
-	const PRIORITY_ORDER: Record<DashboardPriorityMetric['label'], number> = {
-		Crítica: 0,
-		Alta: 1,
-		Média: 2,
-		Baixa: 3,
-		'Não priorizada': 4
-	};
 
 	const statusColors = $derived<Record<DashboardStatusTone, string>>({
 		error: palette.statuses.error.color,
@@ -52,7 +45,7 @@
 
 	const prioritiesBySeverity = $derived(
 		[...strategic.priorityCreated].sort(
-			(left, right) => PRIORITY_ORDER[left.label] - PRIORITY_ORDER[right.label]
+			(left, right) => PRIORITY_SEVERITY_ORDER[left.label] - PRIORITY_SEVERITY_ORDER[right.label]
 		)
 	);
 

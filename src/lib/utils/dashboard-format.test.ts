@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	EMPTY_VALUE,
-	formatAverageDuration,
+	formatOptionalDuration,
 	formatCount,
 	formatGranularityLabel,
 	formatPeriodLabel,
@@ -16,7 +16,7 @@ describe('formatação dos indicadores do dashboard', () => {
 		it.each([
 			['contagem', formatCount],
 			['taxa', formatRate],
-			['duração média', formatAverageDuration]
+			['duração opcional', formatOptionalDuration]
 		])('exibe "—" para %s nula, nunca zero', (_label, format) => {
 			expect(format(null)).toBe(EMPTY_VALUE);
 		});
@@ -34,8 +34,8 @@ describe('formatação dos indicadores do dashboard', () => {
 	});
 
 	it('formata durações médias no mesmo padrão do tempo por status', () => {
-		expect(formatAverageDuration(0)).toBe('0 min');
-		expect(formatAverageDuration(51 * HOUR_MS)).toBe('2 d 3 h');
+		expect(formatOptionalDuration(0)).toBe('0 min');
+		expect(formatOptionalDuration(51 * HOUR_MS)).toBe('2 d 3 h');
 	});
 
 	describe('rótulos de período', () => {

@@ -5,7 +5,7 @@
 	import type { DashboardIndicators } from '$lib/types/dashboard';
 	import type { MetricItem } from '$lib/types/metrics';
 	import {
-		formatAverageDuration,
+		formatOptionalDuration,
 		formatCount,
 		formatPeriodRange,
 		formatRate
@@ -50,7 +50,7 @@
 	const alertWindowText = $derived(
 		indicators.settings.slaAlertWindowMs === null
 			? 'dentro da janela de alerta do SLA'
-			: `em até ${formatAverageDuration(indicators.settings.slaAlertWindowMs)}`
+			: `em até ${formatOptionalDuration(indicators.settings.slaAlertWindowMs)}`
 	);
 
 	const slaMetrics = $derived.by<MetricItem[]>(() => {
@@ -86,21 +86,21 @@
 	const timeMetrics = $derived<MetricItem[]>([
 		{
 			label: 'Atendimento',
-			value: formatAverageDuration(indicators.serviceTimes.averageHandlingMs),
+			value: formatOptionalDuration(indicators.serviceTimes.averageHandlingMs),
 			iconName: 'assignment',
 			tone: 'indigo',
 			description: 'Da primeira atribuição a um responsável até a conclusão.'
 		},
 		{
 			label: 'Primeira resposta',
-			value: formatAverageDuration(indicators.serviceTimes.averageFirstResponseMs),
+			value: formatOptionalDuration(indicators.serviceTimes.averageFirstResponseMs),
 			iconName: 'send',
 			tone: 'blue',
 			description: 'Da criação da solicitação até o registro da triagem.'
 		},
 		{
 			label: 'Resolução',
-			value: formatAverageDuration(indicators.serviceTimes.averageResolutionMs),
+			value: formatOptionalDuration(indicators.serviceTimes.averageResolutionMs),
 			iconName: 'calendarCheck',
 			tone: 'neutral',
 			description: 'Da criação da solicitação até a conclusão.'
