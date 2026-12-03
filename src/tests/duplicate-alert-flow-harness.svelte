@@ -32,8 +32,10 @@
 	>edit</button
 >
 <button type="button" onclick={() => (currentStep = 3)}>step3</button>
+<button type="button" onclick={() => flow.reset()}>reset</button>
 
 <p data-testid="decision">{decision}</p>
+<p data-testid="checking">{flow.isChecking ? 'yes' : 'no'}</p>
 <p data-testid="medium">{flow.hasMediumAlert ? 'yes' : 'no'}</p>
 <p data-testid="dialog">{flow.isDialogOpen ? 'yes' : 'no'}</p>
 <p data-testid="pending">{flow.activePendingStepId ?? ''}</p>

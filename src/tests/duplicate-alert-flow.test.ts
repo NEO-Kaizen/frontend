@@ -102,4 +102,46 @@ describe('createDuplicateAlertFlow', () => {
 		await fireEvent.click(screen.getByRole('button', { name: 'step3' }));
 		expect(screen.getByTestId('medium')).toHaveTextContent('no');
 	});
+
+	it('descarta resposta atrasada após reset durante o POST', async () => {
+		let resolveCheck!: (outcome: DuplicateCheckOutcome) => void;
+		service.checkDemandDuplicates.mockImplementation(
+			() =>
+				new Promise((resolve) => {
+					resolveCheck = resolve;
+				})
+		);
+		render(DuplicateAlertFlowHarness);
+
+		await fireEvent.click(resolveButton());
+		await waitFor(() => expect(screen.getByTestId('checking')).toHaveTextContent('yes'));
+
+		await fireEvent.click(screen.getByRole('button', { name: 'reset' }));
+		expect(screen.getByTestId('checking')).toHaveTextContent('no');
+
+		resolveCheck(medium);
+		await waitFor(() => expect(screen.getByTestId('medium')).toHaveTextContent('no'));
+		expect(screen.getByTestId('dialog')).toHaveTextContent('no');
+	});
+
+	it('descarta resposta atrasada após editar a Demanda durante o POST', async () => {
+		let resolveCheck!: (outcome: DuplicateCheckOutcome) => void;
+		service.checkDemandDuplicates.mockImplementation(
+			() =>
+				new Promise((resolve) => {
+					resolveCheck = resolve;
+				})
+		);
+		render(DuplicateAlertFlowHarness);
+
+		await fireEvent.click(resolveButton());
+		await waitFor(() => expect(screen.getByTestId('checking')).toHaveTextContent('yes'));
+
+		await fireEvent.click(screen.getByRole('button', { name: 'edit' }));
+		resolveCheck(medium);
+
+		await waitFor(() => expect(screen.getByTestId('checking')).toHaveTextContent('no'));
+		expect(screen.getByTestId('medium')).toHaveTextContent('no');
+		expect(screen.getByTestId('dialog')).toHaveTextContent('no');
+	});
 });

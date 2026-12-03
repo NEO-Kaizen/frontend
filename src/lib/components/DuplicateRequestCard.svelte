@@ -8,19 +8,21 @@
 	}
 
 	let { duplicateRequest, titleTag = 'p', variant = 'alert' }: Props = $props();
+
+	const isTracking = $derived(variant === 'tracking');
 </script>
 
-<svelte:element this={titleTag} class="duplicate-title" class:tracking={variant === 'tracking'}>
+<svelte:element this={titleTag} class="duplicate-title" class:tracking={isTracking}>
 	{duplicateRequest.title}
 </svelte:element>
 
 {#if duplicateRequest.summary}
-	<p class="duplicate-summary" class:tracking={variant === 'tracking'}>
+	<p class="duplicate-summary" class:tracking={isTracking}>
 		{duplicateRequest.summary}
 	</p>
 {/if}
 
-<dl class="duplicate-meta" class:tracking={variant === 'tracking'}>
+<dl class="duplicate-meta" class:tracking={isTracking}>
 	<div>
 		<dt>Categoria</dt>
 		<dd>{duplicateRequest.category}</dd>

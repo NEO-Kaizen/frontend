@@ -86,7 +86,8 @@
 	let protocolCopied = $state(false);
 
 	// Alerta de duplicidade (RF16): estado transitório da tela, fora do rascunho
-	// do localStorage. A consulta roda só ao concluir a aba de Demanda.
+	// do localStorage. A consulta roda ao tentar concluir a Demanda; no médio, a
+	// etapa permanece para leitura e o segundo Avançar libera o avanço.
 	const duplicateFlow = createDuplicateAlertFlow({
 		getDemand: () => buildDemandBlock(),
 		isOnDemandStep: () => currentStep === 2

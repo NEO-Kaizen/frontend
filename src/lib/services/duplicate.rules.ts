@@ -22,21 +22,20 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 export function toDuplicateAlertItem(value: unknown): DuplicateAlertItem | null {
 	if (!isRecord(value)) return null;
 
-	const { publicId, title, summary, category, status, period } = value;
+	const hasAllPublicKeys = DUPLICATE_ITEM_KEYS.every((key) => typeof value[key] === 'string');
+	if (!hasAllPublicKeys) return null;
 
-	if (
-		typeof publicId !== 'string' ||
-		typeof title !== 'string' ||
-		typeof summary !== 'string' ||
-		typeof category !== 'string' ||
-		typeof status !== 'string' ||
-		typeof period !== 'string' ||
-		!DUPLICATE_PERIOD_PATTERN.test(period)
-	) {
-		return null;
-	}
+	const period = value.period as string;
+	if (!DUPLICATE_PERIOD_PATTERN.test(period)) return null;
 
-	return { publicId, title, summary, category, status, period };
+	return {
+		publicId: value.publicId as string,
+		title: value.title as string,
+		summary: value.summary as string,
+		category: value.category as string,
+		status: value.status as string,
+		period
+	};
 }
 
 export interface ParsedDuplicateItems {

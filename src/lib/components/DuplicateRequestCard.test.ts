@@ -32,10 +32,10 @@ describe('DuplicateRequestCard', () => {
 	});
 
 	it('não renderiza parágrafo de resumo quando o resumo é vazio', () => {
-		render(DuplicateRequestCard, {
+		const { container } = render(DuplicateRequestCard, {
 			props: { duplicateRequest: { ...duplicateRequest, summary: '' } }
 		});
 
-		expect(screen.queryByText(duplicateRequest.summary)).not.toBeInTheDocument();
+		expect(container.querySelector('.duplicate-summary')).toBeNull();
 	});
 });
