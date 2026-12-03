@@ -5,11 +5,11 @@ import {
 	DUPLICATE_RESPONSES,
 	type DuplicateMockScenario
 } from '../../../src/lib/mocks/duplicate.mock';
-import type { DuplicateAlertItem } from '../../../src/lib/types/duplicate';
+import { DUPLICATE_ITEM_KEYS } from '../../../src/lib/services/duplicate.rules';
 import type { DemandBlock } from '../../../src/lib/types/request';
 import type { RequesterIdentity } from '../../../src/lib/types/requester-tracking';
 
-export { DUPLICATE_ERROR, DUPLICATE_ITEMS, DUPLICATE_RESPONSES };
+export { DUPLICATE_ERROR, DUPLICATE_ITEMS, DUPLICATE_ITEM_KEYS, DUPLICATE_RESPONSES };
 
 export const DUPLICATE_API_URL = process.env.E2E_API_URL ?? 'http://localhost:3000';
 
@@ -39,17 +39,6 @@ export const DUPLICATE_DEMAND: DemandBlock = {
 	expectedResult: 'Conciliação automática com trilha de conferência.',
 	justification: 'Reduzir esforço manual do time financeiro.'
 };
-
-// Allowlist exata do item público — útil para os specs verificarem que nenhum
-// campo interno (Protocolo, score, total etc.) vazou no mock.
-export const DUPLICATE_ITEM_KEYS = [
-	'publicId',
-	'title',
-	'summary',
-	'category',
-	'status',
-	'period'
-] as const satisfies readonly (keyof DuplicateAlertItem)[];
 
 export type DuplicateRouteScenario = DuplicateMockScenario | { body: unknown };
 
