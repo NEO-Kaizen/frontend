@@ -232,10 +232,12 @@
 		/>
 	</form>
 
-	<a class="sidebar__cta" href={NEW_REQUEST_PATH} onclick={onClose}>
-		<Icon iconName="addCircle" iconSize="md" />
-		<span class="sidebar__cta-label">Nova Solicitação</span>
-	</a>
+	{#if !currentUser || has('request:create', currentUser)}
+		<a class="sidebar__cta" href={NEW_REQUEST_PATH} onclick={onClose}>
+			<Icon iconName="addCircle" iconSize="md" />
+			<span class="sidebar__cta-label">Nova Solicitação</span>
+		</a>
+	{/if}
 
 	<div class="sidebar__divider"></div>
 
