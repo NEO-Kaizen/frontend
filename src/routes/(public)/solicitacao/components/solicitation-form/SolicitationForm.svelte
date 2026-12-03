@@ -89,7 +89,7 @@
 	// do localStorage. A consulta roda só ao concluir a aba de Demanda.
 	const duplicateFlow = createDuplicateAlertFlow({
 		getDemand: () => buildDemandBlock(),
-		getCurrentStep: () => currentStep
+		isOnDemandStep: () => currentStep === 2
 	});
 
 	let copyTimeout: ReturnType<typeof setTimeout> | undefined;
@@ -298,7 +298,7 @@
 		}
 
 		if (currentStep === 2) {
-			const decision = await duplicateFlow.ensureCanAdvance();
+			const decision = await duplicateFlow.resolveAdvanceDecision();
 			if (decision !== 'advance') return;
 
 			const destination = duplicateFlow.activePendingStepId;
@@ -316,7 +316,7 @@
 	}
 
 	function handleCreateDespiteDuplicates(): void {
-		const destination = duplicateFlow.createDespite();
+		const destination = duplicateFlow.acceptDuplicates();
 		advanceAfterDemand(destination);
 	}
 
@@ -344,7 +344,7 @@
 				return;
 			}
 
-			const decision = await duplicateFlow.ensureCanAdvance();
+			const decision = await duplicateFlow.resolveAdvanceDecision();
 			if (decision === 'blocked') {
 				if (!duplicateFlow.isDialogOpen) duplicateFlow.clearPendingDestination();
 				return;
