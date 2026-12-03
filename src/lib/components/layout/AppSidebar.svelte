@@ -54,10 +54,10 @@
 	const homeHref = $derived<NavHref>((getHomePath(currentUser) ?? PUBLIC_HOME_PATH) as NavHref);
 	const canSearchQueue = $derived(has('queue:read', currentUser));
 	const canSearch = $derived(
-    !currentUser ||
-        hasAny(QUEUE_SEARCH_KEYS, currentUser) ||
-        can('request:track', 'own', currentUser)
-);
+		!currentUser ||
+			hasAny(QUEUE_SEARCH_KEYS, currentUser) ||
+			can('request:track', 'own', currentUser)
+	);
 	const userAvatarUrl = $derived(resolveApiAssetUrl(currentUser?.avatarUrl));
 	const isSettingsPage = $derived(page.url.pathname.startsWith(SETTINGS_PATH));
 
@@ -112,17 +112,17 @@
 	let isSearching = $state(false);
 
 	type SearchFeedback = {
-    message: string;
-    canRetry: boolean;
-};
+		message: string;
+		canRetry: boolean;
+	};
 
-let searchError = $state<SearchFeedback | null>(null);
+	let searchError = $state<SearchFeedback | null>(null);
 
-let searchForm = $state<HTMLFormElement | null>(null);
+	let searchForm = $state<HTMLFormElement | null>(null);
 
-function retrySearch() {
-    searchForm?.requestSubmit();
-}
+	function retrySearch() {
+		searchForm?.requestSubmit();
+	}
 
 	// `href` garante reação a qualquer navegação, inclusive quando `search`
 	// deixa de existir na URL. O `$derived` é gravável: a digitação mantém um
@@ -156,12 +156,12 @@ function retrySearch() {
 			const result = await searchRequests(value);
 
 			if (!result.ok) {
-    searchError = {
-        message: result.error.message,
-        canRetry: result.error.retryable ?? false
-    };
-    return;
-}
+				searchError = {
+					message: result.error.message,
+					canRetry: result.error.retryable ?? false
+				};
+				return;
+			}
 
 			if ('protocol' in result.data) {
 				await goto(
@@ -178,14 +178,14 @@ function retrySearch() {
 			// eslint-disable-next-line svelte/no-navigation-without-resolve
 			await goto(`${TRACKING_PATH}?${searchParams.toString()}`);
 			onClose?.();
-		                } catch {
-                        searchError = {
-                                message: 'Não foi possível concluir a busca. Tente novamente.',
-                                canRetry: true
-                        };
-                } finally {
-                        isSearching = false;
-                }
+		} catch {
+			searchError = {
+				message: 'Não foi possível concluir a busca. Tente novamente.',
+				canRetry: true
+			};
+		} finally {
+			isSearching = false;
+		}
 	}
 
 	async function handleLogout() {
@@ -323,42 +323,38 @@ function retrySearch() {
 		</div>
 	</div>
 
-{#if canSearch}
-	<form class="sidebar__search" role="search" bind:this={searchForm} onsubmit={handleSearch}>
-		<button
-			class="sidebar__search-button"
-			type="submit"
-			aria-label="Buscar chamados"
-			disabled={isSearching}
-		>
-			<Icon iconName="search" iconSize="md" />
-		</button>
-		<input
-			class="sidebar__search-input"
-			type="search"
-			name="sidebar-search"
-			placeholder="Buscar chamados..."
-			aria-label="Buscar chamados"
-			bind:value={searchTerm}
-			disabled={isSearching}
-		/>
-	</form>
-	{#if isSearching}
-    <p class="sidebar__search-feedback" role="status" aria-live="polite">
-        Buscando...
-    </p>
-{:else if searchError}
-    <div class="sidebar__search-feedback sidebar__search-feedback--error" role="alert">
-        <span>{searchError.message}</span>
+	{#if canSearch}
+		<form class="sidebar__search" role="search" bind:this={searchForm} onsubmit={handleSearch}>
+			<button
+				class="sidebar__search-button"
+				type="submit"
+				aria-label="Buscar chamados"
+				disabled={isSearching}
+			>
+				<Icon iconName="search" iconSize="md" />
+			</button>
+			<input
+				class="sidebar__search-input"
+				type="search"
+				name="sidebar-search"
+				placeholder="Buscar chamados..."
+				aria-label="Buscar chamados"
+				bind:value={searchTerm}
+				disabled={isSearching}
+			/>
+		</form>
+		{#if isSearching}
+			<p class="sidebar__search-feedback" role="status" aria-live="polite">Buscando...</p>
+		{:else if searchError}
+			<div class="sidebar__search-feedback sidebar__search-feedback--error" role="alert">
+				<span>{searchError.message}</span>
 
-        {#if searchError.canRetry}
-            <button type="button" onclick={retrySearch}>
-                Tentar novamente
-            </button>
-        {/if}
-    </div>
-{/if}
-{/if}
+				{#if searchError.canRetry}
+					<button type="button" onclick={retrySearch}> Tentar novamente </button>
+				{/if}
+			</div>
+		{/if}
+	{/if}
 
 	{#if !currentUser || has('request:create', currentUser)}
 		<a class="sidebar__cta" href={NEW_REQUEST_PATH} onclick={onClose}>
@@ -625,34 +621,34 @@ function retrySearch() {
 	}
 
 	.sidebar__search-feedback {
-    display: flex;
-    flex-direction: column;
-    gap: var(--spacing-xs);
-    padding: var(--spacing-sm);
-    font-size: 12px;
-    color: var(--text-color-secondary);
-}
+		display: flex;
+		flex-direction: column;
+		gap: var(--spacing-xs);
+		padding: var(--spacing-sm);
+		font-size: 12px;
+		color: var(--text-color-secondary);
+	}
 
-.sidebar__search-feedback--error {
-    color: var(--status-red);
-}
+	.sidebar__search-feedback--error {
+		color: var(--status-red);
+	}
 
-.sidebar__search-feedback button {
-    align-self: flex-start;
-    padding: 0;
-    border: none;
-    background: none;
-    color: inherit;
-    font: inherit;
-    font-weight: 600;
-    text-decoration: underline;
-    cursor: pointer;
-}
+	.sidebar__search-feedback button {
+		align-self: flex-start;
+		padding: 0;
+		border: none;
+		background: none;
+		color: inherit;
+		font: inherit;
+		font-weight: 600;
+		text-decoration: underline;
+		cursor: pointer;
+	}
 
-.sidebar__search-feedback button:focus-visible {
-    outline: 2px solid var(--secondary-color);
-    outline-offset: 3px;
-}
+	.sidebar__search-feedback button:focus-visible {
+		outline: 2px solid var(--secondary-color);
+		outline-offset: 3px;
+	}
 
 	/* CTA principal */
 	.sidebar__cta {
