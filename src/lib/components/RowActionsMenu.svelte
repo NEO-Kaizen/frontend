@@ -194,7 +194,8 @@
 		position: fixed;
 		z-index: 1000;
 		min-width: 200px;
-		padding: var(--spacing-xs) 0;
+		/* Inset nas laterais: o hover arredondado do item fica dentro da borda curva. */
+		padding: var(--spacing-xs);
 		background: var(--white);
 		border: var(--border-default);
 		border-radius: var(--radius-md);
@@ -208,6 +209,7 @@
 		width: 100%;
 		padding: var(--spacing-sm) var(--spacing-md);
 		border: none;
+		border-radius: var(--radius-sm);
 		background: transparent;
 		color: var(--text-color-primary);
 		font: var(--paragrafo);
