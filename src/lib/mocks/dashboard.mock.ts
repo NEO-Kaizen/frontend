@@ -1,6 +1,5 @@
 import type {
 	DashboardApiResponse,
-	DashboardCategoryMetric,
 	DashboardCategoryParetoMetric,
 	DashboardFlowPoint,
 	DashboardGranularity,
@@ -53,7 +52,7 @@ const categories = [
 	{ id: 2, name: 'Melhoria de processo' },
 	{ id: 4, name: 'Dashboard ou relatório' },
 	{ id: 5, name: 'Análise de dados' }
-] as const satisfies ReadonlyArray<Omit<DashboardCategoryMetric, 'count'>>;
+] as const satisfies ReadonlyArray<{ id: number; name: string }>;
 
 const priorities = [
 	{ id: 1, label: 'Baixa' },
@@ -88,8 +87,7 @@ type MockFilterKey = 'situation' | 'status' | 'category' | 'priority';
 const FILTERS_BY_AREA = {
 	indicators: ['category', 'priority'],
 	priorityChart: ['situation', 'status', 'category'],
-	categoryPareto: ['situation', 'status', 'priority'],
-	legacyCharts: ['situation', 'status', 'category', 'priority']
+	categoryPareto: ['situation', 'status', 'priority']
 } as const satisfies Record<string, readonly MockFilterKey[]>;
 
 interface MockStatusEntry {
@@ -126,9 +124,6 @@ export async function getDashboardMock(query: DashboardQuery): Promise<Dashboard
 		requests.filter((request) => matchesFilters(request, query, FILTERS_BY_AREA[area], now));
 
 	const indicatorRequests = pick('indicators');
-	const legacyRequests = pick('legacyCharts').filter((request) =>
-		isInPeriod(request.createdAt, period)
-	);
 
 	return {
 		filters: {
@@ -150,10 +145,6 @@ export async function getDashboardMock(query: DashboardQuery): Promise<Dashboard
 			priorities: [...priorities]
 		},
 		summary: buildSummary(now),
-		byStatus: countByStatus(legacyRequests, now),
-		byPriority: countByPriority(legacyRequests),
-		byCategory: countByCategory(legacyRequests),
-		openedOverTime: countOpenedByMonth(legacyRequests),
 		period: {
 			startAt: new Date(period.startAt).toISOString(),
 			endAt: new Date(period.endAt).toISOString(),
@@ -460,22 +451,15 @@ function countByPriority(items: MockDashboardRequest[]): DashboardPriorityMetric
 	}));
 }
 
-function countByCategory(items: MockDashboardRequest[]): DashboardCategoryMetric[] {
+type MockCategoryCount = Omit<DashboardCategoryParetoMetric, 'share' | 'cumulativeShare'>;
+
+function countByCategory(items: MockDashboardRequest[]): MockCategoryCount[] {
 	const counts = new Map<number, number>();
 	for (const request of items) increment(counts, request.categoryId);
 
 	return categories
 		.filter((category) => counts.has(category.id))
 		.map((category) => ({ ...category, count: counts.get(category.id) ?? 0 }));
-}
-
-function countOpenedByMonth(items: MockDashboardRequest[]): DashboardApiResponse['openedOverTime'] {
-	const counts = new Map<string, number>();
-	for (const request of items) increment(counts, toBucketKey(request.createdAt, 'month'));
-
-	return [...counts.entries()]
-		.sort(([left], [right]) => left.localeCompare(right))
-		.map(([period, count]) => ({ period, count }));
 }
 
 // --- Agrupamento temporal (UTC) ---------------------------------------------

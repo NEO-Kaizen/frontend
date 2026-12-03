@@ -49,11 +49,7 @@ const currentFields: Omit<DashboardApiResponse, keyof DashboardIndicators> = {
 		priorityId: null
 	},
 	filterOptions: { statuses: [], categories: [], priorities: [] },
-	summary: { total: 10, open: 4, closed: 6, overdue: null, unassigned: 1 },
-	byStatus: [],
-	byPriority: [],
-	byCategory: [],
-	openedOverTime: []
+	summary: { total: 10, open: 4, closed: 6, overdue: null, unassigned: 1 }
 };
 
 describe('parseDashboardIndicators', () => {

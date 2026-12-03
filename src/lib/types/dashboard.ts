@@ -44,17 +44,6 @@ export interface DashboardFilterOptions {
 	}>;
 }
 
-export interface DashboardCategoryMetric {
-	id: number;
-	name: string;
-	count: number;
-}
-
-export interface DashboardTrendPoint {
-	period: string;
-	count: number;
-}
-
 // Indicadores do RF03 (contrato dashboard-indicators). Datas em ISO 8601 UTC,
 // durações em milissegundos inteiros e taxas entre 0 e 1. Médias e taxas sem
 // denominador chegam como `null` — nunca como 0.
@@ -161,10 +150,6 @@ export interface DashboardResponse {
 	};
 	filterOptions: DashboardFilterOptions;
 	summary: DashboardSummary;
-	byStatus: DashboardStatusMetric[];
-	byPriority: DashboardPriorityMetric[];
-	byCategory: DashboardCategoryMetric[];
-	openedOverTime: DashboardTrendPoint[];
 }
 
 // Série de um gráfico com várias séries (entradas x conclusões) ou combinado

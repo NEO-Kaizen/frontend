@@ -51,10 +51,15 @@ export async function loadDashboard(
 }
 
 function toDashboardResponse(raw: DashboardApiResponse): DashboardResponse {
-	const { period, settings, overview, sla, serviceTimes, operational, strategic, ...current } = raw;
+	const { filters, filterOptions, summary } = raw;
+	const { period, settings, overview, sla, serviceTimes, operational, strategic } = raw;
 
+	// Campos explícitos: os legados que o backend ainda envia (`byStatus`,
+	// `byPriority`, `byCategory`, `openedOverTime`) não seguem para a tela.
 	return {
-		...current,
+		filters,
+		filterOptions,
+		summary,
 		indicators: parseDashboardIndicators({
 			period,
 			settings,
