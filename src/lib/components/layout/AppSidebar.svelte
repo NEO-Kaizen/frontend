@@ -2,11 +2,12 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import AssetImage from '$lib/components/AssetImage.svelte';
 	import Icon from '$lib/components/Icon.svelte';
-	import { getHomePath, has, hasAny } from '$lib/services/access.service';
-	import { PORTAL_ACCESS_KEYS } from '$lib/types/permission';
+	import NotificationBell from '$lib/components/NotificationBell.svelte';
+	import { can, getHomePath, has, hasAny } from '$lib/services/access.service';
+	import { PORTAL_ACCESS_KEYS, QUEUE_SEARCH_KEYS } from '$lib/types/permission';
 	import { logout } from '$lib/services/auth.service';
 	import { searchRequests } from '$lib/services/request.service';
 	import { clearDraft } from '$lib/services/solicitation-draft.service';
@@ -20,6 +21,9 @@
 	}
 
 	let { isOpen = false, onClose }: Props = $props();
+
+	let sidebarElement = $state<HTMLElement | null>(null);
+	let closeButton = $state<HTMLButtonElement | null>(null);
 
 	type NavHref = ReturnType<typeof resolve>;
 
@@ -49,6 +53,11 @@
 	// para visitantes, evitando dois itens ativos com o mesmo destino.
 	const homeHref = $derived<NavHref>((getHomePath(currentUser) ?? PUBLIC_HOME_PATH) as NavHref);
 	const canSearchQueue = $derived(has('queue:read', currentUser));
+	const canSearch = $derived(
+    !currentUser ||
+        hasAny(QUEUE_SEARCH_KEYS, currentUser) ||
+        can('request:track', 'own', currentUser)
+);
 	const userAvatarUrl = $derived(resolveApiAssetUrl(currentUser?.avatarUrl));
 	const isSettingsPage = $derived(page.url.pathname.startsWith(SETTINGS_PATH));
 
@@ -102,6 +111,19 @@
 	let isLoggingOut = $state(false);
 	let isSearching = $state(false);
 
+	type SearchFeedback = {
+    message: string;
+    canRetry: boolean;
+};
+
+let searchError = $state<SearchFeedback | null>(null);
+
+let searchForm = $state<HTMLFormElement | null>(null);
+
+function retrySearch() {
+    searchForm?.requestSubmit();
+}
+
 	// `href` garante reação a qualquer navegação, inclusive quando `search`
 	// deixa de existir na URL. O `$derived` é gravável: a digitação mantém um
 	// valor temporário até a URL mudar e o campo ser ressincronizado.
@@ -117,6 +139,7 @@
 		if (!value || isSearching) return;
 
 		isSearching = true;
+		searchError = null;
 
 		try {
 			if (canSearchQueue) {
@@ -133,9 +156,12 @@
 			const result = await searchRequests(value);
 
 			if (!result.ok) {
-				console.error(result.error.message);
-				return;
-			}
+    searchError = {
+        message: result.error.message,
+        canRetry: result.error.retryable ?? false
+    };
+    return;
+}
 
 			if ('protocol' in result.data) {
 				await goto(
@@ -152,9 +178,14 @@
 			// eslint-disable-next-line svelte/no-navigation-without-resolve
 			await goto(`${TRACKING_PATH}?${searchParams.toString()}`);
 			onClose?.();
-		} finally {
-			isSearching = false;
-		}
+		                } catch {
+                        searchError = {
+                                message: 'Não foi possível concluir a busca. Tente novamente.',
+                                canRetry: true
+                        };
+                } finally {
+                        isSearching = false;
+                }
 	}
 
 	async function handleLogout() {
@@ -173,9 +204,83 @@
 	}
 
 	const currentYear = new Date().getFullYear();
+
+	const FOCUSABLE_SELECTOR = [
+		'a[href]',
+		'button:not([disabled])',
+		'input:not([disabled])',
+		'select:not([disabled])',
+		'textarea:not([disabled])',
+		'[tabindex]:not([tabindex="-1"])'
+	].join(',');
+
+	function getFocusableElements(): HTMLElement[] {
+		if (!sidebarElement) return [];
+
+		return Array.from(sidebarElement.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
+			(element) =>
+				element.tabIndex >= 0 &&
+				!element.hasAttribute('disabled') &&
+				element.getAttribute('tabindex') !== '-1' &&
+				element.getAttribute('aria-hidden') !== 'true' &&
+				!element.closest('[inert]') &&
+				element.getClientRects().length > 0
+		);
+	}
+
+	function handleTrapKeydown(event: KeyboardEvent) {
+		if (!isOpen || event.key !== 'Tab') return;
+
+		const elements = getFocusableElements();
+
+		if (elements.length === 0) {
+			event.preventDefault();
+			return;
+		}
+
+		const first = elements[0];
+		const last = elements[elements.length - 1];
+		const active = document.activeElement;
+		const isOutside = !sidebarElement?.contains(active);
+
+		if (event.shiftKey) {
+			if (active === first || isOutside) {
+				event.preventDefault();
+				last.focus();
+			}
+			return;
+		}
+
+		if (active === last || isOutside) {
+			event.preventDefault();
+			first.focus();
+		}
+	}
+
+	$effect(() => {
+		if (!isOpen) return;
+
+		void tick().then(() => {
+			if (!isOpen) return;
+
+			const elements = getFocusableElements();
+			const target =
+				closeButton && closeButton.getClientRects().length > 0 ? closeButton : elements[0];
+
+			target?.focus();
+		});
+	});
 </script>
 
-<aside id="app-sidebar" class="sidebar" class:open={isOpen} aria-label="Navegação principal">
+<svelte:window onkeydown={handleTrapKeydown} />
+
+<aside
+	id="app-sidebar"
+	class="sidebar"
+	class:open={isOpen}
+	aria-label="Navegação principal"
+	bind:this={sidebarElement}
+>
 	<div class="sidebar__header">
 		<div class="sidebar__brand-row">
 			<a
@@ -206,13 +311,20 @@
 				</span>
 			</a>
 
-			<button class="sidebar__close" type="button" aria-label="Fechar menu" onclick={onClose}>
+			<button
+				class="sidebar__close"
+				type="button"
+				aria-label="Fechar menu"
+				bind:this={closeButton}
+				onclick={onClose}
+			>
 				<Icon iconName="close" iconSize="md" />
 			</button>
 		</div>
 	</div>
 
-	<form class="sidebar__search" role="search" onsubmit={handleSearch}>
+{#if canSearch}
+	<form class="sidebar__search" role="search" bind:this={searchForm} onsubmit={handleSearch}>
 		<button
 			class="sidebar__search-button"
 			type="submit"
@@ -231,6 +343,22 @@
 			disabled={isSearching}
 		/>
 	</form>
+	{#if isSearching}
+    <p class="sidebar__search-feedback" role="status" aria-live="polite">
+        Buscando...
+    </p>
+{:else if searchError}
+    <div class="sidebar__search-feedback sidebar__search-feedback--error" role="alert">
+        <span>{searchError.message}</span>
+
+        {#if searchError.canRetry}
+            <button type="button" onclick={retrySearch}>
+                Tentar novamente
+            </button>
+        {/if}
+    </div>
+{/if}
+{/if}
 
 	{#if !currentUser || has('request:create', currentUser)}
 		<a class="sidebar__cta" href={NEW_REQUEST_PATH} onclick={onClose}>
@@ -272,16 +400,12 @@
 		<div class="sidebar__divider"></div>
 
 		<div class="sidebar__utilities">
-			<button
-				class="sidebar__utility"
-				type="button"
-				aria-label="Notificações"
-				title="Notificações (em breve)"
-				disabled
-			>
-				<Icon iconName="notifications" iconSize="md" />
-				<span class="sidebar__utility-label">Notificações</span>
-			</button>
+			{#if currentUser}
+				<div class="sidebar__notification">
+					<NotificationBell userId={currentUser.id} />
+					<span class="sidebar__utility-label" aria-hidden="true">Notificações</span>
+				</div>
+			{/if}
 
 			{#if !isSettingsPage}
 				<button
@@ -329,6 +453,7 @@
 			<button
 				class="sidebar__logout"
 				type="button"
+				aria-label="Sair"
 				disabled={isLoggingOut}
 				aria-busy={isLoggingOut}
 				onclick={handleLogout}
@@ -499,6 +624,36 @@
 		color: var(--text-color-secondary);
 	}
 
+	.sidebar__search-feedback {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-xs);
+    padding: var(--spacing-sm);
+    font-size: 12px;
+    color: var(--text-color-secondary);
+}
+
+.sidebar__search-feedback--error {
+    color: var(--status-red);
+}
+
+.sidebar__search-feedback button {
+    align-self: flex-start;
+    padding: 0;
+    border: none;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-weight: 600;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+.sidebar__search-feedback button:focus-visible {
+    outline: 2px solid var(--secondary-color);
+    outline-offset: 3px;
+}
+
 	/* CTA principal */
 	.sidebar__cta {
 		display: flex;
@@ -648,6 +803,18 @@
 	.sidebar__utility:disabled {
 		cursor: default;
 		opacity: 0.55;
+	}
+
+	.sidebar__notification {
+		display: flex;
+		align-items: center;
+		gap: var(--spacing-sm);
+
+		padding: var(--spacing-xs) var(--spacing-md);
+
+		color: var(--text-color-secondary);
+		font: var(--paragrafo);
+		font-size: 14px;
 	}
 
 	.sidebar__user {
@@ -814,7 +981,7 @@
 		display: none;
 	}
 
-	@media (min-width: 1025px) {
+	@media (hover: hover) and (min-width: 1025px) {
 		/* Fixa a sidebar para que a expansão por hover/foco aconteça como
 		   sobreposição, sem reflow do conteúdo. O trilho de 76px é reservado
 		   pelo `padding-left` do `.app-shell`. */
@@ -833,7 +1000,7 @@
 		}
 
 		.sidebar:hover,
-		.sidebar:focus-within {
+		.sidebar:has(:focus-visible) {
 			width: 296px;
 			padding-inline: var(--spacing-lg);
 		}
@@ -854,7 +1021,6 @@
 		.sidebar__hint,
 		.sidebar__utility-label,
 		.sidebar__user-text,
-		.sidebar__logout,
 		.sidebar__copyright,
 		.sidebar__search-input {
 			display: none;
@@ -864,7 +1030,8 @@
 		   para preservar o nome acessível no estado compacto. */
 		.sidebar__cta-label,
 		.sidebar__item-label,
-		.sidebar__admin-access-label {
+		.sidebar__admin-access-label,
+		.sidebar__logout-label {
 			position: absolute;
 			width: 1px;
 			height: 1px;
@@ -887,7 +1054,7 @@
 			background: none;
 		}
 
-		:global([data-theme='dark']) .sidebar:not(:hover):not(:focus-within) .sidebar__search {
+		:global([data-theme='dark']) .sidebar:not(:hover):not(:has(:focus-visible)) .sidebar__search {
 			background: none;
 		}
 
@@ -907,6 +1074,11 @@
 			padding-inline: 0;
 		}
 
+		.sidebar__notification {
+			justify-content: center;
+			padding-inline: 0;
+		}
+
 		.sidebar__user {
 			justify-content: center;
 		}
@@ -919,42 +1091,44 @@
 
 		/* Expansão: restaura o layout completo por cima do conteúdo. */
 		.sidebar:hover .sidebar__header,
-		.sidebar:focus-within .sidebar__header {
+		.sidebar:has(:focus-visible) .sidebar__header {
 			align-items: stretch;
 		}
 
 		.sidebar:hover .sidebar__brand,
-		.sidebar:focus-within .sidebar__brand {
+		.sidebar:has(:focus-visible) .sidebar__brand {
 			justify-content: flex-start;
 		}
 
 		.sidebar:hover .sidebar__logo-collapsed,
-		.sidebar:focus-within .sidebar__logo-collapsed {
+		.sidebar:has(:focus-visible) .sidebar__logo-collapsed {
 			display: none;
 		}
 
 		.sidebar:hover .sidebar__logo-expanded,
-		.sidebar:focus-within .sidebar__logo-expanded {
+		.sidebar:has(:focus-visible) .sidebar__logo-expanded {
 			display: inline-flex;
 		}
 
 		.sidebar:hover .sidebar__section-label,
-		.sidebar:focus-within .sidebar__section-label,
+		.sidebar:has(:focus-visible) .sidebar__section-label,
 		.sidebar:hover .sidebar__hint,
-		.sidebar:focus-within .sidebar__hint,
+		.sidebar:has(:focus-visible) .sidebar__hint,
 		.sidebar:hover .sidebar__copyright,
-		.sidebar:focus-within .sidebar__copyright {
+		.sidebar:has(:focus-visible) .sidebar__copyright {
 			display: block;
 		}
 
 		.sidebar:hover .sidebar__cta-label,
-		.sidebar:focus-within .sidebar__cta-label,
+		.sidebar:has(:focus-visible) .sidebar__cta-label,
 		.sidebar:hover .sidebar__item-label,
-		.sidebar:focus-within .sidebar__item-label,
+		.sidebar:has(:focus-visible) .sidebar__item-label,
 		.sidebar:hover .sidebar__utility-label,
-		.sidebar:focus-within .sidebar__utility-label,
+		.sidebar:has(:focus-visible) .sidebar__utility-label,
 		.sidebar:hover .sidebar__admin-access-label,
-		.sidebar:focus-within .sidebar__admin-access-label {
+		.sidebar:has(:focus-visible) .sidebar__admin-access-label,
+		.sidebar:hover .sidebar__logout-label,
+		.sidebar:has(:focus-visible) .sidebar__logout-label {
 			position: static;
 			display: inline;
 			width: auto;
@@ -966,12 +1140,12 @@
 		}
 
 		.sidebar:hover .sidebar__search-input,
-		.sidebar:focus-within .sidebar__search-input {
+		.sidebar:has(:focus-visible) .sidebar__search-input {
 			display: block;
 		}
 
 		.sidebar:hover .sidebar__search,
-		.sidebar:focus-within .sidebar__search {
+		.sidebar:has(:focus-visible) .sidebar__search {
 			justify-content: flex-start;
 			padding-inline: var(--spacing-sm);
 			border-color: var(--white-gray);
@@ -979,43 +1153,49 @@
 		}
 
 		:global([data-theme='dark']) .sidebar:hover .sidebar__search,
-		:global([data-theme='dark']) .sidebar:focus-within .sidebar__search {
+		:global([data-theme='dark']) .sidebar:has(:focus-visible) .sidebar__search {
 			background-color: var(--surface);
 		}
 
 		.sidebar:hover .sidebar__cta,
-		.sidebar:focus-within .sidebar__cta {
+		.sidebar:has(:focus-visible) .sidebar__cta {
 			width: auto;
 			margin-inline: 0;
 			padding-inline: var(--spacing-md);
 		}
 
 		.sidebar:hover .sidebar__item,
-		.sidebar:focus-within .sidebar__item {
+		.sidebar:has(:focus-visible) .sidebar__item {
 			justify-content: flex-start;
 			padding-inline: var(--spacing-md);
 		}
 
 		.sidebar:hover .sidebar__utility,
-		.sidebar:focus-within .sidebar__utility {
+		.sidebar:has(:focus-visible) .sidebar__utility {
+			justify-content: flex-start;
+			padding-inline: var(--spacing-md);
+		}
+
+		.sidebar:hover .sidebar__notification,
+		.sidebar:has(:focus-visible) .sidebar__notification {
 			justify-content: flex-start;
 			padding-inline: var(--spacing-md);
 		}
 
 		.sidebar:hover .sidebar__user,
-		.sidebar:focus-within .sidebar__user {
+		.sidebar:has(:focus-visible) .sidebar__user {
 			justify-content: flex-start;
 		}
 
 		.sidebar:hover .sidebar__user-text,
-		.sidebar:focus-within .sidebar__user-text,
+		.sidebar:has(:focus-visible) .sidebar__user-text,
 		.sidebar:hover .sidebar__logout,
-		.sidebar:focus-within .sidebar__logout {
+		.sidebar:has(:focus-visible) .sidebar__logout {
 			display: flex;
 		}
 
 		.sidebar:hover .sidebar__admin-access,
-		.sidebar:focus-within .sidebar__admin-access {
+		.sidebar:has(:focus-visible) .sidebar__admin-access {
 			width: auto;
 			margin-inline: 0;
 			padding-inline: var(--spacing-md);

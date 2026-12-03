@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import type { Snippet } from 'svelte';
+	import { tick, type Snippet } from 'svelte';
 
 	import Icon from '$lib/components/Icon.svelte';
 
@@ -20,13 +20,17 @@
 	const showSidebar = $derived(page.url.pathname !== LOGIN_PATH);
 
 	let isSidebarOpen = $state(false);
+	let menuButton = $state<HTMLButtonElement | null>(null);
 
 	function openSidebar() {
 		isSidebarOpen = true;
 	}
 
 	function closeSidebar() {
+		if (!isSidebarOpen) return;
+
 		isSidebarOpen = false;
+		void tick().then(() => menuButton?.focus());
 	}
 
 	function handleKeydown(event: KeyboardEvent) {
@@ -43,7 +47,7 @@
 		<AppSidebar isOpen={isSidebarOpen} onClose={closeSidebar} />
 	{/if}
 
-	<div class="app-shell__main">
+	<div class="app-shell__main" inert={isSidebarOpen}>
 		{#if showSidebar}
 			<div class="app-shell__mobile-bar">
 				<button
@@ -51,6 +55,8 @@
 					type="button"
 					aria-label="Abrir menu"
 					aria-controls="app-sidebar"
+					aria-expanded={isSidebarOpen}
+					bind:this={menuButton}
 					onclick={openSidebar}
 				>
 					<Icon iconName="menu" iconSize="md" />
