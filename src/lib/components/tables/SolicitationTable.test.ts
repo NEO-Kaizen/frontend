@@ -33,7 +33,8 @@ const request: RequestSummary = {
 	priority: 'Média',
 	status: 'Em triagem',
 	assignee: null,
-	requesterName: 'Pessoa Fictícia'
+	requesterName: 'Pessoa Fictícia',
+	requesterAvatarUrl: null
 };
 
 function pageOf(data: RequestSummary[]): PaginatedResponse<RequestSummary> {

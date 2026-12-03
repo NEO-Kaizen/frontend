@@ -369,7 +369,7 @@ export interface RequestSummary {
 	mappingAssigneeName?: string | null;
 	// Foto da conta vinculada ao solicitante. `null` sem conta, sem foto ou na
 	// consulta anônima por e-mail; a tabela usa o avatar padrão do portal.
-	requesterAvatarUrl?: string | null;
+	requesterAvatarUrl: string | null;
 }
 export interface RequestDetail {
 	protocol: string;

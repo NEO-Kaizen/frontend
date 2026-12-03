@@ -55,7 +55,7 @@ export async function getQueueMetricsMock(): Promise<QueueMetricsResponse> {
 }
 
 // Fixtures — dados fictícios do domínio de solicitações, consumidos apenas pelos mocks.
-export type MockRequest = RequestSummary & {
+export type MockRequest = Omit<RequestSummary, 'requesterAvatarUrl'> & {
 	corporateEmail: string;
 	requesterUserId?: string;
 	closureRef?: string;
@@ -607,7 +607,9 @@ function toRequestSummary(request: MockRequest): RequestSummary {
 		priority: request.priority,
 		status: request.status,
 		assignee: request.assignee,
-		requesterName: request.requesterName
+		requesterName: request.requesterName,
+		// Mocks não têm foto de perfil: a tabela exibe as iniciais.
+		requesterAvatarUrl: null
 	};
 }
 
