@@ -51,9 +51,17 @@
 				<div class="stat">
 					<IconBadge iconName={metric.iconName} variant={metric.tone} />
 					<dt class="stat-label">
-						{metric.label}
 						{#if metric.description}
-							<InfoTip label={`Sobre ${metric.label}`} text={metric.description} />
+							{@const lastSpace = metric.label.lastIndexOf(' ')}
+							<!-- A última palavra e o ícone de ajuda quebram juntos. -->
+							{metric.label.slice(0, lastSpace + 1)}<span class="label-end"
+								>{metric.label.slice(lastSpace + 1)}<InfoTip
+									label={`Sobre ${metric.label}`}
+									text={metric.description}
+								/></span
+							>
+						{:else}
+							{metric.label}
 						{/if}
 					</dt>
 					<dd class="stat-value">{metric.value}</dd>
@@ -122,14 +130,21 @@
 		grid-area: icon;
 	}
 
+	/* Bloco com o ícone de ajuda em linha: se o rótulo quebrar, o ícone segue
+	   o fim do texto em vez de virar uma coluna solta à direita. */
 	.stat-label {
 		grid-area: label;
-		display: flex;
-		align-items: center;
-		gap: var(--spacing-xs);
 		min-width: 0;
 		font-size: 0.8125rem;
 		color: var(--text-color-secondary);
+	}
+
+	.label-end {
+		white-space: nowrap;
+	}
+
+	.stat-label :global(.info-tip-container) {
+		margin-left: var(--spacing-xs);
 	}
 
 	.stat-value {
@@ -153,7 +168,7 @@
 		grid-template-areas:
 			'icon label'
 			'icon value';
-		padding: 0 var(--spacing-md);
+		padding: 0 var(--spacing-sm);
 		border-left: var(--border-default);
 	}
 
