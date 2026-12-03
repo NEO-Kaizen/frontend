@@ -5,12 +5,20 @@ import type { PaginatedResponse, RequestSummary } from '$lib/types/request';
 
 vi.mock('$app/state', () => ({
 	page: {
-		data: { portalConfig: { statuses: [] } },
+		data: {
+			portalConfig: { statuses: [] }
+		},
 		url: new URL('http://localhost/')
 	}
 }));
 
-vi.mock('$app/navigation', () => ({ invalidateAll: vi.fn() }));
+const { goto } = vi.hoisted(() => ({ goto: vi.fn() }));
+
+vi.mock('$app/navigation', () => ({ invalidateAll: vi.fn(), goto }));
+
+vi.mock('$lib/utils/api-assets', () => ({
+	resolveApiAssetUrl: (url?: string | null) => url ?? null
+}));
 
 vi.mock('$app/paths', () => ({
 	resolve: (_route: string, params?: Record<string, string>) =>
@@ -121,10 +129,86 @@ describe('SolicitationTable — estados da busca', () => {
 			}
 		});
 
-		expect(screen.getByRole('link', { name: '#MAAT-8K3P-9X2M' })).toHaveAttribute(
-			'href',
-			'/protocolo/MAAT-8K3P-9X2M'
-		);
+		expect(
+			screen.getByRole('link', { name: /Processo fictício.*#MAAT-8K3P-9X2M/ })
+		).toHaveAttribute('href', '/protocolo/MAAT-8K3P-9X2M');
 		expect(screen.queryByText(/Carregando solicitações/)).not.toBeInTheDocument();
+	});
+});
+
+describe('SolicitationTable — layout das linhas', () => {
+	function renderRows(rows: RequestSummary[]) {
+		return render(SolicitationTable, {
+			props: {
+				page: 1,
+				result: { ok: true, data: pageOf(rows) },
+				isFetching: false,
+				onpagechange: vi.fn()
+			}
+		});
+	}
+
+	it('exibe as colunas na nova ordem, sem a coluna MAPEADOR', () => {
+		renderRows([request]);
+
+		const headers = screen.getAllByRole('columnheader').map((th) => th.textContent?.trim());
+		expect(headers).toEqual([
+			'Detalhes',
+			'DATA',
+			'PROCESSO/PROTOCOLO',
+			'SOLICITANTE',
+			'STATUS',
+			'RESPONSÁVEL',
+			'PRIORIDADE'
+		]);
+	});
+
+	it('mostra e oculta o mapeador pelo chevron sem abrir a solicitação', async () => {
+		goto.mockClear();
+		renderRows([{ ...request, mappingAssigneeName: 'Mapeador Fictício' }]);
+
+		const toggle = screen.getByRole('button', {
+			name: 'Ver mapeador da solicitação MAAT-8K3P-9X2M'
+		});
+		expect(toggle).toHaveAttribute('aria-expanded', 'false');
+		expect(screen.queryByText('Mapeador Fictício')).not.toBeInTheDocument();
+
+		await fireEvent.click(toggle);
+		expect(toggle).toHaveAttribute('aria-expanded', 'true');
+		expect(screen.getByText('Mapeador Fictício')).toBeInTheDocument();
+
+		await fireEvent.click(toggle);
+		expect(screen.queryByText('Mapeador Fictício')).not.toBeInTheDocument();
+		expect(goto).not.toHaveBeenCalled();
+	});
+
+	it('indica "Não atribuído" quando não há mapeador', async () => {
+		renderRows([request]);
+
+		await fireEvent.click(screen.getByRole('button', { name: /Ver mapeador/ }));
+		expect(screen.getByText('Não atribuído')).toBeInTheDocument();
+	});
+
+	it('abre a solicitação ao clicar em qualquer ponto da linha', async () => {
+		goto.mockClear();
+		renderRows([request]);
+
+		await fireEvent.click(screen.getByText('Em triagem'));
+		expect(goto).toHaveBeenCalledWith('/protocolo/MAAT-8K3P-9X2M');
+	});
+
+	it('exibe as iniciais do solicitante quando não há foto', () => {
+		renderRows([request]);
+
+		const avatar = screen.getByText('Pessoa Fictícia').closest('.solicitante');
+		expect(avatar?.querySelector('img')).toBeNull();
+		expect(avatar?.querySelector('.avatar')).toHaveTextContent('PF');
+	});
+
+	it('exibe a foto do solicitante quando disponível', () => {
+		renderRows([{ ...request, requesterAvatarUrl: '/uploads/avatars/foto.jpg' }]);
+
+		const row = screen.getByText('Pessoa Fictícia').closest('.solicitante');
+		expect(row?.querySelector('img')).toHaveAttribute('src', '/uploads/avatars/foto.jpg');
 	});
 });
