@@ -155,8 +155,8 @@ describe('SolicitationTable — layout das linhas', () => {
 		expect(headers).toEqual([
 			'Detalhes',
 			'DATA',
-			'PROCESSO/PROTOCOLO',
 			'SOLICITANTE',
+			'PROCESSO/PROTOCOLO',
 			'STATUS',
 			'RESPONSÁVEL',
 			'PRIORIDADE'

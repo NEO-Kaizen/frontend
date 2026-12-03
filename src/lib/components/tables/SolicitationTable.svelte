@@ -98,8 +98,8 @@
 				<tr>
 					<th class="expand-col"><span class="sr-only">Detalhes</span></th>
 					<th class="data-col">DATA</th>
-					<th>PROCESSO/PROTOCOLO</th>
 					<th class="solicitante-col">SOLICITANTE</th>
+					<th>PROCESSO/PROTOCOLO</th>
 					<th class="status-col">STATUS</th>
 					<th class="responsavel-col">RESPONSÁVEL</th>
 					<th class="prioridade-col">PRIORIDADE</th>
@@ -184,13 +184,6 @@
 							</td>
 
 							<td>
-								<a class="row-link" href={resolve(detailRoute, { protocolo: request.protocol })}>
-									<span class="processo">{request.processName}</span>
-									<span class="protocolo">#{request.protocol}</span>
-								</a>
-							</td>
-
-							<td>
 								<div class="solicitante">
 									<!-- Mesmo padrão do UsersTable (Gerenciar Usuários): foto ou iniciais. -->
 									<div class="avatar">
@@ -204,6 +197,13 @@
 										>{request.requesterName}</span
 									>
 								</div>
+							</td>
+
+							<td>
+								<a class="row-link" href={resolve(detailRoute, { protocolo: request.protocol })}>
+									<span class="processo">{request.processName}</span>
+									<span class="protocolo">#{request.protocol}</span>
+								</a>
 							</td>
 
 							<td>
