@@ -29,3 +29,17 @@ e a do app continuam independentes.
 As demais suítes usam `E2E_API_URL` (padrão `http://localhost:3000`), que pode
 apontar para o backend real. A suíte RF16 é excluída do `playwright.config.ts`
 principal e executada pelo `playwright.rf16.config.ts`.
+
+## Decisões do RF16
+
+- **Média inline:** ao concluir a Demanda com confiança média, o formulário
+  permanece na etapa 2 e mostra “Características em comum”; o segundo “Avançar”
+  libera o avanço sem repetir o POST. O alerta é anunciado por `aria-live` e
+  não abre modal.
+- **Salto pelo stepper:** um salto para as etapas 3/4 a partir da etapa 1 passa
+  pela Demanda para validar o bloco e rodar a checagem; o destino é preservado
+  enquanto o alerta daquela Demanda estiver ativo.
+- **Mocks:** `MOCKS_ENABLED` fica `false` (default documentado em
+  `docs/02-Arquitetura-Frontend.md`). As suítes RF16 usam route mocks do
+  Playwright; para desenvolver com mocks de API, ligue o toggle localmente e
+  não commite a mudança.
