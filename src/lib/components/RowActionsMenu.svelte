@@ -39,15 +39,17 @@
 		return Array.from(menu?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? []);
 	}
 
-	async function open(): Promise<void> {
+	// Itens desabilitados continuam focáveis (`aria-disabled`, padrão WAI-ARIA de
+	// menu): o foco sempre entra no menu, então Esc e setas funcionam mesmo quando
+	// a única ação está desabilitada (ex.: /acompanhar anônimo), e o motivo é lido.
+	async function open(focus: 'first' | 'last' = 'first'): Promise<void> {
 		if (!trigger) return;
 		const rect = trigger.getBoundingClientRect();
 		position = { top: rect.bottom + MENU_OFFSET_PX, right: window.innerWidth - rect.right };
 		isOpen = true;
 		await tick();
-		menuItems()
-			.find((item) => !item.disabled)
-			?.focus();
+		const items = menuItems();
+		(focus === 'first' ? items[0] : items.at(-1))?.focus();
 	}
 
 	function close(returnFocus = false): void {
@@ -68,7 +70,7 @@
 	}
 
 	function moveFocus(step: 1 | -1): void {
-		const items = menuItems().filter((item) => !item.disabled);
+		const items = menuItems();
 		if (items.length === 0) return;
 		const current = items.indexOf(document.activeElement as HTMLButtonElement);
 		const next = (current + step + items.length) % items.length;
@@ -87,6 +89,18 @@
 			close(true);
 		} else if (event.key === 'Tab') {
 			close();
+		}
+	}
+
+	// Teclado no gatilho: setas abrem o menu (focando o primeiro/último item) e
+	// Esc fecha mesmo se o foco ainda estiver no botão.
+	function handleTriggerKeydown(event: KeyboardEvent): void {
+		if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+			event.preventDefault();
+			void open(event.key === 'ArrowDown' ? 'first' : 'last');
+		} else if (event.key === 'Escape' && isOpen) {
+			event.preventDefault();
+			close(true);
 		}
 	}
 
@@ -116,6 +130,7 @@
 	aria-busy={busy}
 	disabled={busy}
 	onclick={toggle}
+	onkeydown={handleTriggerKeydown}
 >
 	{#if busy}
 		<span class="spinner" aria-hidden="true"></span>
@@ -141,8 +156,7 @@
 				type="button"
 				role="menuitem"
 				class="menu-item"
-				disabled={action.disabled}
-				aria-disabled={action.disabled}
+				aria-disabled={action.disabled ? 'true' : undefined}
 				title={action.disabled ? action.hint : undefined}
 				onclick={() => select(action)}
 			>
@@ -218,13 +232,13 @@
 		cursor: pointer;
 	}
 
-	.menu-item:hover:not(:disabled),
+	.menu-item:hover:not([aria-disabled='true']),
 	.menu-item:focus-visible {
 		background: var(--background-color);
 		outline: none;
 	}
 
-	.menu-item:disabled {
+	.menu-item[aria-disabled='true'] {
 		color: var(--gray);
 		cursor: not-allowed;
 	}
