@@ -238,7 +238,7 @@
 									<dl class="details">
 										<div class="details-item">
 											<dt>Mapeador</dt>
-											<dd>{request.mappingAssigneeName ?? 'Não atribuído'}</dd>
+											<dd>{request.mappingAssignee ?? 'Não atribuído'}</dd>
 										</div>
 									</dl>
 								</td>

@@ -34,6 +34,7 @@ const request: RequestSummary = {
 	status: 'Em triagem',
 	assignee: null,
 	requesterName: 'Pessoa Fictícia',
+	mappingAssignee: null,
 	requesterAvatarUrl: null
 };
 
@@ -166,7 +167,7 @@ describe('SolicitationTable — layout das linhas', () => {
 
 	it('mostra e oculta o mapeador pelo chevron sem abrir a solicitação', async () => {
 		goto.mockClear();
-		renderRows([{ ...request, mappingAssigneeName: 'Mapeador Fictício' }]);
+		renderRows([{ ...request, mappingAssignee: 'Mapeador Fictício' }]);
 
 		const toggle = screen.getByRole('button', {
 			name: 'Ver mapeador da solicitação MAAT-8K3P-9X2M'

@@ -364,9 +364,9 @@ export interface RequestSummary {
 	status: RequestStatus;
 	assignee: string | null;
 	requesterName: string;
-	// Ainda não enviado por GET /queue nem GET /requests: a tabela exibe
-	// "Não atribuído" enquanto ausente.
-	mappingAssigneeName?: string | null;
+	// Nome do Designado do mapeamento (custódia `requests.mapping_professional_id`
+	// no backend). `null` sem designação: a tabela exibe "Não atribuído".
+	mappingAssignee: string | null;
 	// Foto da conta vinculada ao solicitante. `null` sem conta, sem foto ou na
 	// consulta anônima por e-mail; a tabela usa o avatar padrão do portal.
 	requesterAvatarUrl: string | null;
