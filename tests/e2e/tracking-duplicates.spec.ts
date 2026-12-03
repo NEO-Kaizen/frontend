@@ -197,10 +197,9 @@ async function openTracking(page: Page, context: BrowserContext, flow: Flow): Pr
 	}
 
 	await page.goto(TRACKING_URL);
-	// Espera a hidratação/estabilização inicial antes de interagir com o form;
-	// sem isso, o primeiro teste a frio pode clicar antes do handler do Svelte.
-	await page.waitForLoadState('networkidle');
-
+	// Os headings abaixo são o marcador de hidratação: no público, o form de
+	// validação só aparece depois do `$effect`; no autenticado, o heading da
+	// Demanda só aparece depois do carregamento client-side.
 	if (flow === 'public') {
 		await expect(page.getByRole('heading', { name: 'Acompanhar solicitação' })).toBeVisible();
 		await page.getByLabel('Nome completo').fill('Ana Souza');
@@ -253,7 +252,7 @@ async function expectRelatedItems(
 	for (const [index, item] of items.entries()) {
 		const card = cards.nth(index);
 		await expect(card.getByRole('heading', { level: 3 })).toHaveText(item.title);
-		await expect(card.locator('.summary')).toHaveText(item.summary);
+		await expect(card.locator('.duplicate-summary')).toHaveText(item.summary);
 		await expect(metadataValue(card, 'Categoria')).toHaveText(item.category);
 		await expect(metadataValue(card, 'Status')).toHaveText(item.status);
 		await expect(metadataValue(card, 'Período')).toHaveText(item.period);
