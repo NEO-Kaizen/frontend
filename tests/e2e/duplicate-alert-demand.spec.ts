@@ -214,15 +214,18 @@ test.describe('RF16 — Alerta de duplicidade na aba de Demanda', () => {
 		await expect(dialog).not.toContainText(extraItem.title);
 	});
 
-	test('média mostra Características em comum inline, anuncia e não bloqueia', async ({ page }) => {
+	test('média mostra Características em comum inline e o segundo Avançar libera', async ({
+		page
+	}) => {
 		const requests = checkRequests(page);
 		await mockDuplicateRoutes(page, { check: 'medium' });
 		await openDemandStep(page);
 
 		await nextButton(page).click();
 
-		// A média não consome o clique: conclui a Demanda e libera o avanço.
-		await expect(page.getByRole('heading', { name: 'Informações Operacionais' })).toBeVisible();
+		// A média mantém a Demanda visível para o usuário ler o bloco inline.
+		await expect(page.getByRole('heading', { name: 'Identificação da Demanda' })).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Informações Operacionais' })).toBeHidden();
 		await expect(page.getByRole('dialog')).toHaveCount(0);
 		expect(requests).toHaveLength(1);
 
@@ -234,11 +237,6 @@ test.describe('RF16 — Alerta de duplicidade na aba de Demanda', () => {
 		await expect(announcement).toHaveClass(/sr-only/);
 
 		const alert = page.getByRole('region', { name: 'Características em comum' });
-		await expect(alert).toBeHidden();
-
-		// O alerta fica associado à Demanda: ao voltar, aparece inline.
-		await page.getByRole('button', { name: /Etapa 2: Demanda/ }).click();
-		await expect(page.getByRole('heading', { name: 'Identificação da Demanda' })).toBeVisible();
 		await expect(alert).toBeVisible();
 		await expect(alert).toContainText('não bloqueia o avanço do cadastro');
 		await expect(alert.locator('ul > li')).toHaveCount(4);
@@ -257,22 +255,31 @@ test.describe('RF16 — Alerta de duplicidade na aba de Demanda', () => {
 		expect(storedDraft).not.toContain('confidence');
 		expect(storedDraft).not.toContain('Características em comum');
 
-		// O alerta memoizado libera o avanço sem repetir o POST.
+		// O segundo Avançar confirma a leitura e libera o avanço sem repetir o POST.
 		await nextButton(page).click();
 		await expect(page.getByRole('heading', { name: 'Informações Operacionais' })).toBeVisible();
 		await expect(alert).toBeHidden();
 		expect(requests).toHaveLength(1);
 
-		// Editar a Demanda descarta o alerta e a próxima checagem roda de novo.
+		// O alerta continua associado à Demanda e reaparece ao voltar.
 		await page.getByRole('button', { name: /Etapa 2: Demanda/ }).click();
 		await expect(alert).toBeVisible();
+		expect(requests).toHaveLength(1);
+
+		// Editar a Demanda descarta o alerta e a próxima checagem roda de novo.
 		await page.getByLabel('Título resumido da solicitação').fill('Conciliação revisada');
 		await expect(alert).toBeHidden();
 		await expect(announcement).toHaveText('');
 
 		await nextButton(page).click();
-		await expect(page.getByRole('heading', { name: 'Informações Operacionais' })).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Identificação da Demanda' })).toBeVisible();
+		await expect(alert).toBeVisible();
 		await expect(announcement).toHaveText(MEDIUM_ANNOUNCEMENT);
+		expect(requests).toHaveLength(2);
+
+		await nextButton(page).click();
+		await expect(page.getByRole('heading', { name: 'Informações Operacionais' })).toBeVisible();
+		await expect(alert).toBeHidden();
 		expect(requests).toHaveLength(2);
 	});
 
@@ -424,7 +431,7 @@ test.describe('RF16 — Alerta de duplicidade na aba de Demanda', () => {
 		).toBeVisible();
 	});
 
-	test('média pelo stepper avança ao destino e mantém o alerta na Demanda', async ({ page }) => {
+	test('média pelo stepper mantém o alerta e preserva o destino', async ({ page }) => {
 		let scenario: 'none' | 'medium' = 'none';
 		await mockDuplicateCheckScenario(page, () => scenario);
 
@@ -451,11 +458,20 @@ test.describe('RF16 — Alerta de duplicidade na aba de Demanda', () => {
 		await page.getByRole('button', { name: /Etapa 4: Complementar/ }).click();
 
 		const alert = page.getByRole('region', { name: 'Características em comum' });
+		await expect(page.getByRole('heading', { name: 'Identificação da Demanda' })).toBeVisible();
+		await expect(
+			page.getByRole('heading', { name: 'Informações Complementares e Anexos' })
+		).toBeHidden();
+		await expect(alert).toBeVisible();
+		await expect(duplicateAnnouncement(page)).toHaveText(MEDIUM_ANNOUNCEMENT);
+		expect(requests).toHaveLength(2);
+
+		// O segundo Avançar confirma e leva ao destino preservado, sem novo POST.
+		await nextButton(page).click();
 		await expect(
 			page.getByRole('heading', { name: 'Informações Complementares e Anexos' })
 		).toBeVisible();
 		await expect(alert).toBeHidden();
-		await expect(duplicateAnnouncement(page)).toHaveText(MEDIUM_ANNOUNCEMENT);
 		expect(requests).toHaveLength(2);
 
 		// O alerta continua associado à Demanda e não repete o POST.
