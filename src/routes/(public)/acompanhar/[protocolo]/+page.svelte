@@ -799,7 +799,7 @@
 				<RequesterDetails
 					{details}
 					mode={detailsMode}
-					isEditMode={isEditMode}
+					{isEditMode}
 					{draft}
 					{errors}
 					onFieldChange={handleFieldChange}
@@ -864,18 +864,10 @@
 				Há alterações não salvas. Deseja descartá-las e sair do modo de edição?
 			</p>
 			<div class="discard-actions">
-				<Button
-					id={`${discardId}-continue`}
-					variant="outline-neutral"
-					onclick={keepEditing}
-				>
+				<Button id={`${discardId}-continue`} variant="outline-neutral" onclick={keepEditing}>
 					Continuar editando
 				</Button>
-				<Button
-					id={`${discardId}-discard`}
-					class="discard-confirm"
-					onclick={discardChanges}
-				>
+				<Button id={`${discardId}-discard`} class="discard-confirm" onclick={discardChanges}>
 					Descartar alterações
 				</Button>
 			</div>

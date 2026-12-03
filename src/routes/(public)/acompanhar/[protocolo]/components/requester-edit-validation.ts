@@ -263,9 +263,7 @@ function normalizeDraftForComparison(draft: RequesterEditDraft) {
 			perceivedCriticality: operational.perceivedCriticality.trim()
 		},
 		complementary: {
-			hasProcessDocumentation: normalizeYesNoForComparison(
-				complementary.hasProcessDocumentation
-			),
+			hasProcessDocumentation: normalizeYesNoForComparison(complementary.hasProcessDocumentation),
 			hasSimilarSolution: normalizeYesNoForComparison(complementary.hasSimilarSolution),
 			dependsOnOtherAreas: normalizeYesNoForComparison(complementary.dependsOnOtherAreas),
 			handlesRestrictedInfo: normalizeYesNoForComparison(complementary.handlesRestrictedInfo),
@@ -552,9 +550,7 @@ export function toRequesterUpdatePayload(
 
 	const { requester, demand, operational } = draft;
 	const hasManualControls =
-		operational.hasManualControls === false
-			? false
-			: (operational.hasManualControls ?? '').trim();
+		operational.hasManualControls === false ? false : (operational.hasManualControls ?? '').trim();
 	const complementary = buildComplementary(draft);
 
 	return {
