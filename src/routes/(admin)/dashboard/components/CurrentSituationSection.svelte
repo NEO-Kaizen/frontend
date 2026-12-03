@@ -35,21 +35,21 @@
 			description: 'Solicitações concluídas ou canceladas.'
 		},
 		{
-			label: 'Atrasadas',
+			label: 'Atrasadas agora',
 			value: formatCount(summary.overdue),
 			iconName: 'warning',
 			tone: 'danger',
 			description:
 				summary.overdue === null
 					? 'SLA não configurado: o prazo de atendimento ainda não está disponível.'
-					: 'Abertas com o prazo de SLA vencido.'
+					: 'Abertas neste momento com o prazo de SLA vencido.'
 		},
 		{
-			label: 'Sem responsável',
+			label: 'Sem responsável agora',
 			value: formatCount(summary.unassigned),
 			iconName: 'person',
 			tone: 'orange',
-			description: 'Abertas sem responsável atribuído.'
+			description: 'Abertas neste momento sem responsável atribuído.'
 		}
 	]);
 </script>
