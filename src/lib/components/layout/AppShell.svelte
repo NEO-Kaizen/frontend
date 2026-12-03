@@ -1,10 +1,11 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import type { Snippet } from 'svelte';
+	import { tick, type Snippet } from 'svelte';
+
+	import Icon from '$lib/components/Icon.svelte';
 
 	import AppSidebar from './AppSidebar.svelte';
-	import AppTopBar from './AppTopBar.svelte';
 
 	interface Props {
 		children: Snippet;
@@ -19,18 +20,17 @@
 	const showSidebar = $derived(page.url.pathname !== LOGIN_PATH);
 
 	let isSidebarOpen = $state(false);
-	let isSidebarCollapsed = $state(false);
+	let menuButton = $state<HTMLButtonElement | null>(null);
 
 	function openSidebar() {
 		isSidebarOpen = true;
 	}
 
 	function closeSidebar() {
-		isSidebarOpen = false;
-	}
+		if (!isSidebarOpen) return;
 
-	function toggleSidebarCollapsed() {
-		isSidebarCollapsed = !isSidebarCollapsed;
+		isSidebarOpen = false;
+		void tick().then(() => menuButton?.focus());
 	}
 
 	function handleKeydown(event: KeyboardEvent) {
@@ -42,18 +42,27 @@
 
 <svelte:window onkeydown={handleKeydown} />
 
-<div class="app-shell">
+<div class="app-shell" class:app-shell--no-sidebar={!showSidebar}>
 	{#if showSidebar}
-		<AppSidebar isOpen={isSidebarOpen} collapsed={isSidebarCollapsed} onClose={closeSidebar} />
+		<AppSidebar isOpen={isSidebarOpen} onClose={closeSidebar} />
 	{/if}
 
-	<div class="app-shell__main">
-		<AppTopBar
-			onMenu={openSidebar}
-			showMenu={showSidebar}
-			onToggleSidebar={toggleSidebarCollapsed}
-			sidebarCollapsed={isSidebarCollapsed}
-		/>
+	<div class="app-shell__main" inert={isSidebarOpen}>
+		{#if showSidebar}
+			<div class="app-shell__mobile-bar">
+				<button
+					class="app-shell__menu"
+					type="button"
+					aria-label="Abrir menu"
+					aria-controls="app-sidebar"
+					aria-expanded={isSidebarOpen}
+					bind:this={menuButton}
+					onclick={openSidebar}
+				>
+					<Icon iconName="menu" iconSize="md" />
+				</button>
+			</div>
+		{/if}
 
 		<div class="app-shell__content">
 			{@render children()}
@@ -79,5 +88,69 @@
 		display: flex;
 		flex-direction: column;
 		flex: 1;
+	}
+
+	/* A barra superior foi removida; no mobile permanece apenas o gatilho do
+	   menu off-canvas, sem ocupar espaço no desktop. */
+	.app-shell__mobile-bar {
+		display: none;
+	}
+
+	.app-shell__menu {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+
+		width: 40px;
+		height: 40px;
+		flex-shrink: 0;
+
+		border: none;
+		border-radius: 100%;
+		background: none;
+		color: var(--text-color-secondary);
+
+		cursor: pointer;
+		transition: var(--transition-default);
+	}
+
+	.app-shell__menu:hover,
+	.app-shell__menu:focus-visible {
+		background-color: var(--tint);
+		color: var(--primary-color);
+	}
+
+	.app-shell__menu:focus-visible {
+		outline: 2px solid var(--secondary-color);
+		outline-offset: 2px;
+	}
+
+	/* Reserva o espaço do trilho fixo da sidebar. A expansão por hover
+	   sobrepõe o conteúdo sem deslocá-lo. */
+	@media (min-width: 1025px) {
+		.app-shell:not(.app-shell--no-sidebar) {
+			padding-left: 76px;
+		}
+	}
+
+	@media (max-width: 1024px) {
+		.app-shell__mobile-bar {
+			position: sticky;
+			top: 0;
+			z-index: 40;
+
+			display: flex;
+			align-items: center;
+
+			min-height: 56px;
+			padding: var(--spacing-xs) var(--spacing-md);
+
+			background-color: var(--white);
+			border-bottom: var(--border-default);
+		}
+
+		:global([data-theme='dark']) .app-shell__mobile-bar {
+			background-color: var(--background-color);
+		}
 	}
 </style>
