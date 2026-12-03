@@ -3,11 +3,10 @@
 <script lang="ts">
 	import Button from './Button.svelte';
 	import Icon from './Icon.svelte';
-	import { buildAttachmentViewUrl } from '$lib/api/attachment.api';
-	import { downloadAttachment, downloadAttachmentsArchive } from '$lib/services/attachment.service';
+	import { saveAttachment, saveAttachmentsArchive } from '$lib/services/attachment.service';
 	import type { AttachmentListItem } from '$lib/types/attachment';
-	import { formatBytes, startDownload } from '$lib/utils/download';
-	import { notifyError } from '$lib/utils/feedback';
+	import { buildAttachmentViewUrl } from '$lib/utils/attachment-url';
+	import { formatBytes } from '$lib/utils/download';
 
 	interface Props {
 		protocol: string;
@@ -26,27 +25,15 @@
 	async function handleDownloadAll(): Promise<void> {
 		if (isDownloadingArchive) return;
 		isDownloadingArchive = true;
-		const result = await downloadAttachmentsArchive(protocol);
+		await saveAttachmentsArchive(protocol);
 		isDownloadingArchive = false;
-
-		if (!result.ok) {
-			notifyError(result.error.message);
-			return;
-		}
-		startDownload(result.data.blob, result.data.filename);
 	}
 
 	async function handleDownload(attachment: AttachmentListItem): Promise<void> {
 		if (!attachment.downloadUrl || downloadingKey !== null) return;
 		downloadingKey = attachment.key;
-		const result = await downloadAttachment(attachment.downloadUrl, attachment.fileName);
+		await saveAttachment(attachment.downloadUrl, attachment.fileName);
 		downloadingKey = null;
-
-		if (!result.ok) {
-			notifyError(result.error.message);
-			return;
-		}
-		startDownload(result.data.blob, result.data.filename);
 	}
 </script>
 

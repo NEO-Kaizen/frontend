@@ -3,9 +3,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import RowActionsMenu, { type RowAction } from './RowActionsMenu.svelte';
-	import { downloadAttachmentsArchive } from '$lib/services/attachment.service';
-	import { startDownload } from '$lib/utils/download';
-	import { notifyError } from '$lib/utils/feedback';
+	import { saveAttachmentsArchive } from '$lib/services/attachment.service';
 	import { hasAny } from '$lib/utils/permission-checks';
 
 	interface Props {
@@ -32,14 +30,8 @@
 	async function handleDownloadAttachments(): Promise<void> {
 		if (isDownloading) return;
 		isDownloading = true;
-		const result = await downloadAttachmentsArchive(protocol);
+		await saveAttachmentsArchive(protocol);
 		isDownloading = false;
-
-		if (!result.ok) {
-			notifyError(result.error.message);
-			return;
-		}
-		startDownload(result.data.blob, result.data.filename);
 	}
 
 	const actions = $derived<RowAction[]>([

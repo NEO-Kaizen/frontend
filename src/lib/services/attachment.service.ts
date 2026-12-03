@@ -1,10 +1,15 @@
 import { getAttachmentFile, getAttachmentsArchive } from '$lib/api/attachment.api';
 import type { FileDownload } from '$lib/types/attachment';
-import { ApiError, type Result } from '$lib/types/result';
+import type { ApiError, Result } from '$lib/types/result';
+import { toResult } from '$lib/utils/api-error';
+import { startDownload } from '$lib/utils/download';
+import { notifyError } from '$lib/utils/feedback';
 
 // Códigos de negócio do backend (envelope de erro `code`) para o RF09.
 const NO_ATTACHMENTS_CODE = 'request_has_no_attachments';
 const FILE_UNAVAILABLE_CODE = 'attachment_file_unavailable';
+
+const NETWORK_ERROR_MESSAGE = 'Não foi possível conectar ao servidor para baixar.';
 
 function messageFor(error: ApiError, fallback: string): string {
 	if (error.code === NO_ATTACHMENTS_CODE) return 'Esta solicitação não possui anexos.';
@@ -12,29 +17,25 @@ function messageFor(error: ApiError, fallback: string): string {
 		return 'Um ou mais arquivos não estão disponíveis para download. Contate o suporte.';
 	}
 	if (error.status === 401) return 'Entre com sua conta para baixar os anexos.';
-	if (error.status === 403)
+	if (error.status === 403) {
 		return 'Você não tem permissão para baixar os anexos desta solicitação.';
-	if (error.status === 404) return 'Solicitação ou anexo não encontrado.';
-	return fallback;
-}
-
-async function toResult(
-	promise: Promise<FileDownload>,
-	fallback: string
-): Promise<Result<FileDownload>> {
-	try {
-		return { ok: true, data: await promise };
-	} catch (error) {
-		if (error instanceof ApiError) {
-			return { ok: false, error: { status: error.status, message: messageFor(error, fallback) } };
-		}
-		return { ok: false, error: { message: 'Não foi possível conectar ao servidor para baixar.' } };
 	}
+	// O backend responde 404 uniforme para "não existe" e "fora do seu alcance"
+	// (não revela a existência do protocolo — docs/rules/attachments.md no
+	// backend), então a mensagem cobre os dois casos.
+	if (error.status === 404) {
+		return 'Você não tem acesso aos anexos desta solicitação ou ela não foi encontrada.';
+	}
+	return fallback;
 }
 
 // Todos os Anexos da solicitação em um ZIP (`anexos-{protocolo}.zip`).
 export function downloadAttachmentsArchive(protocol: string): Promise<Result<FileDownload>> {
-	return toResult(getAttachmentsArchive(protocol), 'Não foi possível baixar os anexos.');
+	return toResult(
+		getAttachmentsArchive(protocol),
+		(error) => messageFor(error, 'Não foi possível baixar os anexos.'),
+		NETWORK_ERROR_MESSAGE
+	);
 }
 
 // Um Anexo pelo `downloadUrl` devolvido no detalhe.
@@ -42,5 +43,29 @@ export function downloadAttachment(
 	downloadUrl: string,
 	fileName: string
 ): Promise<Result<FileDownload>> {
-	return toResult(getAttachmentFile(downloadUrl, fileName), 'Não foi possível baixar o anexo.');
+	return toResult(
+		getAttachmentFile(downloadUrl, fileName),
+		(error) => messageFor(error, 'Não foi possível baixar o anexo.'),
+		NETWORK_ERROR_MESSAGE
+	);
+}
+
+// Fluxo completo usado pelos componentes: baixa, entrega o arquivo ao navegador
+// ou mostra o erro no Toast global. Retorna se o download foi iniciado.
+async function saveDownload(result: Promise<Result<FileDownload>>): Promise<boolean> {
+	const outcome = await result;
+	if (!outcome.ok) {
+		notifyError(outcome.error.message);
+		return false;
+	}
+	startDownload(outcome.data.blob, outcome.data.filename);
+	return true;
+}
+
+export function saveAttachmentsArchive(protocol: string): Promise<boolean> {
+	return saveDownload(downloadAttachmentsArchive(protocol));
+}
+
+export function saveAttachment(downloadUrl: string, fileName: string): Promise<boolean> {
+	return saveDownload(downloadAttachment(downloadUrl, fileName));
 }

@@ -1,3 +1,5 @@
+const REVOKE_OBJECT_URL_DELAY_MS = 10_000;
+
 // Dispara o download de um Blob pelo navegador (âncora temporária).
 export function startDownload(blob: Blob, filename: string): void {
 	const objectUrl = URL.createObjectURL(blob);
@@ -8,8 +10,9 @@ export function startDownload(blob: Blob, filename: string): void {
 	document.body.append(anchor);
 	anchor.click();
 	anchor.remove();
-	// Mantém a URL válida até o navegador efetivamente iniciar o download.
-	setTimeout(() => URL.revokeObjectURL(objectUrl), 0);
+	// Revogar logo após o clique pode cancelar o download em alguns navegadores;
+	// a URL fica válida por alguns segundos antes de liberar a memória.
+	setTimeout(() => URL.revokeObjectURL(objectUrl), REVOKE_OBJECT_URL_DELAY_MS);
 }
 
 // Nome do arquivo a partir do `Content-Disposition` (RFC 6266): prefere o

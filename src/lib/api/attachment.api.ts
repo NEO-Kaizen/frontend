@@ -1,6 +1,6 @@
 import { apiFetch } from './client';
 import { MOCK_DOMAINS } from '$lib/mocks';
-import { resolveApiAssetUrl } from '$lib/utils/api-assets';
+import { withDisposition } from '$lib/utils/attachment-url';
 import { readDownloadFilename } from '$lib/utils/download';
 import type { FileDownload } from '$lib/types/attachment';
 
@@ -8,22 +8,8 @@ import type { FileDownload } from '$lib/types/attachment';
 // `GET /requests/{protocol}/attachments/{attachmentId}?disposition=inline|attachment`
 // e `GET /requests/{protocol}/attachments/archive` (ZIP). Ambos exigem sessão.
 
-const API_ATTACHMENT_PREFIX = '/requests/';
-
 function archivePath(protocol: string): string {
 	return `/requests/${encodeURIComponent(protocol)}/attachments/archive`;
-}
-
-function withDisposition(url: string, disposition: 'inline' | 'attachment'): string {
-	const separator = url.includes('?') ? '&' : '?';
-	return `${url}${separator}disposition=${disposition}`;
-}
-
-// Link para abrir o Anexo em nova aba. A navegação de topo leva o cookie de
-// sessão (SameSite=Lax). URLs fora da API (mocks `/mocks/...`) ficam como estão.
-export function buildAttachmentViewUrl(downloadUrl: string): string {
-	if (!downloadUrl.startsWith(API_ATTACHMENT_PREFIX)) return downloadUrl;
-	return withDisposition(resolveApiAssetUrl(downloadUrl) ?? downloadUrl, 'inline');
 }
 
 export async function getAttachmentFile(
