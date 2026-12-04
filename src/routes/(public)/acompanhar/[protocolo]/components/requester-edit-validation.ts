@@ -15,7 +15,7 @@ import type {
 	YesNoDetail
 } from '$lib/types/request';
 import type { RequesterRequestDetails } from '$lib/types/requester-tracking';
-import { isRequired, isValidDate, parseNumber } from '$lib/utils/validations';
+import { isFutureOrToday, isRequired, isValidDate, parseNumber } from '$lib/utils/validations';
 
 export interface RequesterEditDraft {
 	requester: {
@@ -121,6 +121,11 @@ function isISODate(value: string): boolean {
 	return (
 		date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
 	);
+}
+
+function todayAsISODate(): string {
+	const today = new Date();
+	return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
 }
 
 function requiredMessage(): string {
@@ -345,7 +350,10 @@ export function applyRequesterFieldChange(
 	setByPath(root, path, value);
 }
 
-export function validateRequesterEditDraft(draft: RequesterEditDraft): Record<string, string> {
+export function validateRequesterEditDraft(
+	draft: RequesterEditDraft,
+	originalDesiredDeadline: string
+): Record<string, string> {
 	const errors: Record<string, string> = {};
 	const { requester, demand, operational, complementary } = draft;
 
@@ -438,6 +446,11 @@ export function validateRequesterEditDraft(draft: RequesterEditDraft): Record<st
 		errors['operational.desiredDeadline'] = 'Informe o prazo desejado.';
 	} else if (!isISODate(desiredDeadline)) {
 		errors['operational.desiredDeadline'] = 'Informe uma data válida no formato AAAA-MM-DD.';
+	} else if (
+		desiredDeadline !== originalDesiredDeadline.slice(0, 10) &&
+		!isFutureOrToday(desiredDeadline, todayAsISODate())
+	) {
+		errors['operational.desiredDeadline'] = 'Informe uma data igual ou posterior a hoje.';
 	}
 
 	validateOptionField(
@@ -488,9 +501,10 @@ export function validateRequesterEditDraft(draft: RequesterEditDraft): Record<st
 
 export function validateRequesterEditField(
 	draft: RequesterEditDraft,
-	path: string
+	path: string,
+	originalDesiredDeadline: string
 ): Record<string, string> {
-	const allErrors = validateRequesterEditDraft(draft);
+	const allErrors = validateRequesterEditDraft(draft, originalDesiredDeadline);
 	const keys = path.endsWith(DETAIL_SUFFIX)
 		? [path, path.slice(0, -DETAIL_SUFFIX.length)]
 		: [path, `${path}${DETAIL_SUFFIX}`];

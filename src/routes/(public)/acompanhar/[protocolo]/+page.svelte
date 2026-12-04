@@ -95,10 +95,31 @@
 	let isSaving = $state(false);
 	let saveError = $state<string | null>(null);
 	let saveSuccess = $state<string | null>(null);
+	const SAVE_SUCCESS_TIMEOUT_MS = 5000;
+	let saveSuccessTimer: ReturnType<typeof setTimeout> | undefined;
 	let showDiscardModal = $state(false);
 	let editButton = $state<HTMLButtonElement | null>(null);
 	let discardDialog = $state<HTMLDivElement | null>(null);
 	let discardReturnFocus: HTMLElement | null = null;
+
+	function clearSaveSuccess(): void {
+		if (saveSuccessTimer !== undefined) {
+			clearTimeout(saveSuccessTimer);
+			saveSuccessTimer = undefined;
+		}
+		saveSuccess = null;
+	}
+
+	function showSaveSuccess(): string {
+		clearSaveSuccess();
+		const message = 'Alterações salvas com sucesso.';
+		saveSuccess = message;
+		saveSuccessTimer = setTimeout(() => {
+			saveSuccess = null;
+			saveSuccessTimer = undefined;
+		}, SAVE_SUCCESS_TIMEOUT_MS);
+		return message;
+	}
 
 	function isCurrentView(candidate: TrackingView): boolean {
 		return (
@@ -144,9 +165,11 @@
 		return null;
 	});
 	const canEditRequester = $derived(
-		activeTab === 'solicitacao' &&
+		detailsState === 'loaded' &&
+			!isRefreshingDetails &&
+			!requiresRevalidation &&
 			detailsMode === 'authenticated' &&
-			authenticatedDetails?.status === 'Solicitação enviada' &&
+			authenticatedDetails?.canEdit === true &&
 			!isEditMode
 	);
 	const prazoDesejado = $derived(
@@ -390,18 +413,13 @@
 	}
 
 	function handleEdit(): void {
-		if (
-			!authenticatedDetails ||
-			authenticatedDetails.status !== 'Solicitação enviada' ||
-			isEditMode ||
-			isSaving
-		)
-			return;
+		if (!canEditRequester || !authenticatedDetails || isEditMode || isSaving) return;
 
 		draft = toRequesterEditDraft(authenticatedDetails);
 		errors = {};
 		saveError = null;
-		saveSuccess = null;
+		clearSaveSuccess();
+		activeTab = 'solicitacao';
 		isEditMode = true;
 		focusFirstEditorField();
 	}
@@ -483,9 +501,13 @@
 	}
 
 	function handleFieldBlur(path: string): void {
-		if (!draft || !isEditMode || isSaving) return;
+		if (!draft || !authenticatedDetails || !isEditMode || isSaving) return;
 
-		const fieldErrors = validateRequesterEditField(draft, path);
+		const fieldErrors = validateRequesterEditField(
+			draft,
+			path,
+			authenticatedDetails.operational.desiredDeadline
+		);
 		const suffix = 'Detail';
 		const keys = path.endsWith(suffix)
 			? [path, path.slice(0, -suffix.length)]
@@ -500,7 +522,10 @@
 		if (!draft || !authenticatedDetails || !isEditMode || isSaving || !view) return;
 		const current = view;
 
-		const validation = validateRequesterEditDraft(draft);
+		const validation = validateRequesterEditDraft(
+			draft,
+			authenticatedDetails.operational.desiredDeadline
+		);
 		errors = validation;
 		if (Object.keys(validation).length > 0) {
 			saveError = 'Verifique os campos destacados antes de salvar.';
@@ -510,7 +535,7 @@
 
 		isSaving = true;
 		saveError = null;
-		saveSuccess = null;
+		clearSaveSuccess();
 
 		try {
 			const result = await updateRequesterRequest(
@@ -520,6 +545,13 @@
 			if (!isCurrentView(current)) return;
 
 			if (!result.ok) {
+				if (result.error.status === 422 && result.error.fields) {
+					errors = result.error.fields;
+					if (Object.keys(errors).length > 0) {
+						await focusFirstInvalidField();
+						return;
+					}
+				}
 				const message = result.error.message || 'Não foi possível salvar as alterações.';
 				saveError = message;
 				toastState.add(message, 'error');
@@ -527,8 +559,8 @@
 			}
 
 			exitEditMode();
-			saveSuccess = 'Alterações salvas com sucesso.';
-			toastState.add(saveSuccess, 'success');
+			const successMessage = showSaveSuccess();
+			toastState.add(successMessage, 'success');
 			await loadDetails(current, true);
 			if (!isCurrentView(current)) return;
 			await tick();
@@ -580,7 +612,7 @@
 			errors = {};
 			isSaving = false;
 			saveError = null;
-			saveSuccess = null;
+			clearSaveSuccess();
 			showDiscardModal = false;
 			discardReturnFocus = null;
 			identity = current.viaSession ? null : loadRequesterIdentity(current.protocol);
@@ -592,6 +624,7 @@
 	});
 
 	onDestroy(() => {
+		clearSaveSuccess();
 		view = null;
 		clearRequesterIdentity();
 	});
@@ -637,7 +670,11 @@
 				<h1 bind:this={heading} tabindex="-1">{details.demand.title}</h1>
 				<span class="protocol-code">{details.protocol}</span>
 			</div>
-			<div class="right-status" class:has-cancel={canCancel}>
+			<div
+				class="right-status"
+				class:has-actions={canEditRequester || canCancel || canReopen}
+				class:has-cancel={canCancel}
+			>
 				<span
 					class="status-pill"
 					style:background-color={statusStyle.bg}
@@ -646,21 +683,42 @@
 				>
 					{details.status}
 				</span>
-				{#if canCancel}
-					<Button
-						variant="outline-neutral"
-						class="cancel-trigger"
-						onclick={() => openOperation('cancel')}
-						disabled={isSubmitting}
-					>
-						<Icon iconName="block" iconSize="sm" />
-						Cancelar solicitação
-					</Button>
-				{/if}
-				{#if canReopen}
-					<Button variant="outline" onclick={() => openOperation('reopen')} disabled={isSubmitting}>
-						Reabrir solicitação
-					</Button>
+				{#if canEditRequester || canCancel || canReopen}
+					<div class="header-actions">
+						{#if canEditRequester}
+							<button
+								type="button"
+								bind:this={editButton}
+								class="edit-header-trigger"
+								title="Editar informações da solicitação"
+								disabled={isSaving}
+								onclick={handleEdit}
+							>
+								<Icon iconName="edit" iconSize="sm" />
+								<span>Editar</span>
+							</button>
+						{/if}
+						{#if canCancel}
+							<Button
+								variant="outline-neutral"
+								class="cancel-trigger"
+								onclick={() => openOperation('cancel')}
+								disabled={isSubmitting}
+							>
+								<Icon iconName="block" iconSize="sm" />
+								Cancelar solicitação
+							</Button>
+						{/if}
+						{#if canReopen}
+							<Button
+								variant="outline"
+								onclick={() => openOperation('reopen')}
+								disabled={isSubmitting}
+							>
+								Reabrir solicitação
+							</Button>
+						{/if}
+					</div>
 				{/if}
 			</div>
 		</div>
@@ -772,19 +830,6 @@
 					</span>
 				{/if}
 			</button>
-			{#if canEditRequester}
-				<button
-					type="button"
-					bind:this={editButton}
-					class="tab-item edit-trigger"
-					title="Editar informações da solicitação"
-					disabled={isSaving}
-					onclick={handleEdit}
-				>
-					<Icon iconName="edit" iconSize="sm" />
-					<span>Editar</span>
-				</button>
-			{/if}
 		</div>
 
 		{#if saveError}
@@ -883,6 +928,44 @@
 		align-items: flex-end;
 		gap: var(--spacing-sm);
 		max-width: 100%;
+	}
+
+	.header-actions {
+		display: flex;
+		align-items: center;
+		justify-content: flex-end;
+		gap: var(--spacing-sm);
+		flex-wrap: wrap;
+	}
+
+	.right-status :global(.edit-header-trigger) {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: var(--spacing-sm);
+		padding: var(--spacing-sm) var(--spacing-md);
+		background: var(--white);
+		color: var(--text-color-primary);
+		border: var(--border-default);
+		border-radius: var(--radius-md);
+		cursor: pointer;
+		transition: var(--transition-default);
+		font: var(--label);
+	}
+
+	.right-status :global(.edit-header-trigger:hover:not(:disabled)) {
+		background: var(--background-color);
+		opacity: 1;
+	}
+
+	.right-status :global(.edit-header-trigger:focus-visible) {
+		outline: 2px solid var(--secondary-color);
+		outline-offset: 2px;
+	}
+
+	.right-status :global(.edit-header-trigger:disabled) {
+		cursor: not-allowed;
+		opacity: 0.6;
 	}
 
 	.right-status :global(.cancel-trigger) {
@@ -1184,10 +1267,6 @@
 		border-color: var(--primary-color);
 	}
 
-	.edit-trigger {
-		margin-left: auto;
-	}
-
 	.tab-item:disabled {
 		opacity: 0.6;
 		cursor: not-allowed;
@@ -1300,7 +1379,7 @@
 			align-items: flex-start;
 		}
 
-		.right-status.has-cancel {
+		.right-status.has-actions {
 			align-self: flex-end;
 			align-items: flex-end;
 		}

@@ -862,6 +862,7 @@ export function getRequestByProtocolMock(protocol: string): Promise<RequestDetai
 const TRIAGE_SESSION_PREFIX = 'maat:triage:';
 const STATUS_SESSION_PREFIX = 'maat:status:';
 const MAX_PUBLIC_MESSAGE_LENGTH = 4000;
+const historicalTriageProtocols = new Set<string>();
 
 interface StatusOverlay {
 	status: RequestStatus;
@@ -1015,6 +1016,16 @@ function findInternalDetail(protocol: string): InternalRequestDetail | undefined
 	);
 }
 
+function markHistoricalTriage(protocol: string): void {
+	historicalTriageProtocols.add(protocol.trim().toLowerCase());
+}
+
+export function hasHistoricalTriage(protocol: string): boolean {
+	const normalized = protocol.trim().toLowerCase();
+	if (findInternalDetail(protocol)?.triage) markHistoricalTriage(protocol);
+	return historicalTriageProtocols.has(normalized);
+}
+
 function findQueueItem(protocol: string): MockRequest | undefined {
 	const normalized = protocol.trim().toLowerCase();
 	return mockRequests.find((request) => request.protocol.toLowerCase().trim() === normalized);
@@ -1068,6 +1079,7 @@ function applyTriageProjection(
 	const internal = findInternalDetail(protocol);
 	if (!internal) return;
 
+	markHistoricalTriage(protocol);
 	internal.triage = structuredClone(triage);
 	if (triage.changeCategory === 'Sim' && triage.newCategory) {
 		internal.demand.category = triage.newCategory;
@@ -1574,6 +1586,7 @@ for (const [protocol, status] of [
 	const detail = mockRequestDetails.find((item) => item.protocol === sourceProtocol);
 	const internal = mockInternalRequestDetails.find((item) => item.protocol === sourceProtocol);
 	if (!summary || !detail || !internal) throw new Error('Fixture RF02 de origem ausente.');
+	if (internal.triage) markHistoricalTriage(protocol);
 	const title = `RF02 — solicitação ${status.toLowerCase()}`;
 	mockRequests.push({
 		...structuredClone(summary),

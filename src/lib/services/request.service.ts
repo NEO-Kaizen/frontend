@@ -280,7 +280,10 @@ export async function updateRequesterRequest(
 			let message: string;
 			switch (error.status) {
 				case 422:
-					message = 'Esta solicitação não pode mais ser editada.';
+					message =
+						error.code === 'rf27_not_eligible'
+							? 'Esta solicitação não pode mais ser editada'
+							: error.message;
 					break;
 				case 404:
 					message = 'Solicitação não encontrada.';
@@ -299,6 +302,7 @@ export async function updateRequesterRequest(
 				error: {
 					status: error.status,
 					code: error.code,
+					...(error.fields ? { fields: error.fields } : {}),
 					retryable: isRetryableApiStatus(error.status),
 					message
 				}

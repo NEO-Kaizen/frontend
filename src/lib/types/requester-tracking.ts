@@ -100,6 +100,7 @@ export interface RequesterOperational extends PublicOperationalImpacts {
 }
 
 export interface RequesterRequestDetails extends Omit<PublicRequestDetails, 'impacts'> {
+	canEdit?: boolean;
 	canCancel: boolean;
 	cancelCycleRef?: string;
 	canReopen: boolean;

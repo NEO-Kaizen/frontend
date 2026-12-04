@@ -1,7 +1,9 @@
 import {
 	getMockClosureRef,
+	hasHistoricalTriage,
 	hydrateRequestMock,
 	mockInternalRequestDetails,
+	mockRequests,
 	reopenOwnedRequestMock
 } from './requests.mock';
 import { getMockSessionUser } from './auth.mock';
@@ -204,9 +206,20 @@ function toAuthenticatedDetails(
 	const user = getMockSessionUser();
 	const closureRef =
 		user && can('request:track', 'own', user) ? getMockClosureRef(protocol, user.id) : undefined;
+	const request = mockRequests.find(
+		(item) => normalizeProtocol(item.protocol) === normalizeProtocol(protocol)
+	);
+	const canEdit =
+		user !== null &&
+		user !== undefined &&
+		can('request:track', 'own', user) &&
+		request?.requesterUserId === user.id &&
+		publicDetails.status === 'Solicitação enviada' &&
+		!hasHistoricalTriage(protocol);
 
 	return {
 		...publicDetails,
+		canEdit,
 		canCancel: false,
 		canReopen: closureRef !== undefined,
 		...(closureRef ? { closureRef } : {}),
