@@ -3,6 +3,7 @@ import type { TrackingDetailsResponse } from '$lib/types/requester-tracking';
 
 const client = vi.hoisted(() => ({ apiClient: vi.fn(), requesterIdentityHeaders: vi.fn() }));
 vi.mock('./client', () => client);
+vi.mock('$lib/mocks', () => ({ MOCK_DOMAINS: null }));
 
 import { getSessionTracking as getSessionTrackingApi } from './requester-tracking.api';
 import { getSessionTracking as getSessionTrackingService } from '$lib/services/requester-tracking.service';
