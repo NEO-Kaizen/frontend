@@ -31,6 +31,8 @@
 			"searchPlaceholder": "Search requests...",
 			"searchLabel": "Search requests",
 			"searchAction": "Search",
+			"searching": "Searching…",
+			"searchRetry": "Try again",
 			"notifications": "Notifications",
 			"notificationsSoon": "Notifications (coming soon)",
 			"help": "Help",

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
+	import { afterNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
@@ -8,12 +8,16 @@
 	import Button from '$lib/components/Button.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import Input from '$lib/components/Input.svelte';
+	import NotificationBell from '$lib/components/NotificationBell.svelte';
 	import { m } from '$lib/paraglide/messages.js';
 	import { locales, setLocale, type Locale } from '$lib/paraglide/runtime.js';
-	import { isInternalProfile } from '$lib/services/access.service';
+	import { can, getHomePath, hasAny } from '$lib/services/access.service';
+	import { QUEUE_SEARCH_KEYS } from '$lib/types/permission';
 	import { searchRequests } from '$lib/services/request.service';
 	import { getThemeMode, toggleTheme } from '$lib/states/theme.svelte';
 	import { resolveApiAssetUrl } from '$lib/utils/api-assets';
+	import { profileDisplayName } from '$lib/utils/profile-labels';
+	import { isProtocol } from '$lib/utils/validations';
 
 	interface Props {
 		onMenu: () => void;
@@ -29,9 +33,22 @@
 	const PROFILE_PATH = resolve('/(app)/perfil');
 
 	const currentUser = $derived(page.data.user);
+	const profileLabel = $derived(currentUser ? profileDisplayName(currentUser.profile) : '');
 	const appConfig = $derived(page.data.portalConfig);
 	const isAuthenticated = $derived(currentUser != null);
-	const isInternal = $derived(currentUser != null && isInternalProfile(currentUser.role));
+	// Sem fila nem acompanhamento o fallback público devolve 403: esconde a
+	// busca em vez de falhar em silêncio. Anônimo continua vendo o fluxo público.
+	const canSearchQueue = $derived(hasAny(QUEUE_SEARCH_KEYS, currentUser));
+	const canSearch = $derived(
+		!isAuthenticated || canSearchQueue || can('request:track', 'own', currentUser)
+	);
+	const isOwnTrackingHome = $derived(
+		isAuthenticated &&
+			!canSearchQueue &&
+			can('request:track', 'own', currentUser) &&
+			getHomePath(currentUser) === TRACKING_PATH &&
+			page.url.pathname === TRACKING_PATH
+	);
 	const userAvatarUrl = $derived(resolveApiAssetUrl(currentUser?.avatarUrl));
 	const activeSearch = $derived(page.url.searchParams.get('search') ?? '');
 	const isSettingsPage = $derived(page.url.pathname.startsWith(SETTINGS_PATH));
@@ -51,23 +68,56 @@
 	});
 	const isDarkTheme = $derived(isMounted && getThemeMode() === 'dark');
 
+	type SearchFeedback = {
+		message: string;
+		canRetry: boolean;
+		contextual?: boolean;
+	};
+
 	let isSearching = $state(false);
+	let searchError = $state<SearchFeedback | null>(null);
+	let searchContextGeneration = 0;
+	let previousSearchContext: string | null = null;
 
-	async function handleSearchSubmit(event: SubmitEvent) {
-		event.preventDefault();
+	function invalidateContextualFeedback() {
+		searchContextGeneration += 1;
 
+		if (searchError?.contextual) {
+			searchError = null;
+		}
+	}
+
+	afterNavigate(({ from, to }) => {
+		if (from?.url.pathname !== to?.url.pathname) {
+			invalidateContextualFeedback();
+		}
+	});
+
+	$effect(() => {
+		const context = isOwnTrackingHome ? String(currentUser?.id) : null;
+
+		if (context !== previousSearchContext) {
+			previousSearchContext = context;
+			invalidateContextualFeedback();
+		}
+	});
+	let searchForm = $state<HTMLFormElement | null>(null);
+
+	function readSearchTerm(form: HTMLFormElement | null): string {
+		if (!form) return '';
+
+		const formData = new FormData(form);
+		return String(formData.get('pesquisar-chamados') ?? '').trim();
+	}
+
+	async function executeSearch(value: string) {
 		if (isSearching) return;
 
-		const form = event.currentTarget as HTMLFormElement;
-		const formData = new FormData(form);
-		const value = String(formData.get('pesquisar-chamados') ?? '').trim();
-
-		if (!value) return;
-
 		isSearching = true;
+		searchError = null;
 
 		try {
-			if (isInternal) {
+			if (canSearchQueue) {
 				const searchParams = new URLSearchParams({ search: value });
 
 				// Plugin não aceita query string após resolve() (eslint-plugin-svelte#1327);
@@ -77,10 +127,34 @@
 				return;
 			}
 
+			const ownTrackingSearch = isOwnTrackingHome && isProtocol(value);
+			const searchUserId = currentUser?.id;
+			const searchGeneration = searchContextGeneration;
 			const result = await searchRequests(value);
 
+			if (
+				ownTrackingSearch &&
+				(!isOwnTrackingHome ||
+					currentUser?.id !== searchUserId ||
+					searchGeneration !== searchContextGeneration)
+			) {
+				return;
+			}
+
 			if (!result.ok) {
-				console.error(result.error.message);
+				const isOwnTrackingNotFound =
+					ownTrackingSearch &&
+					isOwnTrackingHome &&
+					currentUser?.id === searchUserId &&
+					result.error.status === 404;
+
+				searchError = {
+					message: isOwnTrackingNotFound
+						? 'Solicitação não localizada. Verifique o protocolo e o vínculo com sua conta.'
+						: result.error.message,
+					canRetry: isOwnTrackingNotFound ? false : (result.error.retryable ?? false),
+					contextual: isOwnTrackingNotFound
+				};
 				return;
 			}
 
@@ -99,9 +173,35 @@
 			// a navegação é validada em runtime pelo SvelteKit.
 			// eslint-disable-next-line svelte/no-navigation-without-resolve
 			await goto(`${TRACKING_PATH}?${searchParams.toString()}`);
+		} catch {
+			searchError = {
+				message: 'Não foi possível concluir a busca. Tente novamente.',
+				canRetry: true
+			};
 		} finally {
 			isSearching = false;
 		}
+	}
+
+	async function handleSearchSubmit(event: SubmitEvent) {
+		event.preventDefault();
+
+		const value = readSearchTerm(event.currentTarget as HTMLFormElement);
+
+		if (!value) return;
+
+		await executeSearch(value);
+	}
+
+	async function retrySearch() {
+		const value = readSearchTerm(searchForm);
+
+		if (!value) {
+			searchError = null;
+			return;
+		}
+
+		await executeSearch(value);
 	}
 </script>
 
@@ -118,33 +218,48 @@
 		</button>
 	{/if}
 
-	<form role="search" class="topbar__search" onsubmit={handleSearchSubmit}>
-		<Input
-			type="search"
-			placeholder={m['layout.topbar.searchPlaceholder']()}
-			aria-label={m['layout.topbar.searchLabel']()}
-			name="pesquisar-chamados"
-			value={activeSearch}
-			disabled={isSearching}
-			actionIcon="search"
-			actionLabel={m['layout.topbar.searchAction']()}
-			onAction={() => {
-				const form = document.querySelector('form[role="search"]') as HTMLFormElement | null;
-				form?.requestSubmit();
-			}}
-		/>
-	</form>
+	{#if canSearch}
+		<div class="topbar__search-area">
+			<form
+				role="search"
+				class="topbar__search"
+				aria-busy={isSearching}
+				bind:this={searchForm}
+				onsubmit={handleSearchSubmit}
+			>
+				<Input
+					type="search"
+					placeholder={m['layout.topbar.searchPlaceholder']()}
+					aria-label={m['layout.topbar.searchLabel']()}
+					name="pesquisar-chamados"
+					value={activeSearch}
+					actionIcon="search"
+					actionLabel={m['layout.topbar.searchAction']()}
+					onAction={() => searchForm?.requestSubmit()}
+				/>
+			</form>
+
+			{#if isSearching}
+				<div class="topbar__search-feedback" role="status" aria-live="polite">
+					{m['layout.topbar.searching']()}
+				</div>
+			{:else if searchError}
+				<div class="topbar__search-feedback topbar__search-feedback--error" role="alert">
+					<span>{searchError.message}</span>
+					{#if searchError.canRetry}
+						<Button variant="outline" onclick={() => void retrySearch()}>
+							{m['layout.topbar.searchRetry']()}
+						</Button>
+					{/if}
+				</div>
+			{/if}
+		</div>
+	{/if}
 
 	<div class="topbar__actions">
-		<button
-			class="topbar__icon"
-			type="button"
-			aria-label={m['layout.topbar.notifications']()}
-			title={m['layout.topbar.notificationsSoon']()}
-			disabled
-		>
-			<Icon iconName="notifications" iconSize="md" />
-		</button>
+		{#if isAuthenticated}
+			<NotificationBell userId={currentUser?.id ?? null} />
+		{/if}
 
 		<button
 			class="topbar__icon"
@@ -194,7 +309,7 @@
 			>
 				<span class="topbar__profile-text">
 					<span class="topbar__profile-name">{currentUser?.name}</span>
-					<span class="topbar__profile-role">{currentUser?.role}</span>
+					<span class="topbar__profile-label">{profileLabel}</span>
 				</span>
 				<span class="topbar__avatar">
 					{#if userAvatarUrl}
@@ -275,9 +390,43 @@
 		outline-offset: 2px;
 	}
 
-	.topbar__search {
+	.topbar__search-area {
+		position: relative;
 		flex: 1;
 		max-width: 520px;
+	}
+
+	.topbar__search {
+		width: 100%;
+	}
+
+	.topbar__search-feedback {
+		position: absolute;
+		top: calc(100% + var(--spacing-xs));
+		left: 0;
+		z-index: 50;
+
+		display: flex;
+		align-items: center;
+		gap: var(--spacing-sm);
+
+		width: 100%;
+		padding: var(--spacing-sm);
+
+		font: var(--label);
+		color: var(--text-color-secondary);
+		background-color: var(--white);
+		border: var(--border-default);
+		border-radius: var(--radius-md);
+		box-shadow: var(--regular-shadow);
+	}
+
+	.topbar__search-feedback--error {
+		color: var(--status-red);
+	}
+
+	.topbar__search-feedback span {
+		flex: 1;
 	}
 
 	.topbar__actions {
@@ -394,7 +543,7 @@
 		color: var(--text-color-primary);
 	}
 
-	.topbar__profile-role {
+	.topbar__profile-label {
 		font: var(--paragrafo);
 		font-size: 13px;
 		color: var(--text-color-secondary);
@@ -428,7 +577,7 @@
 			display: none;
 		}
 
-		.topbar__search {
+		.topbar__search-area {
 			max-width: none;
 		}
 	}

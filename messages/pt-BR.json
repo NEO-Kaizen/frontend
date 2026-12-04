@@ -31,6 +31,8 @@
 			"searchPlaceholder": "Buscar solicitações...",
 			"searchLabel": "Buscar solicitações",
 			"searchAction": "Buscar",
+			"searching": "Buscando…",
+			"searchRetry": "Tentar novamente",
 			"notifications": "Notificações",
 			"notificationsSoon": "Notificações (em breve)",
 			"help": "Ajuda",

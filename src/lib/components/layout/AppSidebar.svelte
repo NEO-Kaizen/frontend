@@ -5,7 +5,8 @@
 	import AssetImage from '$lib/components/AssetImage.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import { m } from '$lib/paraglide/messages.js';
-	import { isInternalProfile } from '$lib/services/access.service';
+	import { getHomePath, has, hasAny } from '$lib/services/access.service';
+	import { PORTAL_ACCESS_KEYS } from '$lib/types/permission';
 	import { logout } from '$lib/services/auth.service';
 	import { clearDraft } from '$lib/services/solicitation-draft.service';
 	import type { IconName } from '$lib/types/icons';
@@ -29,7 +30,6 @@
 	}
 
 	const PUBLIC_HOME_PATH = resolve('/');
-	const INTERNAL_HOME_PATH = resolve('/(admin)/home');
 	const NEW_REQUEST_PATH = resolve('/(public)/solicitacao');
 	const TRACKING_PATH = resolve('/(public)/acompanhar');
 	const QUEUE_PATH = resolve('/(admin)/fila');
@@ -41,32 +41,69 @@
 
 	const currentUser = $derived(page.data.user);
 	const appConfig = $derived(page.data.portalConfig);
-	const isInternal = $derived(currentUser != null && isInternalProfile(currentUser.role));
-	const homeHref = $derived(isInternal ? INTERNAL_HOME_PATH : PUBLIC_HOME_PATH);
+	// A home segue a prioridade de permissões do access service (fila, dashboard,
+	// usuários, logs, configurações, acompanhamento) e cai no portal público.
+	// Usuário autenticado volta para a home pelo logo; o item "Portal" fica só
+	// para visitantes, evitando dois itens ativos com o mesmo destino.
+	const homeHref = $derived<NavHref>((getHomePath(currentUser) ?? PUBLIC_HOME_PATH) as NavHref);
 
 	const navItems = $derived.by((): NavItem[] => {
-		const items: NavItem[] = [
-			{ name: m['layout.sidebar.nav.portal'](), icon: 'home', href: homeHref, exact: !isInternal },
-			{ name: m['layout.sidebar.nav.newRequest'](), icon: 'addCircle', href: NEW_REQUEST_PATH },
-			{ name: m['layout.sidebar.nav.tracking'](), icon: 'search', href: TRACKING_PATH }
-		];
+		const items: NavItem[] = [];
 
-		const role = currentUser?.role;
-		if (!role || !isInternalProfile(role)) return items;
+		if (!currentUser) {
+			items.push({
+				name: m['layout.sidebar.nav.portal'](),
+				icon: 'home',
+				href: PUBLIC_HOME_PATH,
+				exact: true
+			});
+		}
 
-		items.push({ name: m['layout.sidebar.nav.queue'](), icon: 'centralQueue', href: QUEUE_PATH });
+		if (has('request:create', currentUser)) {
+			items.push({
+				name: m['layout.sidebar.nav.newRequest'](),
+				icon: 'addCircle',
+				href: NEW_REQUEST_PATH
+			});
+		}
 
-		if (role === 'Gestor' || role === 'Administrador') {
+		if (has('request:track', currentUser)) {
+			items.push({
+				name: m['layout.sidebar.nav.tracking'](),
+				icon: 'search',
+				href: TRACKING_PATH
+			});
+		}
+
+		if (has('queue:read', currentUser)) {
+			items.push({
+				name: m['layout.sidebar.nav.queue'](),
+				icon: 'centralQueue',
+				href: QUEUE_PATH
+			});
+		}
+
+		if (has('reports:read', currentUser)) {
 			items.push({
 				name: m['layout.sidebar.nav.dashboard'](),
 				icon: 'queueChart',
 				href: DASHBOARD_PATH
 			});
+		}
+
+		if (has('audit:read', currentUser)) {
 			items.push({ name: m['layout.sidebar.nav.logs'](), icon: 'history', href: LOGS_PATH });
 		}
 
-		if (role === 'Administrador') {
-			items.push({ name: m['layout.sidebar.nav.users'](), icon: 'manageUsers', href: USERS_PATH });
+		if (hasAny(['user:read', 'profile:read'], currentUser)) {
+			items.push({
+				name: m['layout.sidebar.nav.users'](),
+				icon: 'manageUsers',
+				href: USERS_PATH
+			});
+		}
+
+		if (hasAny(PORTAL_ACCESS_KEYS, currentUser)) {
 			items.push({
 				name: m['layout.sidebar.nav.settings'](),
 				icon: 'settings',
@@ -371,20 +408,20 @@
 				padding 0.25s ease-in-out;
 		}
 
-		.sidebar__collapse {
-			display: inline-flex;
-		}
-
 		.sidebar.collapsed {
 			width: 76px;
 			padding-inline: var(--spacing-sm);
+		}
+
+		.sidebar__collapse {
+			display: inline-flex;
 		}
 
 		.sidebar.collapsed .sidebar__header {
 			justify-content: center;
 		}
 
-		/* Recolhida, a barra vira uma faixa estreita no canto superior esquerdo. */
+		/* Recolhida, a barra vira uma faixa estreita: só o botão de expandir fica visível. */
 		.sidebar.collapsed .sidebar__brand,
 		.sidebar.collapsed .sidebar__brand-text,
 		.sidebar.collapsed .sidebar__item-label {

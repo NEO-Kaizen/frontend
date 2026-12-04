@@ -5,7 +5,8 @@
 		CRITICALITY_OPTIONS,
 		FREQUENCY_OPTIONS,
 		IMPACT_OPTIONS,
-		REQUEST_TYPE_OPTIONS
+		REQUEST_TYPE_OPTIONS,
+		categoryLabel
 	} from '$lib/types/request';
 	import { formatDate, formatDateTime } from '$lib/utils/dates';
 	import Field from './Field.svelte';
@@ -42,7 +43,7 @@
 	const categoryOptions = $derived(
 		page.data.portalConfig.categories
 			.filter((category) => category.isActive)
-			.map((category) => ({ value: category.name, label: category.name }))
+			.map((category) => ({ value: category.name, label: categoryLabel(category.name) }))
 	);
 
 	function formatYesNoDetail(value: YesNoDetail | undefined): string {
