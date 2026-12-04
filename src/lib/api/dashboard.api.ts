@@ -1,13 +1,13 @@
 import { apiClient } from './client';
 import { MOCK_DOMAINS } from '$lib/mocks';
-import type { DashboardQuery, DashboardResponse } from '$lib/types/dashboard';
+import type { DashboardApiResponse, DashboardQuery } from '$lib/types/dashboard';
 
 const DASHBOARD_PATH = '/reports/dashboard';
 
 export async function getDashboard(
 	query: DashboardQuery,
 	fetchImpl?: typeof fetch
-): Promise<DashboardResponse> {
+): Promise<DashboardApiResponse> {
 	if (import.meta.env.DEV && MOCK_DOMAINS && MOCK_DOMAINS.dashboard) {
 		const { getDashboardMock } = await import('$lib/mocks/dashboard.mock');
 		return getDashboardMock(query);
@@ -24,5 +24,5 @@ export async function getDashboard(
 	const queryString = params.toString();
 	const path = queryString ? `${DASHBOARD_PATH}?${queryString}` : DASHBOARD_PATH;
 
-	return apiClient<DashboardResponse>(path, {}, fetchImpl);
+	return apiClient<DashboardApiResponse>(path, {}, fetchImpl);
 }
