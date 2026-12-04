@@ -84,6 +84,10 @@ const MOCK_USERS: MockUser[] = [
 ];
 
 const SESSION_COOKIE_NAME = 'session_id';
+const MOCK_IDLE_TIMEOUT_SECONDS = 1800;
+const MOCK_WARNING_BEFORE_SECONDS = 60;
+
+const lastActivityByUser = new Map<string, number>();
 
 // Espelha POST /auth/login: o payload traz `profile` (com `isRoot`), não
 // `role`; a sessão só é montada depois de `sanitizeSessionUser`.
@@ -96,10 +100,13 @@ export function loginMock(credentials: LoginCredentials): Promise<unknown> {
 	}
 
 	setMockSessionCookie(user.id);
+	lastActivityByUser.set(user.id, Date.now());
 	return Promise.resolve(toSessionPayload(user));
 }
 
 export function logoutMock(): Promise<null> {
+	const userId = readSessionCookie();
+	if (userId) lastActivityByUser.delete(userId);
 	clearMockSessionCookie();
 	return Promise.resolve(null);
 }
@@ -123,6 +130,17 @@ export function getMeResponseMock(sessionId?: string): Promise<unknown> {
 	}
 
 	return Promise.resolve(toSessionPayload(user));
+}
+
+export function touchSessionMock(): Promise<unknown> {
+	const user = findSessionUser();
+
+	if (!user) {
+		return Promise.reject(new ApiError(401, 'Sessão expirada ou inválida.', 'unauthenticated'));
+	}
+
+	lastActivityByUser.set(user.id, Date.now());
+	return Promise.resolve({ session: buildMockSession(user.id) });
 }
 
 function findSessionUser(sessionId?: string): MockUser | undefined {
@@ -149,6 +167,7 @@ export function changePasswordMock(payload: ChangePasswordPayload): Promise<void
 	user.password = payload.newPassword;
 	user.mustChangePassword = false;
 	setMockSessionCookie(user.id);
+	lastActivityByUser.set(user.id, Date.now());
 	return Promise.resolve();
 }
 
@@ -173,7 +192,8 @@ function toSessionUser(user: MockUser): SessionUser {
 	return {
 		...toSessionIdentity(user),
 		isRoot: user.profile.isRoot,
-		permissions: structuredClone(user.permissions)
+		permissions: structuredClone(user.permissions),
+		session: buildMockSession(user.id)
 	};
 }
 
@@ -181,7 +201,20 @@ function toSessionUser(user: MockUser): SessionUser {
 function toSessionPayload(user: MockUser) {
 	return {
 		...toSessionIdentity(user),
-		permissions: structuredClone(user.permissions)
+		permissions: structuredClone(user.permissions),
+		session: buildMockSession(user.id)
+	};
+}
+
+function buildMockSession(userId: string) {
+	const serverTime = Date.now();
+	const lastActivity = lastActivityByUser.get(userId) ?? serverTime;
+
+	return {
+		idleTimeoutSeconds: MOCK_IDLE_TIMEOUT_SECONDS,
+		warningBeforeSeconds: MOCK_WARNING_BEFORE_SECONDS,
+		expiresAt: new Date(lastActivity + MOCK_IDLE_TIMEOUT_SECONDS * 1000).toISOString(),
+		serverTime: new Date(serverTime).toISOString()
 	};
 }
 
