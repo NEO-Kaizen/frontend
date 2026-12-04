@@ -1,0 +1,52 @@
+{
+	"$schema": "https://inlang.com/schema/inlang-message-format",
+	"layout": {
+		"sidebar": {
+			"ariaLabel": "Main navigation",
+			"portalTitle": "Portal {platformName}",
+			"subtitle": "Admin Suite",
+			"expand": "Expand menu",
+			"collapse": "Collapse menu",
+			"close": "Close menu",
+			"menuLabel": "Menu",
+			"logout": "Sign out",
+			"nav": {
+				"portal": "Portal",
+				"newRequest": "New Request",
+				"tracking": "Tracking",
+				"queue": "Central Queue",
+				"dashboard": "Management Dashboard",
+				"logs": "Log History",
+				"users": "Manage Users",
+				"settings": "Settings"
+			}
+		},
+		"topbar": {
+			"openMenu": "Open menu",
+			"searchPlaceholder": "Search requests...",
+			"searchLabel": "Search requests",
+			"searchAction": "Search",
+			"searching": "Searching…",
+			"searchRetry": "Try again",
+			"notifications": "Notifications",
+			"notificationsSoon": "Notifications (coming soon)",
+			"help": "Help",
+			"helpSoon": "Help (coming soon)",
+			"themeLight": "Switch to light theme",
+			"themeDark": "Switch to dark theme",
+			"openProfile": "Open my profile",
+			"profile": "My profile",
+			"avatarAlt": "Profile photo of {name}",
+			"defaultAvatarAlt": "Default profile image",
+			"defaultUser": "user",
+			"access": "Sign in",
+			"language": "Language",
+			"languagePt": "Português (Brasil)",
+			"languageEn": "English (US)"
+		},
+		"navigation": {
+			"loading": "Loading page…",
+			"loadingLabel": "Loading page"
+		}
+	}
+}

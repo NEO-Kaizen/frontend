@@ -426,14 +426,19 @@ O item "Portal" aponta para `/` e só aparece para visitantes; o logo e o destin
 ## 13. Dependências permitidas
 
 ```text
-components → services, states, types, utils e constants
-pages      → components, services, states e types
+components → paraglide, services, states, types, utils e constants
+pages      → components, paraglide, services, states e types
+hooks      → paraglide, services e config
 states     → services e types
 config     → api, types e utils
 services   → api, types, mocks, utils e constants
 api        → types e utils
 mocks      → types e utils
 ```
+
+`$lib/paraglide` é código gerado pelo Paraglide (mensagens e runtime de locale).
+Pode ser importado por componentes, pages e hooks, mas não deve ser alterado à mão:
+a fonte das mensagens é `messages/{locale}.json`.
 
 ---
 

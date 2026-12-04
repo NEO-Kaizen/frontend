@@ -1,7 +1,12 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import AppTopBar from './AppTopBar.svelte';
+import { overwriteGetLocale } from '$lib/paraglide/runtime.js';
 import type { SessionUser } from '$lib/types/auth';
+
+// Fixa o idioma padrão do produto nos testes, independente do navigator.language
+// do ambiente (jsdom usa en-US por padrão).
+overwriteGetLocale(() => 'pt-BR');
 
 const mocks = vi.hoisted(() => ({
 	page: {
