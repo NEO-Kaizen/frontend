@@ -14,9 +14,10 @@
 		isOpen?: boolean;
 		collapsed?: boolean;
 		onClose?: () => void;
+		onToggleCollapse?: () => void;
 	}
 
-	let { isOpen = false, collapsed = false, onClose }: Props = $props();
+	let { isOpen = false, collapsed = false, onClose, onToggleCollapse }: Props = $props();
 
 	type NavHref = ReturnType<typeof resolve>;
 
@@ -65,7 +66,7 @@
 		}
 
 		if (has('reports:read', currentUser)) {
-			items.push({ name: 'Dashboard', icon: 'queueChart', href: DASHBOARD_PATH });
+			items.push({ name: 'Painel Gerencial', icon: 'queueChart', href: DASHBOARD_PATH });
 		}
 
 		if (has('audit:read', currentUser)) {
@@ -127,9 +128,20 @@
 			</span>
 			<span class="sidebar__brand-text">
 				<span class="sidebar__brand-title">Portal {appConfig.platformName}</span>
-				<span class="sidebar__brand-subtitle">Admin Suite</span>
+				<span class="sidebar__brand-subtitle">Suíte Administrativa</span>
 			</span>
 		</a>
+
+		<button
+			class="sidebar__collapse"
+			type="button"
+			aria-label={collapsed ? 'Expandir menu' : 'Recolher menu'}
+			aria-controls="app-sidebar"
+			aria-expanded={!collapsed}
+			onclick={onToggleCollapse}
+		>
+			<Icon iconName={collapsed ? 'panelOpen' : 'panelClose'} iconSize="md" />
+		</button>
 
 		<button class="sidebar__close" type="button" aria-label="Fechar menu" onclick={onClose}>
 			<Icon iconName="close" iconSize="md" />
@@ -218,7 +230,8 @@
 		border-radius: var(--radius-md);
 	}
 
-	.sidebar__close {
+	.sidebar__close,
+	.sidebar__collapse {
 		display: none;
 		align-items: center;
 		justify-content: center;
@@ -237,12 +250,15 @@
 	}
 
 	.sidebar__close:hover,
-	.sidebar__close:focus-visible {
+	.sidebar__close:focus-visible,
+	.sidebar__collapse:hover,
+	.sidebar__collapse:focus-visible {
 		background-color: var(--tint);
 		color: var(--primary-color);
 	}
 
-	.sidebar__close:focus-visible {
+	.sidebar__close:focus-visible,
+	.sidebar__collapse:focus-visible {
 		outline: 2px solid var(--secondary-color);
 		outline-offset: 2px;
 	}
@@ -356,11 +372,16 @@
 			padding-inline: var(--spacing-sm);
 		}
 
-		.sidebar.collapsed .sidebar__brand {
-			justify-content: center;
-			padding: 0;
+		.sidebar__collapse {
+			display: inline-flex;
 		}
 
+		.sidebar.collapsed .sidebar__header {
+			justify-content: center;
+		}
+
+		/* Recolhida, a barra vira uma faixa estreita: só o botão de expandir fica visível. */
+		.sidebar.collapsed .sidebar__brand,
 		.sidebar.collapsed .sidebar__brand-text,
 		.sidebar.collapsed .sidebar__item-label {
 			display: none;

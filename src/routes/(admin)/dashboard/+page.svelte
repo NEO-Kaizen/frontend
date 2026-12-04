@@ -255,14 +255,14 @@
 </script>
 
 <svelte:head>
-	<title>Dashboard Gerencial - MAAT</title>
+	<title>Painel Gerencial - MAAT</title>
 </svelte:head>
 
 <div class="content-container dashboard-page">
 	<header class="page-heading">
 		<div>
 			<p class="eyebrow">Visão gerencial</p>
-			<h1>Dashboard de solicitações</h1>
+			<h1>Painel de solicitações</h1>
 			<p>Acompanhe volume, situação e distribuição das demandas registradas no MAAT.</p>
 		</div>
 	</header>
@@ -366,7 +366,7 @@
 
 		{#if !data.result.ok}
 			<section class="state-card error" role="alert">
-				<h2>Não foi possível carregar o dashboard</h2>
+				<h2>Não foi possível carregar o painel</h2>
 				<p>{data.result.error.message}</p>
 				<Button variant="outline" onclick={() => invalidateAll()}>Tentar novamente</Button>
 			</section>

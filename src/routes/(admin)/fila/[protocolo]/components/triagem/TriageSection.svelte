@@ -17,7 +17,7 @@
 		saveDraftToSession
 	} from '$lib/services/triage-draft.service';
 	import { triageExitOptions } from '$lib/utils/status';
-	import { YES_NO_OPTIONS } from '$lib/types/request';
+	import { YES_NO_OPTIONS, categoryLabel } from '$lib/types/request';
 	import type { InternalRequestDetail } from '$lib/types/request';
 	import type { TriageAssessment } from '$lib/types/triage';
 	import {
@@ -46,7 +46,7 @@
 	const categoryOptions = $derived(
 		portalCategories
 			.filter((category) => category.isActive)
-			.map((category) => ({ value: category.name, label: category.name }))
+			.map((category) => ({ value: category.name, label: categoryLabel(category.name) }))
 	);
 	const validationContext = $derived<TriageValidationContext>({
 		statuses: portalStatuses,

@@ -107,7 +107,6 @@ function renderTopBar(
 	render(AppTopBar, {
 		props: {
 			onMenu: vi.fn(),
-			onToggleSidebar: vi.fn(),
 			showMenu: false
 		}
 	});

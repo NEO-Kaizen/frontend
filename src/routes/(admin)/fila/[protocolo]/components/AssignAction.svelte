@@ -10,6 +10,7 @@
 	import type { Analyst } from '$lib/types/user';
 	import { listAnalysts, assignAnalyst } from '$lib/services/assignment.service';
 	import type { InternalRequestDetail } from '$lib/types/request';
+	import { categoryLabel } from '$lib/types/request';
 
 	interface Props {
 		protocol: string;
@@ -89,7 +90,7 @@
 			{ value: '', label: 'Todas as categorias' },
 			...portalCategories
 				.filter((category) => category.isActive)
-				.map((category) => ({ value: category.name, label: category.name }))
+				.map((category) => ({ value: category.name, label: categoryLabel(category.name) }))
 		];
 	});
 

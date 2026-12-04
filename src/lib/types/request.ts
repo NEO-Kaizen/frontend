@@ -266,7 +266,7 @@ export const CATEGORY_OPTIONS: { value: RequestCategory; label: string }[] = [
 	{ value: 'Automação', label: 'Automação' },
 	{ value: 'Melhoria de processo', label: 'Melhoria de processo' },
 	{ value: 'Indicador', label: 'Indicador' },
-	{ value: 'Dashboard ou relatório', label: 'Dashboard ou relatório' },
+	{ value: 'Dashboard ou relatório', label: 'Painel ou relatório' },
 	{ value: 'Análise de dados', label: 'Análise de dados' },
 	{ value: 'Padronização', label: 'Padronização' },
 	{ value: 'Revisão de processo', label: 'Revisão de processo' },
@@ -274,6 +274,16 @@ export const CATEGORY_OPTIONS: { value: RequestCategory; label: string }[] = [
 	{ value: 'Estudo de viabilidade', label: 'Estudo de viabilidade' },
 	{ value: 'Outros', label: 'Outros' }
 ];
+
+// Rótulo de exibição por categoria. O nome original continua sendo o valor
+// enviado à API/configuração; isto só muda o texto mostrado na interface.
+const CATEGORY_LABELS = new Map<string, string>(
+	CATEGORY_OPTIONS.map((option) => [option.value, option.label])
+);
+
+export function categoryLabel(name: string): string {
+	return CATEGORY_LABELS.get(name) ?? name;
+}
 
 export const IMPACT_OPTIONS: { value: OperationalImpact; label: string }[] = [
 	{ value: 'Baixo', label: 'Baixo' },
