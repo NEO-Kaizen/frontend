@@ -1,14 +1,15 @@
 <script lang="ts">
-	import DashboardEmptyState from '$lib/components/dashboard/DashboardEmptyState.svelte';
+	// Card de SLA oculto temporariamente (ver comentário no markup).
+	// import DashboardEmptyState from '$lib/components/dashboard/DashboardEmptyState.svelte';
 	import DashboardSection from '$lib/components/dashboard/DashboardSection.svelte';
 	import DashboardStatGroup from '$lib/components/dashboard/DashboardStatGroup.svelte';
 	import type { DashboardIndicators } from '$lib/types/dashboard';
 	import type { MetricItem } from '$lib/types/metrics';
+	// `formatRate` volta ao import junto com o card de SLA.
 	import {
 		formatOptionalDuration,
 		formatCount,
-		formatPeriodRange,
-		formatRate
+		formatPeriodRange
 	} from '$lib/utils/dashboard-format';
 
 	// Visão geral do período em três grupos lado a lado: volume, SLA e tempos
@@ -47,41 +48,42 @@
 		}
 	]);
 
-	const alertWindowText = $derived(
-		indicators.settings.slaAlertWindowMs === null
-			? 'dentro da janela de alerta do SLA'
-			: `em até ${formatOptionalDuration(indicators.settings.slaAlertWindowMs)}`
-	);
-
-	const slaMetrics = $derived.by<MetricItem[]>(() => {
-		const { sla } = indicators;
-		if (!sla) return [];
-
-		return [
-			{
-				label: 'Taxa de cumprimento',
-				value: formatRate(sla.complianceRate),
-				iconName: 'validate',
-				tone: 'green',
-				description:
-					'Concluídas dentro do prazo, entre as concluídas no período que têm SLA aplicável.'
-			},
-			{
-				label: 'Em risco de atraso',
-				value: formatCount(sla.atRisk),
-				iconName: 'schedule',
-				tone: 'orange',
-				description: `Abertas com o prazo vencendo ${alertWindowText}.`
-			},
-			{
-				label: 'Fora do prazo',
-				value: formatCount(sla.completedLate),
-				iconName: 'error',
-				tone: 'danger',
-				description: 'Concluídas no período depois do vencimento do SLA.'
-			}
-		];
-	});
+	// Card de SLA oculto temporariamente (ver comentário no markup).
+	// const alertWindowText = $derived(
+	// 	indicators.settings.slaAlertWindowMs === null
+	// 		? 'dentro da janela de alerta do SLA'
+	// 		: `em até ${formatOptionalDuration(indicators.settings.slaAlertWindowMs)}`
+	// );
+	//
+	// const slaMetrics = $derived.by<MetricItem[]>(() => {
+	// 	const { sla } = indicators;
+	// 	if (!sla) return [];
+	//
+	// 	return [
+	// 		{
+	// 			label: 'Taxa de cumprimento',
+	// 			value: formatRate(sla.complianceRate),
+	// 			iconName: 'validate',
+	// 			tone: 'green',
+	// 			description:
+	// 				'Concluídas dentro do prazo, entre as concluídas no período que têm SLA aplicável.'
+	// 		},
+	// 		{
+	// 			label: 'Em risco de atraso',
+	// 			value: formatCount(sla.atRisk),
+	// 			iconName: 'schedule',
+	// 			tone: 'orange',
+	// 			description: `Abertas com o prazo vencendo ${alertWindowText}.`
+	// 		},
+	// 		{
+	// 			label: 'Fora do prazo',
+	// 			value: formatCount(sla.completedLate),
+	// 			iconName: 'error',
+	// 			tone: 'danger',
+	// 			description: 'Concluídas no período depois do vencimento do SLA.'
+	// 		}
+	// 	];
+	// });
 
 	const timeMetrics = $derived<MetricItem[]>([
 		{
@@ -115,12 +117,15 @@
 	<div class="overview-grid">
 		<DashboardStatGroup title="Volume" metrics={overviewMetrics} />
 
+		<!-- Card de SLA oculto temporariamente: o SLA ainda não foi implementado.
+			Para reexibir, descomente este bloco e os trechos marcados no script.
 		<DashboardStatGroup title="SLA" metrics={slaMetrics}>
 			<DashboardEmptyState
 				title="SLA não configurado"
 				message="Cumprimento, risco de atraso e fora do prazo aparecem aqui quando o SLA estiver disponível."
 			/>
 		</DashboardStatGroup>
+		-->
 
 		<DashboardStatGroup title="Tempos médios" metrics={timeMetrics} />
 	</div>
