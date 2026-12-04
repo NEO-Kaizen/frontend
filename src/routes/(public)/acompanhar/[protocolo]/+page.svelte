@@ -942,20 +942,24 @@
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		gap: var(--spacing-sm);
-		padding: var(--spacing-sm) var(--spacing-md);
-		background: var(--white);
-		color: var(--text-color-primary);
-		border: var(--border-default);
-		border-radius: var(--radius-md);
+		gap: 6px;
+		padding: 8px 14px;
+		background: transparent;
+		color: var(--secondary-color);
+		border: 1px solid transparent;
+		border-radius: var(--radius-sm);
 		cursor: pointer;
-		transition: var(--transition-default);
-		font: var(--label);
+		white-space: nowrap;
+		transition:
+			background 150ms ease,
+			color 150ms ease;
+		font-family: var(--font-inter);
+		font-size: 13px;
+		font-weight: 600;
 	}
 
 	.right-status :global(.edit-header-trigger:hover:not(:disabled)) {
 		background: var(--background-color);
-		opacity: 1;
 	}
 
 	.right-status :global(.edit-header-trigger:focus-visible) {
