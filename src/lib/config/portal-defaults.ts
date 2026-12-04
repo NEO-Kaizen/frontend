@@ -1,4 +1,5 @@
 import type {
+	DuplicateDetectionSettings,
 	PortalCategory,
 	PortalConfig,
 	PortalStatus,
@@ -20,69 +21,87 @@ import loginImageDarkAsset from '$lib/assets/loginDark.png';
 // reordenar um campo aqui (ou lá) acusa diferença sem mudança real de valor.
 // Defina os campos na mesma ordem nos dois arquivos.
 
+// Configuração administrativa padrão da detecção de duplicidade (RF16). Usada
+// como fallback da tela de Configurações e pelo mock de desenvolvimento.
+export const DEFAULT_DUPLICATE_DETECTION: DuplicateDetectionSettings = {
+	enabled: false,
+	completedWindowMonths: 3
+};
+
 // Categorias padrão do formulário de solicitação (Card 5). Espelham as antigas
 // opções fixas (CATEGORY_OPTIONS) que passaram a ser configuráveis; servem
 // também de fallback do service e de seed do mock. Dados fictícios.
+// `isPubliclyListable` acompanha a allowlist do corpus de duplicidade.
 export const DEFAULT_CATEGORIES: PortalCategory[] = [
 	{
 		id: 1,
 		name: 'Automação',
 		description: 'Automação de atividades manuais repetitivas',
-		isActive: true
+		isActive: true,
+		isPubliclyListable: true
 	},
 	{
 		id: 2,
 		name: 'Melhoria de processo',
 		description: 'Aprimoramento de fluxos e rotinas existentes',
-		isActive: true
+		isActive: true,
+		isPubliclyListable: true
 	},
 	{
 		id: 3,
 		name: 'Indicador',
 		description: 'Criação ou ajuste de indicadores e metas',
-		isActive: true
+		isActive: true,
+		isPubliclyListable: true
 	},
 	{
 		id: 4,
 		name: 'Dashboard ou relatório',
 		description: 'Painéis, relatórios e consultas gerenciais',
-		isActive: true
+		isActive: true,
+		isPubliclyListable: true
 	},
 	{
 		id: 5,
 		name: 'Análise de dados',
 		description: 'Estudos, cruzamentos e tratamento de dados',
-		isActive: true
+		isActive: true,
+		isPubliclyListable: true
 	},
 	{
 		id: 6,
 		name: 'Padronização',
 		description: 'Padronização de procedimentos, modelos e documentos',
-		isActive: true
+		isActive: true,
+		isPubliclyListable: true
 	},
 	{
 		id: 7,
 		name: 'Revisão de processo',
 		description: 'Revisão e redesenho de processos existentes',
-		isActive: true
+		isActive: true,
+		isPubliclyListable: true
 	},
 	{
 		id: 8,
 		name: 'Apoio técnico',
 		description: 'Suporte técnico especializado às áreas',
-		isActive: true
+		isActive: true,
+		isPubliclyListable: true
 	},
 	{
 		id: 9,
 		name: 'Estudo de viabilidade',
 		description: 'Avaliação de viabilidade técnica, operacional e de custo',
-		isActive: true
+		isActive: true,
+		isPubliclyListable: true
 	},
 	{
 		id: 10,
 		name: 'Outros',
 		description: 'Demandas que não se enquadram nas demais categorias',
-		isActive: true
+		isActive: true,
+		isPubliclyListable: true
 	}
 ];
 
@@ -103,6 +122,7 @@ export const DEFAULT_STATUSES: PortalStatus[] = [
 		isPublic: true,
 		isTerminal: false,
 		isPaused: false,
+		isDuplicateCorpusEligible: true,
 		triageMode: 'none',
 		mappingMode: 'none',
 		isRestricted: false,
@@ -116,6 +136,7 @@ export const DEFAULT_STATUSES: PortalStatus[] = [
 		isPublic: true,
 		isTerminal: false,
 		isPaused: false,
+		isDuplicateCorpusEligible: true,
 		triageMode: 'none',
 		mappingMode: 'none',
 		isRestricted: false,
@@ -129,6 +150,7 @@ export const DEFAULT_STATUSES: PortalStatus[] = [
 		isPublic: true,
 		isTerminal: false,
 		isPaused: false,
+		isDuplicateCorpusEligible: true,
 		triageMode: 'free',
 		mappingMode: 'none',
 		isRestricted: false,
@@ -142,6 +164,7 @@ export const DEFAULT_STATUSES: PortalStatus[] = [
 		isPublic: true,
 		isTerminal: false,
 		isPaused: true,
+		isDuplicateCorpusEligible: true,
 		triageMode: 'free',
 		mappingMode: 'free',
 		isRestricted: false,
@@ -155,6 +178,7 @@ export const DEFAULT_STATUSES: PortalStatus[] = [
 		isPublic: true,
 		isTerminal: false,
 		isPaused: false,
+		isDuplicateCorpusEligible: true,
 		triageMode: 'conclusion_only',
 		mappingMode: 'none',
 		isRestricted: false,
@@ -168,6 +192,7 @@ export const DEFAULT_STATUSES: PortalStatus[] = [
 		isPublic: false,
 		isTerminal: false,
 		isPaused: false,
+		isDuplicateCorpusEligible: true,
 		triageMode: 'none',
 		mappingMode: 'conclusion_only',
 		isRestricted: false,
@@ -181,6 +206,7 @@ export const DEFAULT_STATUSES: PortalStatus[] = [
 		isPublic: true,
 		isTerminal: false,
 		isPaused: false,
+		isDuplicateCorpusEligible: true,
 		triageMode: 'none',
 		mappingMode: 'free',
 		isRestricted: false,
@@ -194,6 +220,7 @@ export const DEFAULT_STATUSES: PortalStatus[] = [
 		isPublic: false,
 		isTerminal: false,
 		isPaused: false,
+		isDuplicateCorpusEligible: true,
 		triageMode: 'free',
 		mappingMode: 'free',
 		isRestricted: false,
@@ -207,6 +234,7 @@ export const DEFAULT_STATUSES: PortalStatus[] = [
 		isPublic: false,
 		isTerminal: false,
 		isPaused: false,
+		isDuplicateCorpusEligible: true,
 		triageMode: 'conclusion_only',
 		mappingMode: 'conclusion_only',
 		isRestricted: false,
@@ -220,6 +248,7 @@ export const DEFAULT_STATUSES: PortalStatus[] = [
 		isPublic: false,
 		isTerminal: false,
 		isPaused: false,
+		isDuplicateCorpusEligible: false,
 		triageMode: 'conclusion_only',
 		mappingMode: 'conclusion_only',
 		isRestricted: false,
@@ -233,6 +262,7 @@ export const DEFAULT_STATUSES: PortalStatus[] = [
 		isPublic: false,
 		isTerminal: false,
 		isPaused: false,
+		isDuplicateCorpusEligible: true,
 		triageMode: 'none',
 		mappingMode: 'none',
 		isRestricted: true,
@@ -246,6 +276,7 @@ export const DEFAULT_STATUSES: PortalStatus[] = [
 		isPublic: false,
 		isTerminal: false,
 		isPaused: false,
+		isDuplicateCorpusEligible: true,
 		triageMode: 'conclusion_only',
 		mappingMode: 'conclusion_only',
 		isRestricted: false,
@@ -259,6 +290,7 @@ export const DEFAULT_STATUSES: PortalStatus[] = [
 		isPublic: false,
 		isTerminal: false,
 		isPaused: false,
+		isDuplicateCorpusEligible: false,
 		triageMode: 'conclusion_only',
 		mappingMode: 'conclusion_only',
 		isRestricted: false,
@@ -272,6 +304,7 @@ export const DEFAULT_STATUSES: PortalStatus[] = [
 		isPublic: false,
 		isTerminal: false,
 		isPaused: false,
+		isDuplicateCorpusEligible: true,
 		triageMode: 'free',
 		mappingMode: 'none',
 		isRestricted: false,
@@ -285,6 +318,7 @@ export const DEFAULT_STATUSES: PortalStatus[] = [
 		isPublic: false,
 		isTerminal: false,
 		isPaused: false,
+		isDuplicateCorpusEligible: true,
 		triageMode: 'free',
 		mappingMode: 'none',
 		isRestricted: false,
@@ -298,6 +332,7 @@ export const DEFAULT_STATUSES: PortalStatus[] = [
 		isPublic: true,
 		isTerminal: true,
 		isPaused: false,
+		isDuplicateCorpusEligible: true,
 		triageMode: 'conclusion_only',
 		mappingMode: 'conclusion_only',
 		isRestricted: false,
@@ -311,6 +346,7 @@ export const DEFAULT_STATUSES: PortalStatus[] = [
 		isPublic: true,
 		isTerminal: true,
 		isPaused: false,
+		isDuplicateCorpusEligible: false,
 		triageMode: 'conclusion_only',
 		mappingMode: 'conclusion_only',
 		isRestricted: false,

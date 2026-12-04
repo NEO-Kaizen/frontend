@@ -1,5 +1,5 @@
 import { ApiError } from '$lib/types/result';
-import { DEFAULT_PORTAL_CONFIG } from '$lib/config/portal-defaults';
+import { DEFAULT_DUPLICATE_DETECTION, DEFAULT_PORTAL_CONFIG } from '$lib/config/portal-defaults';
 import {
 	isValidAssetFile,
 	isValidAssetUrl,
@@ -10,6 +10,7 @@ import {
 	isValidProtocolMask,
 	isValidPrioritizationWeight,
 	isValidHexColor,
+	isValidDuplicateWindowMonths,
 	areCategoryNamesUnique,
 	hasActiveCategory,
 	hasActiveStatus,
@@ -27,6 +28,7 @@ import {
 	type AccessSection,
 	type AssetsSection,
 	type CategoriesSection,
+	type DuplicateDetectionSettings,
 	type IdentitySection,
 	type PortalCategory,
 	type PortalConfig,
@@ -55,6 +57,12 @@ import {
 // por seção durante a sessão de desenvolvimento. Espelha o contrato de
 // `contratos/portal-config-api.md`.
 let mockConfig: PortalConfig = structuredClone(DEFAULT_PORTAL_CONFIG);
+
+// A configuração de duplicidade não faz parte de `PortalConfig` (projeção
+// pública); o mock mantém o estado administrativo em separado.
+let mockDuplicateDetection: DuplicateDetectionSettings = structuredClone(
+	DEFAULT_DUPLICATE_DETECTION
+);
 
 const SOLICITATION_MODES: readonly SolicitationMode[] = ['PUBLIC', 'AUTHENTICATED'];
 
@@ -220,6 +228,24 @@ export function updatePrioritizationWeightsMock(
 	}));
 }
 
+export function fetchDuplicateDetectionMock(): Promise<DuplicateDetectionSettings> {
+	return delay(MOCK_LATENCY_MS).then(() => structuredClone(mockDuplicateDetection));
+}
+
+export function updateDuplicateDetectionMock(
+	payload: DuplicateDetectionSettings
+): Promise<DuplicateDetectionSettings> {
+	if (typeof payload.enabled !== 'boolean') {
+		throw new ApiError(400, 'Campo "enabled" deve ser booleano.');
+	}
+	if (!isValidDuplicateWindowMonths(payload.completedWindowMonths)) {
+		throw new ApiError(400, 'Janela de conclusão deve ser um inteiro entre 1 e 36 meses.');
+	}
+
+	mockDuplicateDetection = structuredClone(payload);
+	return delay(MOCK_LATENCY_MS).then(() => structuredClone(mockDuplicateDetection));
+}
+
 // O tema é atômico: as duas paletas completas (light/dark), cada uma com todos
 // os papéis em hex válido e os cinco tons de status com color/background.
 function validateTheme(theme: PortalTheme): void {
@@ -324,6 +350,9 @@ function validateCategories(categories: PortalCategory[]): void {
 		if (typeof category.isActive !== 'boolean') {
 			throw new ApiError(400, 'Campo "isActive" deve ser booleano.');
 		}
+		if (typeof category.isPubliclyListable !== 'boolean') {
+			throw new ApiError(400, 'Campo "isPubliclyListable" deve ser booleano.');
+		}
 	}
 
 	if (!areCategoryNamesUnique(categories)) {
@@ -401,6 +430,9 @@ function validateStatuses(statuses: PortalStatusPayload[]): void {
 		}
 		if (typeof status.isRestricted !== 'boolean') {
 			throw new ApiError(400, 'Campo "isRestricted" deve ser booleano.');
+		}
+		if (typeof status.isDuplicateCorpusEligible !== 'boolean') {
+			throw new ApiError(400, 'Campo "isDuplicateCorpusEligible" deve ser booleano.');
 		}
 		if (status.isPaused !== undefined && typeof status.isPaused !== 'boolean') {
 			throw new ApiError(400, 'Campo "isPaused" deve ser booleano.');
