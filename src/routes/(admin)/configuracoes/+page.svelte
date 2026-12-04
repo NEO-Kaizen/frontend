@@ -4,6 +4,7 @@
 	import AccessCard from './components/AccessCard.svelte';
 	import AssetsCard from './components/AssetsCard.svelte';
 	import CategoriesCard from './components/CategoriesCard.svelte';
+	import DuplicateDetectionCard from './components/DuplicateDetectionCard.svelte';
 	import PlatformIdentityCard from './components/PlatformIdentityCard.svelte';
 	import PriorizationWeightsCard from './components/PriorizationWeightsCard.svelte';
 	import SettingsPageHeader from './components/SettingsPageHeader.svelte';
@@ -55,6 +56,14 @@
 		<div class="status-full">
 			<StatusCard />
 		</div>
+		{#if data.duplicateDetection || data.duplicateDetectionLoadError}
+			<div class="duplicates-full">
+				<DuplicateDetectionCard
+					initial={data.duplicateDetection}
+					loadError={data.duplicateDetectionLoadError}
+				/>
+			</div>
+		{/if}
 	</div>
 </main>
 
@@ -116,7 +125,8 @@
 		gap: var(--spacing-lg);
 	}
 
-	.status-full {
+	.status-full,
+	.duplicates-full {
 		grid-column: 1 / -1;
 	}
 
@@ -155,6 +165,10 @@
 
 		.status-full {
 			order: 7;
+		}
+
+		.duplicates-full {
+			order: 8;
 		}
 	}
 </style>
