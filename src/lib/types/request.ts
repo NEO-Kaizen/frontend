@@ -474,3 +474,17 @@ export type UpdateInternalRequestPayload = Pick<
 	InternalRequestDetail,
 	'requester' | 'demand' | 'operational' | 'complementary'
 >;
+
+// PATCH /requests/:protocol — edição do próprio solicitante. Imutáveis
+// (fullName/corporateEmail) não fazem parte do payload.
+export interface UpdateRequesterRequestPayload {
+	requester: Omit<RequesterBlock, 'fullName' | 'corporateEmail'>;
+	demand: DemandBlock;
+	operational: OperationalBlock;
+	complementary?: ComplementaryBlock;
+}
+
+export interface RequesterUpdateResponse {
+	protocol: string;
+	updated: boolean;
+}

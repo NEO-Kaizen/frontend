@@ -11,7 +11,9 @@ import type {
 	RequestDetail,
 	RequestSummary,
 	InternalRequestDetail,
-	UpdateInternalRequestPayload
+	UpdateInternalRequestPayload,
+	UpdateRequesterRequestPayload,
+	RequesterUpdateResponse
 } from '$lib/types/request';
 
 const REQUESTS_PATH = '/requests';
@@ -142,6 +144,28 @@ export async function updateInternalRequest(
 	const encoded = encodeURIComponent(protocol);
 	return apiClient<InternalRequestDetail>(
 		`${REQUESTS_PATH}/${encoded}/internal`,
+		{
+			method: 'PATCH',
+			body: JSON.stringify(payload)
+		},
+		fetchImpl
+	);
+}
+
+// PATCH /requests/:protocol — edição feita pelo próprio solicitante.
+export async function updateRequesterRequest(
+	protocol: string,
+	payload: UpdateRequesterRequestPayload,
+	fetchImpl?: typeof fetch
+): Promise<RequesterUpdateResponse> {
+	if (import.meta.env.DEV && MOCK_DOMAINS && MOCK_DOMAINS.request) {
+		const { updateRequesterRequestMock } = await import('$lib/mocks/requests.mock');
+		return updateRequesterRequestMock(protocol, payload);
+	}
+
+	const encoded = encodeURIComponent(protocol);
+	return apiClient<RequesterUpdateResponse>(
+		`${REQUESTS_PATH}/${encoded}`,
 		{
 			method: 'PATCH',
 			body: JSON.stringify(payload)
