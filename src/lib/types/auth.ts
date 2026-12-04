@@ -8,6 +8,13 @@ export interface LoginCredentials {
 
 export type SessionRole = UserType | (string & {});
 
+export interface SessionInfo {
+	idleTimeoutSeconds: number;
+	warningBeforeSeconds: number;
+	expiresAt: string;
+	serverTime: string;
+}
+
 export interface SessionUser {
 	id: string;
 	name: string;
@@ -18,6 +25,7 @@ export interface SessionUser {
 	isRoot: boolean;
 	mustChangePassword: boolean;
 	permissions: Permission[];
+	session?: SessionInfo;
 }
 
 export interface ChangePasswordPayload {

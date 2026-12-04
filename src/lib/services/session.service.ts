@@ -1,5 +1,5 @@
 import { dev } from '$app/environment';
-import type { SessionUser } from '$lib/types/auth';
+import type { SessionInfo, SessionUser } from '$lib/types/auth';
 import {
 	isAllowedPermissionCustody,
 	isPermissionCustody,
@@ -34,6 +34,8 @@ export function sanitizeSessionUser(raw: unknown): SessionUser | null {
 		});
 	}
 
+	const session = sanitizeSessionInfo(source.session);
+
 	return {
 		id,
 		name: readString(source.name) ?? '',
@@ -42,8 +44,34 @@ export function sanitizeSessionUser(raw: unknown): SessionUser | null {
 		role: legacyRole || profileName || 'Solicitante',
 		isRoot: profileIsRoot === true,
 		mustChangePassword: source.mustChangePassword === true,
-		permissions: sanitizePermissions(source.permissions)
+		permissions: sanitizePermissions(source.permissions),
+		...(session ? { session } : {})
 	};
+}
+
+export function sanitizeSessionInfo(raw: unknown): SessionInfo | null {
+	if (!isRecord(raw)) return null;
+
+	const idleTimeoutSeconds = readPositiveInteger(raw.idleTimeoutSeconds);
+	const warningBeforeSeconds = readNonNegativeInteger(raw.warningBeforeSeconds);
+
+	if (idleTimeoutSeconds === null || warningBeforeSeconds === null) return null;
+	if (warningBeforeSeconds > idleTimeoutSeconds) return null;
+
+	const expiresAt = readIsoDate(raw.expiresAt);
+	const serverTime = readIsoDate(raw.serverTime);
+
+	if (!expiresAt || !serverTime) return null;
+
+	return { idleTimeoutSeconds, warningBeforeSeconds, expiresAt, serverTime };
+}
+
+export function sanitizeSessionPayload(raw: unknown): SessionInfo | null {
+	if (isRecord(raw) && raw.session !== undefined) {
+		return sanitizeSessionInfo(raw.session);
+	}
+
+	return sanitizeSessionInfo(raw);
 }
 
 function sanitizePermissions(raw: unknown): Permission[] {
@@ -72,6 +100,21 @@ function sanitizePermissions(raw: unknown): Permission[] {
 
 function readString(value: unknown): string | null {
 	return typeof value === 'string' ? value : null;
+}
+
+function readPositiveInteger(value: unknown): number | null {
+	if (typeof value !== 'number' || !Number.isInteger(value) || value <= 0) return null;
+	return value;
+}
+
+function readNonNegativeInteger(value: unknown): number | null {
+	if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) return null;
+	return value;
+}
+
+function readIsoDate(value: unknown): string | null {
+	if (typeof value !== 'string') return null;
+	return Number.isNaN(Date.parse(value)) ? null : value;
 }
 
 // O `/auth/me` da epic entrega a identidade em `profile: { id, name, isRoot }`;
