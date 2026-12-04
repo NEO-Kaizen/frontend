@@ -3,12 +3,15 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import Button from '$lib/components/Button.svelte';
+	import DuplicateAlert from './DuplicateAlert.svelte';
+	import DuplicateAlertModal from './DuplicateAlertModal.svelte';
 	import StepComplementary from './StepComplementary.svelte';
 	import StepDemand from './StepDemand.svelte';
 	import StepIdentification from './StepIdentification.svelte';
 	import StepOperational from './StepOperational.svelte';
 	import StepsForm from './StepsForm.svelte';
 	import Icon from '$lib/components/Icon.svelte';
+	import { createDuplicateAlertFlow } from './duplicate-alert-flow.svelte';
 	import { clearProtocol, loadProtocol, saveProtocol } from '$lib/services/last-protocol.service';
 	import { submitDemand } from '$lib/services/request.service';
 	import {
@@ -24,6 +27,7 @@
 		ComplementaryData,
 		CreateRequestPayload,
 		Criticality,
+		DemandBlock,
 		DemandData,
 		Frequency,
 		IdentificationData,
@@ -80,6 +84,14 @@
 	let submittedProtocol = $state('');
 	let submitError = $state('');
 	let protocolCopied = $state(false);
+
+	// Alerta de duplicidade (RF16): estado transitório da tela, fora do rascunho
+	// do localStorage. A consulta roda ao tentar concluir a Demanda; no médio, a
+	// etapa permanece para leitura e o segundo Avançar libera o avanço.
+	const duplicateFlow = createDuplicateAlertFlow({
+		getDemand: () => buildDemandBlock(),
+		isOnDemandStep: () => currentStep === 2
+	});
 
 	let copyTimeout: ReturnType<typeof setTimeout> | undefined;
 
@@ -250,25 +262,106 @@
 		return step4Ref?.validate() ?? true;
 	}
 
-	function handleNext() {
-		if (!validateCurrentStep()) return;
+	function completeStepAndGoTo(completedStep: number, destination: number): void {
+		completedSteps = new Set([...completedSteps, completedStep]);
+		visitedSteps = new Set([...visitedSteps, destination]);
+		currentStep = destination;
+	}
 
-		completedSteps = new Set([...completedSteps, currentStep]);
-		const nextStep = currentStep + 1;
-		visitedSteps = new Set([...visitedSteps, nextStep]);
-		currentStep = nextStep;
+	function advanceFromCurrentStep(): void {
+		completeStepAndGoTo(currentStep, currentStep + 1);
+	}
+
+	// Conclui a Demanda e segue para o destino do salto ou para a próxima etapa.
+	function advanceAfterDemand(destination: number | null): void {
+		completeStepAndGoTo(2, destination ?? currentStep + 1);
+	}
+
+	function buildDemandBlock(): DemandBlock {
+		return {
+			title: demand.title.trim(),
+			category: demand.category as RequestCategory,
+			processName: demand.processName.trim(),
+			requestType: demand.requestType as RequestType,
+			description: demand.description.trim(),
+			problem: demand.problem.trim(),
+			justification: demand.justification.trim(),
+			expectedResult: demand.expectedResult.trim()
+		};
+	}
+
+	async function handleNext() {
+		if (duplicateFlow.isChecking) return;
+
+		if (!validateCurrentStep()) {
+			duplicateFlow.clearPendingDestination();
+			return;
+		}
+
+		if (currentStep === 2) {
+			const decision = await duplicateFlow.resolveAdvanceDecision();
+			if (decision !== 'advance') return;
+
+			const destination = duplicateFlow.activePendingStepId;
+			duplicateFlow.clearPendingDestination();
+			advanceAfterDemand(destination);
+			return;
+		}
+
+		duplicateFlow.clearPendingDestination();
+		advanceFromCurrentStep();
+	}
+
+	function handleReviewDuplicates(): void {
+		duplicateFlow.review();
+	}
+
+	function handleCreateDespiteDuplicates(): void {
+		const destination = duplicateFlow.acceptDuplicates();
+		advanceAfterDemand(destination);
 	}
 
 	function handleBack() {
+		if (duplicateFlow.isChecking) return;
+		duplicateFlow.clearPendingDestination();
+
 		if (currentStep > 1) {
 			currentStep = currentStep - 1;
 		}
 	}
 
-	function handleStepClick(stepId: number) {
-		if (visitedSteps.has(stepId)) {
-			currentStep = stepId;
+	async function handleStepClick(stepId: number) {
+		if (duplicateFlow.isChecking) return;
+		if (!visitedSteps.has(stepId)) return;
+
+		// Qualquer salto para depois da Demanda passa pela aba 2: valida o bloco
+		// e respeita o Alerta de duplicidade, mesmo vindo da etapa 1.
+		if (stepId > 2 && currentStep < 3) {
+			currentStep = 2;
+			duplicateFlow.setPendingDestination(stepId);
+
+			if (!validateCurrentStep()) {
+				duplicateFlow.clearPendingDestination();
+				return;
+			}
+
+			const decision = await duplicateFlow.resolveAdvanceDecision();
+			if (decision === 'blocked') {
+				if (!duplicateFlow.isDialogOpen) duplicateFlow.clearPendingDestination();
+				return;
+			}
+
+			// Média: mantém o destino pendente enquanto o alerta está visível.
+			if (decision === 'show-medium') return;
+
+			const destination = duplicateFlow.activePendingStepId ?? stepId;
+			duplicateFlow.clearPendingDestination();
+			completeStepAndGoTo(2, destination);
+			return;
 		}
+
+		duplicateFlow.clearPendingDestination();
+		currentStep = stepId;
 	}
 
 	function handleCancel() {
@@ -284,6 +377,7 @@
 	function resetForm() {
 		clearDraft(user?.id ?? null);
 		clearProtocol();
+		duplicateFlow.reset();
 		currentStep = 1;
 		completedSteps = new Set();
 		visitedSteps = new Set([1]);
@@ -392,16 +486,7 @@
 				manager: identification.manager.trim(),
 				additionalContact: identification.additionalContact.trim() || undefined
 			},
-			demand: {
-				title: demand.title.trim(),
-				category: demand.category as RequestCategory,
-				processName: demand.processName.trim(),
-				requestType: demand.requestType as RequestType,
-				description: demand.description.trim(),
-				problem: demand.problem.trim(),
-				justification: demand.justification.trim(),
-				expectedResult: demand.expectedResult.trim()
-			},
+			demand: buildDemandBlock(),
 			operational: {
 				processDescription: operational.processDescription.trim(),
 				processSteps: operational.processSteps.trim(),
@@ -493,7 +578,7 @@
 		current={currentStep}
 		{completedSteps}
 		{visitedSteps}
-		disabled={isSubmitting || submitted}
+		disabled={isSubmitting || submitted || duplicateFlow.isChecking}
 		onstepclick={handleStepClick}
 	/>
 
@@ -535,6 +620,16 @@
 				</div>
 			</div>
 		{:else}
+			<span
+				class="sr-only"
+				role="status"
+				aria-live="polite"
+				aria-atomic="true"
+				aria-label="Alertas de duplicidade"
+			>
+				{duplicateFlow.announcement}
+			</span>
+
 			<div hidden={currentStep !== 1}>
 				<StepIdentification
 					bind:this={step1Ref}
@@ -544,6 +639,9 @@
 			</div>
 			<div hidden={currentStep !== 2}>
 				<StepDemand bind:this={step2Ref} bind:data={demand} {categoryOptions} />
+				{#if duplicateFlow.hasMediumAlert}
+					<DuplicateAlert duplicateRequests={duplicateFlow.mediumItems} />
+				{/if}
 			</div>
 			<div hidden={currentStep !== 3}>
 				<StepOperational bind:this={step3Ref} bind:data={operational} />
@@ -557,11 +655,17 @@
 			{/if}
 
 			<footer class="form-actions">
-				<Button variant="outline-neutral" onclick={handleCancel}>Cancelar</Button>
+				<Button
+					variant="outline-neutral"
+					onclick={handleCancel}
+					disabled={duplicateFlow.isChecking}
+				>
+					Cancelar
+				</Button>
 
-				<div class="actions-right">
+				<div class="actions-right" aria-busy={duplicateFlow.isChecking}>
 					{#if currentStep > 1}
-						<Button variant="outline" onclick={handleBack}>
+						<Button variant="outline" onclick={handleBack} disabled={duplicateFlow.isChecking}>
 							<Icon iconName="arrowBack" iconSize="md" />
 							Voltar</Button
 						>
@@ -569,8 +673,12 @@
 
 					{#if currentStep < 4}
 						<Button variant="primary" onclick={handleNext}>
-							Avançar
-							<Icon iconName="arrowForward" iconSize="md" />
+							{#if duplicateFlow.isChecking}
+								Verificando…
+							{:else}
+								Avançar
+								<Icon iconName="arrowForward" iconSize="md" />
+							{/if}
 						</Button>
 					{:else}
 						<Button variant="primary" onclick={handleSubmit} loading={isSubmitting}>
@@ -582,6 +690,14 @@
 			</footer>
 		{/if}
 	</div>
+
+	{#if !submitted && duplicateFlow.isDialogOpen && duplicateFlow.highItems.length > 0}
+		<DuplicateAlertModal
+			duplicateRequests={duplicateFlow.highItems}
+			onreview={handleReviewDuplicates}
+			oncontinue={handleCreateDespiteDuplicates}
+		/>
+	{/if}
 </div>
 
 <style>

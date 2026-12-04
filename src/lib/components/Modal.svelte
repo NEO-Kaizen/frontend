@@ -9,11 +9,12 @@
 		title: string;
 		onclose: () => void;
 		size?: 'sm' | 'lg' | 'default' | 'large';
+		describedBy?: string;
 		trapFocus?: boolean;
 		children: Snippet;
 	}
 
-	let { title, onclose, children, size = 'sm', trapFocus = false }: Props = $props();
+	let { title, onclose, children, size = 'sm', describedBy, trapFocus = false }: Props = $props();
 	const resolvedSize = $derived(size === 'large' ? 'lg' : size === 'default' ? 'sm' : size);
 
 	const uid = $props.id();
@@ -26,38 +27,55 @@
 		typeof window.matchMedia === 'function' &&
 		window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+	const FOCUSABLE_SELECTOR =
+		'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+	function getFocusableElements(): HTMLElement[] {
+		if (!shellElement) return [];
+		return Array.from(shellElement.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
+			(element) => element.getClientRects().length > 0
+		);
+	}
+
 	function handleKeydown(event: KeyboardEvent) {
 		if (event.key === 'Escape') {
+			event.preventDefault();
 			onclose();
 			return;
 		}
-		if (!trapFocus || event.key !== 'Tab' || !shellElement) return;
-		const focusable = Array.from(
-			shellElement.querySelectorAll<HTMLElement>(
-				'button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])'
-			)
-		).filter((element) => element.getClientRects().length > 0);
-		const first = focusable[0];
-		const last = focusable.at(-1);
-		if (!first || !last) {
+
+		if (!trapFocus || event.key !== 'Tab') return;
+
+		const focusable = getFocusableElements();
+		if (focusable.length === 0) {
 			event.preventDefault();
-			shellElement.focus();
+			shellElement?.focus();
 			return;
 		}
+
+		const first = focusable[0];
+		const last = focusable[focusable.length - 1];
 		const active = document.activeElement;
-		if (
-			active === shellElement ||
-			!shellElement.contains(active) ||
-			active === (event.shiftKey ? first : last)
-		) {
+
+		if (!shellElement?.contains(active) || active === shellElement) {
 			event.preventDefault();
 			(event.shiftKey ? last : first).focus();
+			return;
+		}
+
+		if (event.shiftKey && active === first) {
+			event.preventDefault();
+			last.focus();
+		} else if (!event.shiftKey && active === last) {
+			event.preventDefault();
+			first.focus();
 		}
 	}
 
 	onMount(() => {
 		previouslyFocused = document.activeElement as HTMLElement;
-		shellElement?.focus();
+		const initialFocus = shellElement?.querySelector<HTMLElement>('[data-autofocus]');
+		(initialFocus ?? shellElement)?.focus();
 	});
 
 	$effect(() => {
@@ -88,6 +106,7 @@
 		aria-modal="true"
 		tabindex="-1"
 		aria-labelledby={`modal-title-${uid}`}
+		aria-describedby={describedBy}
 		onclick={(event) => event.stopPropagation()}
 		in:fly={{
 			y: prefersReducedMotion ? 0 : 12,

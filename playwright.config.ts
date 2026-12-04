@@ -5,6 +5,8 @@ const apiUrl = process.env.E2E_API_URL ?? 'http://localhost:3000';
 
 export default defineConfig({
 	testDir: './tests/e2e',
+	// A suíte RF16 #271 tem mock de API próprio e roda via playwright.rf16.config.ts.
+	testIgnore: ['**/tracking-duplicates.spec.ts'],
 	fullyParallel: false,
 	forbidOnly: !!process.env.CI,
 	retries: 0,
