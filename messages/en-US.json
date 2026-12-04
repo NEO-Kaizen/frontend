@@ -1,10 +1,5 @@
 {
 	"$schema": "https://inlang.com/schema/inlang-message-format",
-	"common": {
-		"notAvailable": "N/A",
-		"search": "Search",
-		"close": "Close"
-	},
 	"layout": {
 		"sidebar": {
 			"ariaLabel": "Main navigation",

@@ -10,7 +10,7 @@
 	import Input from '$lib/components/Input.svelte';
 	import NotificationBell from '$lib/components/NotificationBell.svelte';
 	import { m } from '$lib/paraglide/messages.js';
-	import { locales, setLocale, type Locale } from '$lib/paraglide/runtime.js';
+	import { locales, setLocale } from '$lib/paraglide/runtime.js';
 	import { can, getHomePath, hasAny } from '$lib/services/access.service';
 	import { QUEUE_SEARCH_KEYS } from '$lib/types/permission';
 	import { searchRequests } from '$lib/services/request.service';
@@ -55,9 +55,10 @@
 	const currentLocale = $derived(page.data.locale);
 
 	function handleLocaleChange(event: Event) {
-		const selected = (event.currentTarget as HTMLSelectElement).value as Locale;
-		if (selected === currentLocale) return;
-		void setLocale(selected);
+		const selected = (event.currentTarget as HTMLSelectElement).value;
+		const nextLocale = locales.find((locale) => locale === selected);
+		if (!nextLocale || nextLocale === currentLocale) return;
+		void setLocale(nextLocale);
 	}
 
 	// `isMounted` evita divergência de hidratação: no SSR o modo é sempre o
@@ -284,7 +285,6 @@
 		{/if}
 
 		<label class="topbar__language" title={m['layout.topbar.language']()}>
-			<span class="sr-only">{m['layout.topbar.language']()}</span>
 			<Icon iconName="language" iconSize="md" />
 			<select
 				class="topbar__language-select"
@@ -293,7 +293,9 @@
 				onchange={handleLocaleChange}
 			>
 				{#each locales as locale (locale)}
-					<option value={locale}>{locale}</option>
+					<option value={locale}>
+						{locale === 'pt-BR' ? m['layout.topbar.languagePt']() : m['layout.topbar.languageEn']()}
+					</option>
 				{/each}
 			</select>
 		</label>

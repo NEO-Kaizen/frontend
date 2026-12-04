@@ -44,7 +44,7 @@ src/routes/+layout.svelte
 | ------------ | --------------------------------------------- | ----------------------------------------------------------------------------- |
 | `AppShell`   | `src/lib/components/layout/AppShell.svelte`   | Compõe a estrutura, controla o menu mobile e a exceção do login               |
 | `AppSidebar` | `src/lib/components/layout/AppSidebar.svelte` | Logo, navegação por permissões, item ativo, logout e comportamento off-canvas |
-| `AppTopBar`  | `src/lib/components/layout/AppTopBar.svelte`  | Busca, ações, toggle de tema, perfil/“Acessar”                                |
+| `AppTopBar`  | `src/lib/components/layout/AppTopBar.svelte`  | Busca, ações, tema, idioma e perfil/“Acessar”                                 |
 
 O shell fica no layout raiz para garantir a mesma estrutura em todas as rotas e
 evitar duplicação nos grupos `(public)`, `(app)` e `(admin)`.
@@ -91,6 +91,10 @@ Observações:
     acompanhamento;
   - sem nenhuma das duas chaves (e autenticado) → a busca é ocultada.
 - Toggle de tema claro/escuro (oculto na tela de configurações, como antes).
+- Seletor de idioma (pt-BR / en-US) com ícone `language`. O SSR resolve o locale
+  pelo cookie `PARAGLIDE_LOCALE` ou `Accept-Language`, grava o resultado no cookie
+  e o cliente parte do mesmo idioma (sem flash na hidratação). O seletor só aceita
+  os valores de `locales`.
 - Bloco do usuário (nome, perfil e avatar) com link para `/perfil`.
 - Usuário não autenticado vê o botão “Acessar”.
 - Notificações usam o RF20 (sino, Centro e SSE); a ajuda permanece um placeholder
@@ -168,6 +172,7 @@ Executado com Node 24 (exigência do projeto):
 ```bash
 npm run lint
 npm run check
+npm test
 npm run build
 ```
 
