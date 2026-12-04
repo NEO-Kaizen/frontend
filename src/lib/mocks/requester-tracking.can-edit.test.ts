@@ -10,14 +10,10 @@ vi.mock('./auth.mock', async (importOriginal) => ({
 import { getSessionTrackingMock, reopenRequestMock } from './requester-tracking.mock';
 import { mockInternalRequestDetails, mockRequestDetails, mockRequests } from './requests.mock';
 
-const owner: SessionUser = {
+const owner: Pick<SessionUser, 'id' | 'name' | 'email' | 'permissions'> = {
 	id: '4',
 	name: 'Carlos Mendes',
 	email: 'solicitante@maat.com.br',
-	avatarUrl: null,
-	role: 'Solicitante',
-	isRoot: false,
-	mustChangePassword: false,
 	permissions: [{ key: 'request:track', custody: 'own' }]
 };
 const protocol = 'MAAT-RF27-TEST';
