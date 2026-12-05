@@ -4,6 +4,7 @@
 	import { PENDENCY_STATUS_LABELS, type PendingItem } from '$lib/types/pendency';
 	import type { SessionUser } from '$lib/types/auth';
 	import { formatDateTime } from '$lib/utils/dates';
+	import { formatBytes } from '$lib/utils/download';
 	import { SvelteMap } from 'svelte/reactivity';
 	import { tick, untrack } from 'svelte';
 	import Button from '$lib/components/Button.svelte';
@@ -177,12 +178,6 @@
 		} else {
 			reviewError = result.error.message;
 		}
-	}
-
-	function formatBytes(bytes: number): string {
-		if (bytes < 1024) return `${bytes} B`;
-		if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-		return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 	}
 
 	function displayValue(value: string | number | boolean | null | undefined): string {

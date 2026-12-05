@@ -13,6 +13,7 @@
 	import type { PendingBatch, PendingItem } from '$lib/types/pendency';
 	import type { RequesterIdentity } from '$lib/types/requester-tracking';
 	import { formatDate, formatDateTime } from '$lib/utils/dates';
+	import { formatBytes } from '$lib/utils/download';
 	import PendencyItemBlock from './PendencyItemBlock.svelte';
 
 	// Um card por `batchId` (contrato v0.5 §5): observação + campos do mesmo
@@ -112,12 +113,6 @@
 
 	function openFilePicker(): void {
 		fileInput?.click();
-	}
-
-	function formatBytes(bytes: number): string {
-		if (bytes < 1024) return `${bytes} B`;
-		if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-		return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 	}
 
 	function handleFilesSelected(event: Event): void {

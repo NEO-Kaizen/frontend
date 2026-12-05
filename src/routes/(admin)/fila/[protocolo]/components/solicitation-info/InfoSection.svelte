@@ -8,6 +8,8 @@
 		REQUEST_TYPE_OPTIONS
 	} from '$lib/types/request';
 	import { formatDate, formatDateTime } from '$lib/utils/dates';
+	import AttachmentList from '$lib/components/AttachmentList.svelte';
+	import { toAttachmentListItem } from '$lib/utils/attachment-item';
 	import Field from './Field.svelte';
 	import ToggleSection from './ToggleSection.svelte';
 	import YesNoDetailEditor from './YesNoDetailEditor.svelte';
@@ -100,11 +102,13 @@
 		return dirtyCheck?.(path) ?? false;
 	}
 
-	function formatBytes(bytes: number): string {
-		if (bytes < 1024) return `${bytes} B`;
-		if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-		return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-	}
+	// RF09: o detalhe interno não traz `id` por Anexo; o `downloadUrl` (único
+	// por Anexo) serve de chave, com o índice como desempate quando ausente.
+	const attachmentItems = $derived(
+		solicitation.attachments.map((attachment, index) =>
+			toAttachmentListItem(attachment, attachment.downloadUrl ?? `${index}-${attachment.fileName}`)
+		)
+	);
 </script>
 
 <div class="info-section">
@@ -573,40 +577,7 @@
 
 		<div class="sub-block">
 			<p class="sub-title">Anexos</p>
-			{#if solicitation.attachments.length === 0}
-				<p class="fallback-text">Nenhum anexo enviado — ---</p>
-			{:else}
-				<ul class="attachments-list">
-					{#each solicitation.attachments as attachment (attachment.fileName)}
-						<li class="attachment-item">
-							<span class="attachment-name">{attachment.fileName}</span>
-							<span class="attachment-meta"
-								>{attachment.mimeType} • {formatBytes(attachment.sizeBytes)}</span
-							>
-							{#if attachment.canDownload && attachment.downloadUrl}
-								<a
-									href={attachment.downloadUrl}
-									target="_blank"
-									rel="external noopener noreferrer"
-									class="attachment-link"
-								>
-									Visualizar
-								</a>
-							{:else}
-								<button
-									type="button"
-									class="attachment-link disabled"
-									disabled
-									title="Download indisponível"
-									aria-disabled="true"
-								>
-									Download indisponível
-								</button>
-							{/if}
-						</li>
-					{/each}
-				</ul>
-			{/if}
+			<AttachmentList protocol={solicitation.protocol} attachments={attachmentItems} />
 		</div>
 
 		<div class="meta-footer">
@@ -695,69 +666,10 @@
 		gap: 8px;
 	}
 
-	.attachments-list {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-		display: flex;
-		flex-direction: row;
-		flex-wrap: wrap;
-		gap: 12px;
-	}
-
 	.schedule-item {
 		font-family: var(--font-inter);
 		font-size: 14px;
 		color: var(--black);
-	}
-
-	.attachment-item {
-		display: inline-flex;
-		align-items: center;
-		gap: 12px;
-		padding: 10px 12px;
-		background: var(--surface);
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-sm);
-		flex: 0 0 auto;
-		width: auto;
-		max-width: 100%;
-	}
-
-	.attachment-name {
-		font-family: var(--font-inter);
-		font-size: 14px;
-		font-weight: 600;
-		color: var(--black);
-	}
-
-	.attachment-meta {
-		font-family: var(--font-inter);
-		font-size: 12px;
-		color: var(--gray);
-	}
-
-	.attachment-link {
-		font-family: var(--font-inter);
-		font-size: 13px;
-		font-weight: 600;
-		color: var(--secondary-color);
-		text-decoration: none;
-		background: none;
-		border: none;
-		cursor: pointer;
-		padding: 0;
-	}
-
-	.attachment-link:hover {
-		text-decoration: underline;
-	}
-
-	.attachment-link.disabled {
-		color: var(--gray);
-		cursor: not-allowed;
-		text-decoration: none;
-		opacity: 0.7;
 	}
 
 	.meta-footer {

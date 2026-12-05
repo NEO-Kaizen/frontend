@@ -6,6 +6,8 @@
 	import SolicitationTable from '$lib/components/tables/SolicitationTable.svelte';
 	import { notifyError } from '$lib/utils/feedback';
 	import ProtocolSearchCard from './components/ProtocolSearchCard.svelte';
+	import RequestRowActions from '$lib/components/RequestRowActions.svelte';
+	import type { RequestSummary } from '$lib/types/request';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -80,7 +82,11 @@
 			{emptyMessage}
 			onretry={() => void retryRequests()}
 			onpagechange={goToPage}
-		/>
+		>
+			{#snippet rowActions(request: RequestSummary)}
+				<RequestRowActions protocol={request.protocol} />
+			{/snippet}
+		</SolicitationTable>
 	</div>
 </main>
 
