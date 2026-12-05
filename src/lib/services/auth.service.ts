@@ -69,9 +69,9 @@ export async function getMe(
 	}
 }
 
-export async function touchSession(): Promise<Result<SessionInfo>> {
+export async function touchSession(fetchImpl?: typeof fetch): Promise<Result<SessionInfo>> {
 	try {
-		const session = sanitizeSessionPayload(await touchSessionRequest());
+		const session = sanitizeSessionPayload(await touchSessionRequest(fetchImpl));
 
 		if (!session) {
 			return { ok: false, error: { message: 'Não foi possível renovar a sessão.' } };
@@ -87,7 +87,7 @@ export async function touchSession(): Promise<Result<SessionInfo>> {
 					status: error.status,
 					code: error.code,
 					message:
-						error.status === 401
+						error.status === 401 && error.code === 'session_expired'
 							? 'Sua sessão expirou. Entre novamente para continuar.'
 							: 'Não foi possível renovar a sessão.'
 				}

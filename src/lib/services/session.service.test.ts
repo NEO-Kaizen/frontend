@@ -1,4 +1,4 @@
-﻿import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { UNNAMED_PROFILE_LABEL } from '$lib/utils/profile-labels';
 import {
 	sanitizeSessionInfo,

@@ -67,10 +67,10 @@ O tempo de inatividade é definido no backend por variáveis de ambiente e
 **exposto ao frontend** na validação da sessão. O frontend **não** mantém valor
 fixo próprio; usa sempre o que o backend informar.
 
-| Chave (proposta)                | Significado                                      | Default proposto |
-| ------------------------------- | ------------------------------------------------ | ---------------: |
-| `SESSION_IDLE_TIMEOUT_SECONDS`  | Tempo de inatividade até expirar                 | 1800 (30 min)    |
-| `SESSION_WARNING_BEFORE_SECONDS`| Antecedência do aviso antes de expirar           | 60 (1 min)       |
+| Chave (proposta)                 | Significado                            | Default proposto |
+| -------------------------------- | -------------------------------------- | ---------------: |
+| `SESSION_IDLE_TIMEOUT_SECONDS`   | Tempo de inatividade até expirar       |    1800 (30 min) |
+| `SESSION_WARNING_BEFORE_SECONDS` | Antecedência do aviso antes de expirar |       60 (1 min) |
 
 > Os defaults acima são **propostas** e devem ser confirmados com Produto. O
 > backend é a fonte da verdade: valores inválidos caem no default do backend.
@@ -83,7 +83,7 @@ fixo próprio; usa sempre o que o backend informar.
 - A cada requisição SSR, `src/hooks.server.ts` lê o cookie, chama
   `getMe()` (`src/lib/services/auth.service.ts`) e preenche `locals.user` via
   `GET /auth/me`.
-- O layout raiz (`src/routes/+/layout.server.ts`) expõe `user` e `portalConfig`
+- O layout raiz (`src/routes/+layout.server.ts`) expõe `user` e `portalConfig`
   para as páginas.
 - Os guards (`src/lib/services/access.service.ts`) redirecionam sessão ausente
   para `/login?returnTo=<rota>`.
@@ -122,18 +122,18 @@ Além do usuário atual, a resposta passa a incluir o bloco `session`:
 
 ```jsonc
 {
-  "id": "…",
-  "name": "…",
-  "email": "…",
-  "profile": { "id": "…", "name": "…", "isRoot": false },
-  "mustChangePassword": false,
-  "permissions": [],
-  "session": {
-    "idleTimeoutSeconds": 1800,
-    "warningBeforeSeconds": 60,
-    "expiresAt": "2026-01-01T12:30:00.000Z",
-    "serverTime": "2026-01-01T12:00:00.000Z"
-  }
+	"id": "…",
+	"name": "…",
+	"email": "…",
+	"profile": { "id": "…", "name": "…", "isRoot": false },
+	"mustChangePassword": false,
+	"permissions": [],
+	"session": {
+		"idleTimeoutSeconds": 1800,
+		"warningBeforeSeconds": 60,
+		"expiresAt": "2026-01-01T12:30:00.000Z",
+		"serverTime": "2026-01-01T12:00:00.000Z"
+	}
 }
 ```
 
@@ -151,10 +151,10 @@ Além do usuário atual, a resposta passa a incluir o bloco `session`:
 
 ### 7.3 Códigos de erro
 
-| HTTP | `code`            | Quando                                            | Frontend                          |
-| ---: | ----------------- | ------------------------------------------------- | --------------------------------- |
-|  401 | `session_expired` | Sessão encerrada por inatividade                  | Redireciona ao login com motivo   |
-|  401 | `unauthenticated` | Sem cookie / sessão inválida por outro motivo     | Redireciona ao login (sem motivo) |
+| HTTP | `code`            | Quando                                        | Frontend                          |
+| ---: | ----------------- | --------------------------------------------- | --------------------------------- |
+|  401 | `session_expired` | Sessão encerrada por inatividade              | Redireciona ao login com motivo   |
+|  401 | `unauthenticated` | Sem cookie / sessão inválida por outro motivo | Redireciona ao login (sem motivo) |
 
 O backend deve **invalidar o cookie** ao expirar e não reabrir a sessão
 automaticamente.
@@ -252,17 +252,17 @@ Componente montado no layout raiz, **ativo apenas quando `user` existir**
 
 ## 12. Diretrizes de implementação (frontend)
 
-| Responsabilidade                | Arquivo (proposta)                                           |
-| ------------------------------- | ------------------------------------------------------------ |
-| Tipos do bloco de sessão        | `src/lib/types/auth.ts`                                      |
-| Sanitização da sessão           | `src/lib/services/session.service.ts`                        |
+| Responsabilidade                | Arquivo (proposta)                                             |
+| ------------------------------- | -------------------------------------------------------------- |
+| Tipos do bloco de sessão        | `src/lib/types/auth.ts`                                        |
+| Sanitização da sessão           | `src/lib/services/session.service.ts`                          |
 | Chamada de `touch`              | `src/lib/api/auth.api.ts` + `src/lib/services/auth.service.ts` |
-| Detecção de atividade/throttle  | `src/lib/utils/activity-tracker.ts`                          |
-| Máquina de estados + timers     | `src/lib/states/session-idle.svelte.ts`                      |
-| Diálogo de aviso acessível      | `src/lib/components/layout/SessionExpiryDialog.svelte`       |
-| Montagem global (só com sessão) | `src/routes/+layout.svelte`                                  |
-| Sinal central de `401`          | `src/lib/api/client.ts` (evento) + estado de sessão          |
-| Mensagem de motivo no login     | `src/routes/(public)/login/+page.svelte` / `LoginForm.svelte` |
+| Detecção de atividade/throttle  | `src/lib/utils/activity-tracker.ts`                            |
+| Máquina de estados + timers     | `src/lib/states/session-idle.svelte.ts`                        |
+| Diálogo de aviso acessível      | `src/lib/components/layout/SessionExpiryDialog.svelte`         |
+| Montagem global (só com sessão) | `src/routes/+layout.svelte`                                    |
+| Sinal central de `401`          | `src/lib/api/client.ts` (evento) + estado de sessão            |
+| Mensagem de motivo no login     | `src/routes/(public)/login/+page.svelte` / `LoginForm.svelte`  |
 
 Regras de camada (ver `frontend-architecture`): componentes não chamam API;
 o `client.ts` não navega — apenas sinaliza via evento, e o estado de sessão
@@ -313,14 +313,14 @@ decide o redirecionamento.
 
 ## 15. Decisões
 
-| Ponto                    | Decisão                                             | Motivo                                                  |
-| ------------------------ | --------------------------------------------------- | ------------------------------------------------------- |
-| Autoridade da expiração  | Backend                                             | Segurança; o front não pode ser a fonte da verdade      |
-| Fonte de configuração    | Env/backend, exposta via `/auth/me`                 | “Configurável” sem criar tela administrativa            |
-| Reautenticação           | Híbrida: modal “Continuar”; expirado → login        | Boa UX quando há tempo; seguro quando já expirou        |
-| Definição de atividade   | Ação do usuário; background não conta               | Evita sessão eterna por polling/SSE                     |
-| Escopo                   | Apenas sessão autenticada                           | Acompanhamento público não usa sessão                   |
-| Múltiplas abas           | Sincronizar estado (MVP)                            | Evita comportamentos divergentes entre abas             |
+| Ponto                   | Decisão                                      | Motivo                                             |
+| ----------------------- | -------------------------------------------- | -------------------------------------------------- |
+| Autoridade da expiração | Backend                                      | Segurança; o front não pode ser a fonte da verdade |
+| Fonte de configuração   | Env/backend, exposta via `/auth/me`          | “Configurável” sem criar tela administrativa       |
+| Reautenticação          | Híbrida: modal “Continuar”; expirado → login | Boa UX quando há tempo; seguro quando já expirou   |
+| Definição de atividade  | Ação do usuário; background não conta        | Evita sessão eterna por polling/SSE                |
+| Escopo                  | Apenas sessão autenticada                    | Acompanhamento público não usa sessão              |
+| Múltiplas abas          | Sincronizar estado (MVP)                     | Evita comportamentos divergentes entre abas        |
 
 ### A confirmar
 
