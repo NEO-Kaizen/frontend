@@ -52,6 +52,10 @@ export function downloadAttachment(
 
 // Fluxo completo usado pelos componentes: baixa, entrega o arquivo ao navegador
 // ou mostra o erro no Toast global. Retorna se o download foi iniciado.
+//
+// Os efeitos de UI (Toast + download) ficam no service por decisão do time
+// (revisão do PR #339): AttachmentList e RequestRowActions compartilham o
+// mesmo fluxo, sem duplicar o tratamento de erro em cada chamador.
 async function saveDownload(result: Promise<Result<FileDownload>>): Promise<boolean> {
 	const outcome = await result;
 	if (!outcome.ok) {

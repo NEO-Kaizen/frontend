@@ -22,15 +22,16 @@
 		attachments.some((attachment) => attachment.canDownload && attachment.downloadUrl)
 	);
 
+	// Exclusão mútua: o ZIP e o download individual nunca rodam ao mesmo tempo.
 	async function handleDownloadAll(): Promise<void> {
-		if (isDownloadingArchive) return;
+		if (isDownloadingArchive || downloadingKey !== null) return;
 		isDownloadingArchive = true;
 		await saveAttachmentsArchive(protocol);
 		isDownloadingArchive = false;
 	}
 
 	async function handleDownload(attachment: AttachmentListItem): Promise<void> {
-		if (!attachment.downloadUrl || downloadingKey !== null) return;
+		if (!attachment.downloadUrl || downloadingKey !== null || isDownloadingArchive) return;
 		downloadingKey = attachment.key;
 		await saveAttachment(attachment.downloadUrl, attachment.fileName);
 		downloadingKey = null;
@@ -46,6 +47,7 @@
 				<Button
 					variant="outline"
 					loading={isDownloadingArchive}
+					disabled={downloadingKey !== null}
 					onclick={handleDownloadAll}
 					aria-label="Baixar todos os anexos da solicitação {protocol} em um arquivo ZIP"
 				>
@@ -80,7 +82,7 @@
 							<button
 								type="button"
 								class="attachment-link"
-								disabled={downloadingKey !== null}
+								disabled={downloadingKey !== null || isDownloadingArchive}
 								aria-busy={downloadingKey === attachment.key}
 								aria-label="Baixar {attachment.fileName}"
 								onclick={() => handleDownload(attachment)}
