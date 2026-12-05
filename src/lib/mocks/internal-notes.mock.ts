@@ -252,7 +252,14 @@ const historyStore = new Map<string, HistoryStore>([
 						},
 						targetStatus: 6,
 						justification: null,
-						lastTechnicalMessage: null
+						lastTechnicalMessage: null,
+						appointmentStatus: 'CONFIRMED',
+						confirmedAt: '2026-09-19T14:12:00.000Z',
+						cancelledAt: null,
+						cancellationReason: null,
+						rescheduledFromId: null,
+						rescheduledAt: null,
+						rescheduleReason: null
 					},
 					// Mesmo instante do evento audit:58 — mesmo desempate acima.
 					occurredAt: '2026-09-19T14:11:02.000Z'
@@ -279,7 +286,14 @@ const historyStore = new Map<string, HistoryStore>([
 						justification:
 							'Autonomia validada em produção por 30 dias sem divergências; demanda atendida dentro do escopo.',
 						lastTechnicalMessage:
-							'Boa notícia! A automação da conferência de diárias já está ativa e os comprovantes estão sendo validados automaticamente.'
+							'Boa notícia! A automação da conferência de diárias já está ativa e os comprovantes estão sendo validados automaticamente.',
+						appointmentStatus: null,
+						confirmedAt: null,
+						cancelledAt: null,
+						cancellationReason: null,
+						rescheduledFromId: null,
+						rescheduledAt: null,
+						rescheduleReason: null
 					},
 					occurredAt: '2026-09-21T16:40:00.000Z'
 				}
