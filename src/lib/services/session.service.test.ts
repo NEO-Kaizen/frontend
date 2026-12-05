@@ -1,11 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import { UNNAMED_PROFILE_LABEL } from '$lib/utils/profile-labels';
-import { sanitizeSessionUser } from './session.service';
+import {
+	sanitizeSessionInfo,
+	sanitizeSessionPayload,
+	sanitizeSessionUser
+} from './session.service';
+
+const VALID_SESSION = {
+	idleTimeoutSeconds: 1800,
+	warningBeforeSeconds: 60,
+	expiresAt: '2026-01-01T12:30:00.000Z',
+	serverTime: '2026-01-01T12:00:00.000Z'
+};
 
 function payload(overrides: Record<string, unknown> = {}) {
 	return {
 		id: ' usuario-ficticio-1 ',
-		name: 'Pessoa Fictícia',
+		name: 'Pessoa Ficticia',
 		email: 'pessoa@exemplo.invalid',
 		avatarUrl: null,
 		profile: { id: ' 3 ', name: ' Visualizador ', isRoot: false },
@@ -70,5 +81,43 @@ describe('sanitizeSessionUser — contrato de sessão', () => {
 		expect(falsoNoProfile?.isRoot).toBe(false);
 		expect(verdadeiroNoProfile?.profile.isRoot).toBe(true);
 		expect(verdadeiroNoProfile?.isRoot).toBe(true);
+	});
+});
+
+describe('sanitizeSessionInfo', () => {
+	it('aceita um bloco válido', () => {
+		expect(sanitizeSessionInfo(VALID_SESSION)).toEqual(VALID_SESSION);
+	});
+
+	it('rejeita valores inválidos', () => {
+		expect(sanitizeSessionInfo(null)).toBeNull();
+		expect(sanitizeSessionInfo({ ...VALID_SESSION, idleTimeoutSeconds: 0 })).toBeNull();
+		expect(sanitizeSessionInfo({ ...VALID_SESSION, idleTimeoutSeconds: 1800.5 })).toBeNull();
+		expect(sanitizeSessionInfo({ ...VALID_SESSION, warningBeforeSeconds: -1 })).toBeNull();
+		expect(sanitizeSessionInfo({ ...VALID_SESSION, warningBeforeSeconds: 1801 })).toBeNull();
+		expect(sanitizeSessionInfo({ ...VALID_SESSION, expiresAt: 'ontem' })).toBeNull();
+		expect(sanitizeSessionInfo({ ...VALID_SESSION, serverTime: 123 })).toBeNull();
+	});
+
+	it('desembrulha o bloco em respostas de touch', () => {
+		expect(sanitizeSessionPayload({ session: VALID_SESSION })).toEqual(VALID_SESSION);
+		expect(sanitizeSessionPayload(VALID_SESSION)).toEqual(VALID_SESSION);
+		expect(sanitizeSessionPayload({ session: null })).toBeNull();
+		expect(sanitizeSessionPayload({})).toBeNull();
+	});
+});
+
+describe('sanitizeSessionUser com sessão', () => {
+	it('inclui o bloco válido', () => {
+		expect(sanitizeSessionUser(payload({ session: VALID_SESSION }))?.session).toEqual(
+			VALID_SESSION
+		);
+	});
+
+	it('degrada sem o bloco ou com bloco inválido', () => {
+		expect(sanitizeSessionUser(payload())?.session).toBeUndefined();
+		expect(
+			sanitizeSessionUser(payload({ session: { idleTimeoutSeconds: 'x' } }))?.session
+		).toBeUndefined();
 	});
 });
