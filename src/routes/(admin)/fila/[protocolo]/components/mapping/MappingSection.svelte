@@ -2,10 +2,20 @@
 	import { invalidateAll } from '$app/navigation';
 	import { tick } from 'svelte';
 	import Button from '$lib/components/Button.svelte';
+	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import FilterSelect from '$lib/components/FilterSelect.svelte';
 	import Textarea from '$lib/components/Textarea.svelte';
 	import UserMultiSelect from '$lib/components/UserMultiSelect.svelte';
+	import {
+		buildCreateAppointmentPayload,
+		buildRescheduleAppointmentPayload,
+		cancelMappingAppointment,
+		confirmMappingAppointment,
+		createMappingAppointment,
+		getMappingAppointments as getMappingAppointmentsService,
+		rescheduleMappingAppointment
+	} from '$lib/services/mapping-appointment.service';
 	import { buildMappingPayload, getMapping, saveMapping } from '$lib/services/mapping.service';
 	import { toastState } from '$lib/states/toast.svelte';
 	import type { InternalRequestDetail } from '$lib/types/request';
@@ -16,6 +26,9 @@
 		MAPPING_MODALITY_OPTIONS,
 		MAPPING_NOTES_MAXLENGTH,
 		MAPPING_SCHEDULED_STATUS_ID,
+		isActiveAppointment,
+		type MappingAppointment,
+		type MappingAppointmentHistoryEntry,
 		type MappingDraft,
 		type MappingResponse
 	} from '$lib/types/mapping';
@@ -25,6 +38,10 @@
 	import { isValidEmail } from '$lib/utils/validations';
 	import Field from '../solicitation-info/Field.svelte';
 	import ToggleSection from '../solicitation-info/ToggleSection.svelte';
+	import AppointmentCancelModal from './AppointmentCancelModal.svelte';
+	import AppointmentCard from './AppointmentCard.svelte';
+	import AppointmentHistory from './AppointmentHistory.svelte';
+	import AppointmentRescheduleModal from './AppointmentRescheduleModal.svelte';
 	import {
 		applyMappingChange,
 		emptyMappingDraft,
@@ -58,9 +75,17 @@
 	let isLoading = $state(true);
 	let loadError = $state<string | null>(null);
 	let saved = $state<MappingResponse | null>(null);
+	let appointments = $state<MappingAppointment[]>([]);
+	let appointmentHistory = $state<MappingAppointmentHistoryEntry[]>([]);
 	let draft = $state<MappingDraft>(emptyMappingDraft());
 	let errors = $state<Record<string, string>>({});
 	let isSubmitting = $state(false);
+	let isActionSubmitting = $state(false);
+	let actionError = $state<string | null>(null);
+	let showConfirmDialog = $state(false);
+	let showCancelModal = $state(false);
+	let showRescheduleModal = $state(false);
+	let modalError = $state<string | null>(null);
 
 	let isCreatingNew = $state(false);
 	let saveError = $state<string | null>(null);
@@ -76,12 +101,16 @@
 	let nowMin = $state('');
 
 	let isEmpty = $derived(isMappingEmpty(saved));
+	let activeAppointment = $derived(
+		appointments.find((appointment) => isActiveAppointment(appointment)) ?? null
+	);
+	let hasActiveAppointment = $derived(activeAppointment !== null);
 
 	let isFinalized = $derived(
 		!isLoading && Boolean(saved?.id) && !isCreatingNew && isMappingConcluded(solicitation.status)
 	);
 
-	let isFormEditable = $derived(editable && !isFinalized);
+	let isFormEditable = $derived(editable && !isFinalized && !hasActiveAppointment);
 	let conclusionOptions = $derived(mappingConclusionOptions(statuses));
 	let targetId = $derived(
 		draft.targetStatus && draft.targetStatus.trim() !== ''
@@ -129,16 +158,36 @@
 	): Promise<void> {
 		isLoading = true;
 		loadError = null;
-		const result = await getMapping(target);
-		if (result.ok) {
-			saved = result.data;
-			draft = toMappingDraft(result.data, fallbackDate, fallbackMeetingLink);
+		const [mappingResult, appointmentsResult] = await Promise.all([
+			getMapping(target),
+			getMappingAppointmentsService(target)
+		]);
+
+		if (!mappingResult.ok) {
+			loadError = mappingResult.error.message;
+		} else if (!appointmentsResult.ok) {
+			loadError = appointmentsResult.error.message;
+		} else {
+			saved = mappingResult.data;
+			draft = toMappingDraft(mappingResult.data, fallbackDate, fallbackMeetingLink);
+			appointments = appointmentsResult.data.appointments;
+			appointmentHistory = appointmentsResult.data.history;
 			errors = {};
 			saveError = null;
-		} else {
-			loadError = result.error.message;
+			actionError = null;
 		}
 		isLoading = false;
+	}
+
+	async function refreshAppointments(target: string = protocol): Promise<boolean> {
+		const result = await getMappingAppointmentsService(target);
+		if (!result.ok) {
+			actionError = result.error.message;
+			return false;
+		}
+		appointments = result.data.appointments;
+		appointmentHistory = result.data.history;
+		return true;
 	}
 
 	// Carrega uma vez por protocolo. `solicitation` (server load) é estável
@@ -267,6 +316,7 @@
 		draft = toMappingDraft(saved, fallbackScheduledFor(), fallbackLink());
 		errors = {};
 		saveError = null;
+		actionError = null;
 		externalName = '';
 		externalEmail = '';
 		externalError = null;
@@ -277,6 +327,7 @@
 		draft = toMappingDraft(null, fallbackScheduledFor(), fallbackLink());
 		errors = {};
 		saveError = null;
+		actionError = null;
 		externalName = '';
 		externalEmail = '';
 		externalError = null;
@@ -287,9 +338,18 @@
 		target?.focus();
 	}
 
-	// Envio único: concluir o mapeamento (`completeMapping: true`). O backend
-	// valida, persiste e muda o status para "Mapeamento agendado" — o frontend
-	// só reflete via `invalidateAll`.
+	function applySavedResponse(response: MappingResponse): void {
+		saved = response;
+		isCreatingNew = false;
+		draft = toMappingDraft(response, fallbackScheduledFor(), fallbackLink());
+		errors = {};
+		externalName = '';
+		externalEmail = '';
+		externalError = null;
+	}
+
+	// Envio único: no destino 6 cria o agendamento dedicado (RF06); nos demais
+	// destinos mantém a conclusão via PUT legado.
 	async function handleComplete(): Promise<void> {
 		if (isSubmitting) return;
 		const validation = validateMappingDraft(draft, undefined, statuses);
@@ -299,24 +359,154 @@
 			tick().then(focusFirstInvalid);
 			return;
 		}
+
+		const targetId = draft.targetStatus ? Number(draft.targetStatus) : MAPPING_SCHEDULED_STATUS_ID;
+
 		isSubmitting = true;
 		saveError = null;
+		actionError = null;
+
+		if (targetId === MAPPING_SCHEDULED_STATUS_ID) {
+			const payload = buildCreateAppointmentPayload(draft);
+			if (!payload) {
+				isSubmitting = false;
+				saveError = 'Revise os campos destacados antes de agendar a reunião.';
+				return;
+			}
+
+			const result = await createMappingAppointment(protocol, payload);
+			isSubmitting = false;
+			if (result.ok) {
+				applySavedResponse(result.data);
+				await refreshAppointments();
+				toastState.add('Agendamento criado com sucesso.', 'success');
+				onSaved?.();
+				await invalidateAll();
+			} else {
+				saveError = result.error.message;
+				if (result.error.status === 409) {
+					await refreshAppointments();
+				}
+			}
+			return;
+		}
+
 		const result = await saveMapping(protocol, buildMappingPayload(draft));
 		isSubmitting = false;
 		if (result.ok) {
-			saved = result.data;
-			isCreatingNew = false;
-			draft = toMappingDraft(result.data, fallbackScheduledFor(), fallbackLink());
-			errors = {};
-			externalName = '';
-			externalEmail = '';
-			externalError = null;
+			applySavedResponse(result.data);
+			await refreshAppointments();
 			toastState.add('Mapeamento concluído com sucesso.', 'success');
-			// O backend alterou o status; recarrega os dados da página.
 			onSaved?.();
 			await invalidateAll();
 		} else {
 			saveError = result.error.message;
+		}
+	}
+
+	function handleStartConfirm(): void {
+		if (!activeAppointment) return;
+		actionError = null;
+		showConfirmDialog = true;
+	}
+
+	function handleStartCancel(): void {
+		if (!activeAppointment) return;
+		modalError = null;
+		actionError = null;
+		showCancelModal = true;
+	}
+
+	function handleCloseCancel(): void {
+		if (isActionSubmitting) return;
+		showCancelModal = false;
+		modalError = null;
+	}
+
+	function handleStartReschedule(): void {
+		if (!activeAppointment) return;
+		modalError = null;
+		actionError = null;
+		showRescheduleModal = true;
+	}
+
+	function handleCloseReschedule(): void {
+		if (isActionSubmitting) return;
+		showRescheduleModal = false;
+		modalError = null;
+	}
+
+	async function handleConfirmAppointment(): Promise<void> {
+		if (!activeAppointment || isActionSubmitting) return;
+		const appointmentId = activeAppointment.id;
+		isActionSubmitting = true;
+		actionError = null;
+		const result = await confirmMappingAppointment(protocol, appointmentId);
+		isActionSubmitting = false;
+
+		if (result.ok) {
+			saved = result.data;
+			const refreshed = await refreshAppointments();
+			if (refreshed) {
+				toastState.add('Reunião confirmada com sucesso.', 'success');
+			}
+		} else {
+			actionError = result.error.message;
+			if (result.error.status === 409) {
+				await refreshAppointments();
+			}
+		}
+	}
+
+	async function handleCancelAppointment(reason: string): Promise<void> {
+		if (!activeAppointment || isActionSubmitting) return;
+		const appointmentId = activeAppointment.id;
+		isActionSubmitting = true;
+		modalError = null;
+		const result = await cancelMappingAppointment(protocol, appointmentId, { reason });
+		isActionSubmitting = false;
+
+		if (result.ok) {
+			showCancelModal = false;
+			saved = result.data;
+			const refreshed = await refreshAppointments();
+			if (refreshed) {
+				toastState.add('Agendamento cancelado.', 'success');
+			}
+		} else {
+			modalError = result.error.message;
+			if (result.error.status === 409) {
+				await refreshAppointments();
+			}
+		}
+	}
+
+	async function handleRescheduleAppointment(scheduledFor: string, reason: string): Promise<void> {
+		if (!activeAppointment || isActionSubmitting) return;
+		const payload = buildRescheduleAppointmentPayload(scheduledFor, reason);
+		if (!payload) {
+			modalError = 'Informe uma data e um horário válidos.';
+			return;
+		}
+
+		const appointmentId = activeAppointment.id;
+		isActionSubmitting = true;
+		modalError = null;
+		const result = await rescheduleMappingAppointment(protocol, appointmentId, payload);
+		isActionSubmitting = false;
+
+		if (result.ok) {
+			showRescheduleModal = false;
+			saved = result.data;
+			const refreshed = await refreshAppointments();
+			if (refreshed) {
+				toastState.add('Reunião reagendada com sucesso.', 'success');
+			}
+		} else {
+			modalError = result.error.message;
+			if (result.error.status === 409) {
+				await refreshAppointments();
+			}
 		}
 	}
 </script>
@@ -354,14 +544,14 @@
 			{/if}
 		</ToggleSection>
 
-		{#if !isFormEditable}
+		{#if !editable}
 			<p class="readonly-notice">
-				{#if !editable}
-					Modo de visualização — seu perfil não permite editar o mapeamento.
-				{:else}
-					Mapeamento finalizado — os campos estão em somente leitura. Para um novo agendamento, use
-					"Fazer novo mapeamento".
-				{/if}
+				Modo de visualização — seu perfil não permite editar o mapeamento.
+			</p>
+		{:else if !hasActiveAppointment && isFinalized}
+			<p class="readonly-notice">
+				Mapeamento finalizado — os campos estão em somente leitura. Para um novo agendamento, use
+				"Novo agendamento".
 			</p>
 		{:else if isCreatingNew}
 			<p class="empty-notice">
@@ -373,269 +563,326 @@
 			<p class="save-feedback save-error" role="alert">{saveError}</p>
 		{/if}
 
-		<div class="destination-block">
-			{#if isFormEditable}
-				<FilterSelect
-					label="Status de destino"
-					options={conclusionOptions}
-					value={draft.targetStatus ?? ''}
-					onchange={handleTargetStatusChange}
-					placeholder="Selecione o destino"
-					disabled={isSubmitting}
-					error={errors['targetStatus'] ?? ''}
-				/>
-			{:else}
-				<Field label="Status de destino" value={targetStatusLabel} />
-			{/if}
-		</div>
-
-		{#if isFormEditable && !isScheduled}
-			<p class="locked-notice" role="status">
-				Reunião travada — o destino selecionado não exige agendamento.
-			</p>
+		{#if actionError}
+			<p class="save-feedback save-error" role="alert">{actionError}</p>
 		{/if}
 
-		<ToggleSection id="mapping-schedule" title="AGENDAMENTO DA REUNIÃO" open={isScheduled}>
-			{#if isFormEditable && isEmpty && isScheduled}
-				<p class="empty-notice">
-					Nenhum agendamento registrado. Preencha os campos abaixo para agendar a reunião de
-					mapeamento.
-				</p>
-			{/if}
-
-			<div class="grid">
-				<Field
-					label="Data e horário da reunião"
-					value={scheduledForDisplay}
-					isEditMode={isFormEditable}
-					kind="datetime-local"
-					required
-					icon="calendarMonth"
-					min={nowMin}
-					editValue={draft.scheduledFor}
-					error={errors['scheduledFor'] ?? ''}
-					disabled={isSubmitting || !isScheduled}
-					onEditInput={(value) => handleChange('scheduledFor', value)}
-					onEditBlur={() => handleBlur('scheduledFor')}
+		{#if hasActiveAppointment && activeAppointment}
+			<ToggleSection id="mapping-schedule" title="AGENDAMENTO DA REUNIÃO" open={true}>
+				<AppointmentCard
+					appointment={activeAppointment}
+					canEdit={editable}
+					busy={isActionSubmitting}
+					onConfirm={handleStartConfirm}
+					onCancel={handleStartCancel}
+					onReschedule={handleStartReschedule}
 				/>
-				<Field
-					label="Duração prevista"
-					value={durationDisplay}
-					isEditMode={isFormEditable}
-					kind="select"
-					allowEmpty
-					options={MAPPING_DURATION_OPTIONS}
-					editValue={draft.durationMinutes}
-					error={errors['durationMinutes'] ?? ''}
-					disabled={isSubmitting || !isScheduled}
-					onEditInput={(value) => handleChange('durationMinutes', value)}
-					onEditBlur={() => handleBlur('durationMinutes')}
-				/>
-			</div>
-
-			<div class="grid">
-				<div class="modality-block">
-					{#if isFormEditable}
-						<fieldset class="modality-fieldset">
-							<legend>Modalidade de realização</legend>
-							<div class="modality-options">
-								{#each MAPPING_MODALITY_OPTIONS as option (option.value)}
-									<label class="modality-option" class:selected={draft.modality === option.value}>
-										<input
-											type="radio"
-											name="mapping-modality"
-											value={option.value}
-											checked={draft.modality === option.value}
-											disabled={isSubmitting || !isScheduled}
-											aria-describedby={errors['modality'] ? 'mapping-modality-error' : undefined}
-											onchange={() => handleModalityChange(option.value)}
-										/>
-										<span class="modality-pill" aria-hidden="true">{option.label}</span>
-										<span class="sr-only">{option.label}</span>
-									</label>
-								{/each}
-							</div>
-							{#if errors['modality']}
-								<p id="mapping-modality-error" class="field-error" role="alert">
-									{errors['modality']}
-								</p>
-							{/if}
-						</fieldset>
-					{:else}
-						<Field label="Modalidade de realização" value={modalityDisplay} />
-					{/if}
-				</div>
-
-				<div class="location-block">
-					{#if isFormEditable ? draft.modality === 'REMOTE' || !draft.modality : saved?.meetingLink}
-						<Field
-							label="Link da videoconferência"
-							value={saved?.meetingLink}
-							isEditMode={isFormEditable}
-							kind="url"
-							required={draft.modality === 'REMOTE'}
-							placeholder="https://"
-							icon="link"
-							maxlength={500}
-							editValue={draft.meetingLink}
-							error={errors['meetingLink'] ?? ''}
-							disabled={isSubmitting || !isScheduled}
-							onEditInput={(value) => handleChange('meetingLink', value)}
-							onEditBlur={() => handleBlur('meetingLink')}
-						/>
-					{/if}
-
-					{#if isFormEditable ? draft.modality === 'IN_PERSON' || !draft.modality : saved?.location}
-						<Field
-							label="Sala ou local presencial"
-							value={saved?.location}
-							isEditMode={isFormEditable}
-							required={draft.modality === 'IN_PERSON'}
-							placeholder="Ex.: Sala 3 — Bloco B"
-							maxlength={MAPPING_LOCATION_MAXLENGTH}
-							editValue={draft.location}
-							error={errors['location'] ?? ''}
-							disabled={isSubmitting || !isScheduled}
-							onEditInput={(value) => handleChange('location', value)}
-							onEditBlur={() => handleBlur('location')}
-						/>
-					{/if}
-				</div>
-			</div>
-
-			<div class="participants-block">
-				<UserMultiSelect
-					label="Participantes convocados"
-					placeholder="Buscar por nome ou e-mail..."
-					selected={draft.participants}
-					onSelect={handleSelectParticipant}
-					onRemove={handleRemoveParticipant}
-					disabled={isSubmitting || !isScheduled}
-					readonly={!isFormEditable}
-				>
-					<div class="external-form">
-						<p class="external-title">Adicionar participante externo</p>
-						<div class="external-row">
-							<label class="external-field">
-								<span>Nome</span>
-								<input
-									type="text"
-									placeholder="Nome completo"
-									bind:value={externalName}
-									disabled={isSubmitting || !isScheduled}
-									maxlength={120}
-								/>
-							</label>
-							<label class="external-field">
-								<span>E-mail</span>
-								<input
-									type="email"
-									placeholder="nome@exemplo.com"
-									bind:value={externalEmail}
-									disabled={isSubmitting || !isScheduled}
-									maxlength={255}
-								/>
-							</label>
-							<button
-								type="button"
-								class="btn-add-external"
-								disabled={isSubmitting || !isScheduled}
-								onclick={handleAddExternal}
-							>
-								Adicionar
-							</button>
-						</div>
-						{#if externalError}
-							<p class="field-error" role="alert">{externalError}</p>
-						{/if}
-					</div>
-				</UserMultiSelect>
-				{#if errors['participants'] && isFormEditable}
-					<p class="field-error" role="alert">{errors['participants']}</p>
+			</ToggleSection>
+		{:else}
+			<div class="destination-block">
+				{#if isFormEditable}
+					<FilterSelect
+						label="Status de destino"
+						options={conclusionOptions}
+						value={draft.targetStatus ?? ''}
+						onchange={handleTargetStatusChange}
+						placeholder="Selecione o destino"
+						disabled={isSubmitting}
+						error={errors['targetStatus'] ?? ''}
+					/>
+				{:else}
+					<Field label="Status de destino" value={targetStatusLabel} />
 				{/if}
 			</div>
 
-			<div class="notes-block">
-				<Field
-					label="Observações"
-					value={saved?.notes}
-					multiline
-					isEditMode={isFormEditable}
-					kind="textarea"
-					rows={4}
-					maxlength={MAPPING_NOTES_MAXLENGTH}
-					editValue={draft.notes}
-					error={errors['notes'] ?? ''}
-					disabled={isSubmitting || !isScheduled}
-					onEditInput={(value) => handleChange('notes', value)}
-					onEditBlur={() => handleBlur('notes')}
-				/>
-			</div>
-		</ToggleSection>
-
-		{#if isFormEditable && showJustification}
-			<div class="notes-block">
-				<Textarea
-					label="Justificativa (interna)"
-					placeholder="Informe a justificativa da conclusão"
-					rows={4}
-					maxlength={4000}
-					disabled={isSubmitting}
-					error={errors['justification'] ?? ''}
-					bind:value={draft.justification}
-					oninput={() => delete errors['justification']}
-				/>
-			</div>
-		{/if}
-
-		{#if isFormEditable && showReturn}
-			<div class="notes-block">
-				<Textarea
-					label="Retorno ao solicitante"
-					placeholder="Mensagem visível ao solicitante no /acompanhar"
-					rows={4}
-					maxlength={4000}
-					disabled={isSubmitting}
-					error={errors['lastTechnicalMessage'] ?? ''}
-					bind:value={draft.lastTechnicalMessage}
-					oninput={() => delete errors['lastTechnicalMessage']}
-				/>
-			</div>
-		{/if}
-
-		{#if isFormEditable}
-			<div class="form-actions">
-				<Button variant="outline-neutral" disabled={isSubmitting} onclick={handleCancel}>
-					Cancelar
-				</Button>
-				<Button variant="primary" loading={isSubmitting} onclick={() => void handleComplete()}>
-					{submitLabel}
-				</Button>
-			</div>
-		{:else}
-			{#if saved?.meetingLink}
-				<p class="readonly-link-row">
-					<a
-						href={saved.meetingLink}
-						target="_blank"
-						rel="external noopener noreferrer"
-						class="readonly-link"
-					>
-						Abrir link da videoconferência
-					</a>
+			{#if isFormEditable && !isScheduled}
+				<p class="locked-notice" role="status">
+					Reunião travada — o destino selecionado não exige agendamento.
 				</p>
 			{/if}
-			{#if isFinalized && editable}
-				<div class="form-actions">
-					<Button variant="primary" onclick={handleStartNewMapping}>
-						<Icon iconName="addCircle" iconSize="sm" />
-						Fazer novo mapeamento
-					</Button>
+
+			<ToggleSection id="mapping-schedule" title="AGENDAMENTO DA REUNIÃO" open={isScheduled}>
+				{#if isFormEditable && isEmpty && isScheduled}
+					<p class="empty-notice">
+						Nenhum agendamento registrado. Preencha os campos abaixo para agendar a reunião de
+						mapeamento.
+					</p>
+				{/if}
+
+				<div class="grid">
+					<Field
+						label="Data e horário da reunião"
+						value={scheduledForDisplay}
+						isEditMode={isFormEditable}
+						kind="datetime-local"
+						required
+						icon="calendarMonth"
+						min={nowMin}
+						editValue={draft.scheduledFor}
+						error={errors['scheduledFor'] ?? ''}
+						disabled={isSubmitting || !isScheduled}
+						onEditInput={(value) => handleChange('scheduledFor', value)}
+						onEditBlur={() => handleBlur('scheduledFor')}
+					/>
+					<Field
+						label="Duração prevista"
+						value={durationDisplay}
+						isEditMode={isFormEditable}
+						kind="select"
+						allowEmpty
+						options={MAPPING_DURATION_OPTIONS}
+						editValue={draft.durationMinutes}
+						error={errors['durationMinutes'] ?? ''}
+						disabled={isSubmitting || !isScheduled}
+						onEditInput={(value) => handleChange('durationMinutes', value)}
+						onEditBlur={() => handleBlur('durationMinutes')}
+					/>
+				</div>
+
+				<div class="grid">
+					<div class="modality-block">
+						{#if isFormEditable}
+							<fieldset class="modality-fieldset">
+								<legend>Modalidade de realização</legend>
+								<div class="modality-options">
+									{#each MAPPING_MODALITY_OPTIONS as option (option.value)}
+										<label class="modality-option" class:selected={draft.modality === option.value}>
+											<input
+												type="radio"
+												name="mapping-modality"
+												value={option.value}
+												checked={draft.modality === option.value}
+												disabled={isSubmitting || !isScheduled}
+												aria-describedby={errors['modality'] ? 'mapping-modality-error' : undefined}
+												onchange={() => handleModalityChange(option.value)}
+											/>
+											<span class="modality-pill" aria-hidden="true">{option.label}</span>
+											<span class="sr-only">{option.label}</span>
+										</label>
+									{/each}
+								</div>
+								{#if errors['modality']}
+									<p id="mapping-modality-error" class="field-error" role="alert">
+										{errors['modality']}
+									</p>
+								{/if}
+							</fieldset>
+						{:else}
+							<Field label="Modalidade de realização" value={modalityDisplay} />
+						{/if}
+					</div>
+
+					<div class="location-block">
+						{#if isFormEditable ? draft.modality === 'REMOTE' || !draft.modality : saved?.meetingLink}
+							<Field
+								label="Link da videoconferência"
+								value={saved?.meetingLink}
+								isEditMode={isFormEditable}
+								kind="url"
+								required={draft.modality === 'REMOTE'}
+								placeholder="https://"
+								icon="link"
+								maxlength={500}
+								editValue={draft.meetingLink}
+								error={errors['meetingLink'] ?? ''}
+								disabled={isSubmitting || !isScheduled}
+								onEditInput={(value) => handleChange('meetingLink', value)}
+								onEditBlur={() => handleBlur('meetingLink')}
+							/>
+						{/if}
+
+						{#if isFormEditable ? draft.modality === 'IN_PERSON' || !draft.modality : saved?.location}
+							<Field
+								label="Sala ou local presencial"
+								value={saved?.location}
+								isEditMode={isFormEditable}
+								required={draft.modality === 'IN_PERSON'}
+								placeholder="Ex.: Sala 3 — Bloco B"
+								maxlength={MAPPING_LOCATION_MAXLENGTH}
+								editValue={draft.location}
+								error={errors['location'] ?? ''}
+								disabled={isSubmitting || !isScheduled}
+								onEditInput={(value) => handleChange('location', value)}
+								onEditBlur={() => handleBlur('location')}
+							/>
+						{/if}
+					</div>
+				</div>
+
+				<div class="participants-block">
+					<UserMultiSelect
+						label="Participantes convocados"
+						placeholder="Buscar por nome ou e-mail..."
+						selected={draft.participants}
+						onSelect={handleSelectParticipant}
+						onRemove={handleRemoveParticipant}
+						disabled={isSubmitting || !isScheduled}
+						readonly={!isFormEditable}
+					>
+						<div class="external-form">
+							<p class="external-title">Adicionar participante externo</p>
+							<div class="external-row">
+								<label class="external-field">
+									<span>Nome</span>
+									<input
+										type="text"
+										placeholder="Nome completo"
+										bind:value={externalName}
+										disabled={isSubmitting || !isScheduled}
+										maxlength={120}
+									/>
+								</label>
+								<label class="external-field">
+									<span>E-mail</span>
+									<input
+										type="email"
+										placeholder="nome@exemplo.com"
+										bind:value={externalEmail}
+										disabled={isSubmitting || !isScheduled}
+										maxlength={255}
+									/>
+								</label>
+								<button
+									type="button"
+									class="btn-add-external"
+									disabled={isSubmitting || !isScheduled}
+									onclick={handleAddExternal}
+								>
+									Adicionar
+								</button>
+							</div>
+							{#if externalError}
+								<p class="field-error" role="alert">{externalError}</p>
+							{/if}
+						</div>
+					</UserMultiSelect>
+					{#if errors['participants'] && isFormEditable}
+						<p class="field-error" role="alert">{errors['participants']}</p>
+					{/if}
+				</div>
+
+				<div class="notes-block">
+					<Field
+						label="Observações"
+						value={saved?.notes}
+						multiline
+						isEditMode={isFormEditable}
+						kind="textarea"
+						rows={4}
+						maxlength={MAPPING_NOTES_MAXLENGTH}
+						editValue={draft.notes}
+						error={errors['notes'] ?? ''}
+						disabled={isSubmitting || !isScheduled}
+						onEditInput={(value) => handleChange('notes', value)}
+						onEditBlur={() => handleBlur('notes')}
+					/>
+				</div>
+			</ToggleSection>
+
+			{#if isFormEditable && showJustification}
+				<div class="notes-block">
+					<Textarea
+						label="Justificativa (interna)"
+						placeholder="Informe a justificativa da conclusão"
+						rows={4}
+						maxlength={4000}
+						disabled={isSubmitting}
+						error={errors['justification'] ?? ''}
+						bind:value={draft.justification}
+						oninput={() => delete errors['justification']}
+					/>
 				</div>
 			{/if}
+
+			{#if isFormEditable && showReturn}
+				<div class="notes-block">
+					<Textarea
+						label="Retorno ao solicitante"
+						placeholder="Mensagem visível ao solicitante no /acompanhar"
+						rows={4}
+						maxlength={4000}
+						disabled={isSubmitting}
+						error={errors['lastTechnicalMessage'] ?? ''}
+						bind:value={draft.lastTechnicalMessage}
+						oninput={() => delete errors['lastTechnicalMessage']}
+					/>
+				</div>
+			{/if}
+
+			{#if isFormEditable}
+				<div class="form-actions">
+					<Button variant="outline-neutral" disabled={isSubmitting} onclick={handleCancel}>
+						Cancelar
+					</Button>
+					<Button variant="primary" loading={isSubmitting} onclick={() => void handleComplete()}>
+						{submitLabel}
+					</Button>
+				</div>
+			{:else}
+				{#if saved?.meetingLink}
+					<p class="readonly-link-row">
+						<a
+							href={saved.meetingLink}
+							target="_blank"
+							rel="external noopener noreferrer"
+							class="readonly-link"
+						>
+							Abrir link da videoconferência
+						</a>
+					</p>
+				{/if}
+				{#if isFinalized && editable}
+					<div class="form-actions">
+						<Button variant="primary" onclick={handleStartNewMapping}>
+							<Icon iconName="addCircle" iconSize="sm" />
+							Novo agendamento
+						</Button>
+					</div>
+				{/if}
+			{/if}
 		{/if}
+
+		<ToggleSection id="mapping-appointment-history" title="HISTÓRICO DE AGENDAMENTOS" open={false}>
+			<AppointmentHistory {appointments} history={appointmentHistory} />
+		</ToggleSection>
 	{/if}
 </div>
+
+{#if showConfirmDialog && activeAppointment}
+	<ConfirmDialog
+		open={showConfirmDialog}
+		title="Confirmar reunião"
+		description="Confirme a reunião de mapeamento agendada para {formatDateTime(
+			activeAppointment.scheduledFor
+		)}."
+		confirmLabel="Confirmar reunião"
+		onConfirm={() => {
+			showConfirmDialog = false;
+			void handleConfirmAppointment();
+		}}
+		onClose={() => (showConfirmDialog = false)}
+	/>
+{/if}
+
+{#if showCancelModal && activeAppointment}
+	<AppointmentCancelModal
+		appointment={activeAppointment}
+		busy={isActionSubmitting}
+		serverError={modalError}
+		onclose={handleCloseCancel}
+		onConfirm={(reason) => void handleCancelAppointment(reason)}
+	/>
+{/if}
+
+{#if showRescheduleModal && activeAppointment}
+	<AppointmentRescheduleModal
+		appointment={activeAppointment}
+		busy={isActionSubmitting}
+		serverError={modalError}
+		onclose={handleCloseReschedule}
+		onConfirm={(scheduledFor, reason) => void handleRescheduleAppointment(scheduledFor, reason)}
+	/>
+{/if}
 
 <style>
 	.mapping-section {
