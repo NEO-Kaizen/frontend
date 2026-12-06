@@ -1,13 +1,11 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import AssetImage from '$lib/components/AssetImage.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import { getHomePath, has, hasAny } from '$lib/services/access.service';
 	import { PORTAL_ACCESS_KEYS } from '$lib/types/permission';
-	import { logout } from '$lib/services/auth.service';
-	import { clearDraft } from '$lib/services/solicitation-draft.service';
+	import { sessionIdleState } from '$lib/states/session-idle.svelte';
 	import type { IconName } from '$lib/types/icons';
 
 	interface Props {
@@ -35,7 +33,6 @@
 	const LOGS_PATH = resolve('/(admin)/historico-de-logs');
 	const USERS_PATH = resolve('/(admin)/usuarios');
 	const SETTINGS_PATH = resolve('/(admin)/configuracoes');
-	const LOGIN_PATH = resolve('/(public)/login');
 
 	const currentUser = $derived(page.data.user);
 	const appConfig = $derived(page.data.portalConfig);
@@ -97,9 +94,9 @@
 		isLoggingOut = true;
 
 		try {
-			clearDraft(currentUser?.id ?? null);
-			await logout();
-			await goto(LOGIN_PATH, { invalidateAll: true });
+			// Fluxo único de logout: o estado de sessão limpa rascunho, fecha o
+			// SSE, propaga para as outras abas e aguarda a API antes de navegar.
+			await sessionIdleState.logoutNow();
 		} finally {
 			isLoggingOut = false;
 		}
