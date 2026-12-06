@@ -7,7 +7,8 @@ const mocks = vi.hoisted(() => ({
 	clearDraft: vi.fn(),
 	disconnect: vi.fn(),
 	onSessionExpired: vi.fn(),
-	trackUserActivity: vi.fn()
+	trackUserActivity: vi.fn(),
+	resolveActivityThrottleMs: vi.fn()
 }));
 
 vi.mock('$app/environment', () => ({ browser: true }));
@@ -30,7 +31,7 @@ vi.mock('$lib/states/notification.svelte', () => ({
 vi.mock('$lib/utils/session-events', () => ({ onSessionExpired: mocks.onSessionExpired }));
 vi.mock('$lib/utils/activity-tracker', () => ({
 	trackUserActivity: mocks.trackUserActivity,
-	resolveActivityThrottleMs: () => 60_000
+	resolveActivityThrottleMs: mocks.resolveActivityThrottleMs
 }));
 
 import {
@@ -102,6 +103,9 @@ describe('session-idle', () => {
 				activityHandler = undefined;
 			};
 		});
+		mocks.resolveActivityThrottleMs
+			.mockReset()
+			.mockImplementation((seconds: number) => Math.min(60_000, seconds * 500));
 		mocks.touchSession.mockResolvedValue({ ok: true, data: makeSession() });
 		mocks.goto.mockReset();
 		mocks.touchSession.mockClear();
@@ -141,6 +145,7 @@ describe('session-idle', () => {
 
 		it('isenta login, sem-autorização e redefinição de senha', () => {
 			expect(isIdleExemptRoute('/login')).toBe(true);
+			expect(isIdleExemptRoute('/login/')).toBe(true);
 			expect(isIdleExemptRoute('/sem-autorizacao')).toBe(true);
 			expect(isIdleExemptRoute('/redefinir-senha')).toBe(true);
 			expect(isIdleExemptRoute('/fila')).toBe(false);
@@ -227,6 +232,24 @@ describe('session-idle', () => {
 
 			await expect(sessionIdleState.continueSession()).resolves.toBe(false);
 			expect(sessionIdleState.status).toBe('active');
+		});
+
+		it('reatualiza o throttle quando o touch muda o timeout', async () => {
+			sessionIdleState.start(makeSession(), 'user-1');
+			expect(mocks.resolveActivityThrottleMs).toHaveBeenLastCalledWith(1800);
+
+			mocks.touchSession.mockResolvedValue({
+				ok: true,
+				data: makeSession({
+					idleTimeoutSeconds: 30,
+					expiresAt: '2026-01-01T12:00:30.000Z',
+					serverTime: '2026-01-01T12:00:00.000Z'
+				})
+			});
+			await sessionIdleState.touch();
+
+			expect(mocks.resolveActivityThrottleMs).toHaveBeenLastCalledWith(30);
+			expect(mocks.trackUserActivity).toHaveBeenCalledTimes(2);
 		});
 
 		it('recalcula no visibilitychange sem esperar o timer', () => {

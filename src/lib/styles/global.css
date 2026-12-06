@@ -26,6 +26,8 @@
 	--gray: #757682;
 	--white-gray: #e5e7eb;
 	--rich-black: #0f1a2a;
+	/* Backdrop compartilhado por modais e diálogos (mesmo valor usado hoje). */
+	--overlay-backdrop: rgba(15, 26, 42, 0.55);
 
 	/* Texto sobre cores de marca (botões, badges, nav ativo): separado de
 		`--white` para que a superfície possa escurecer no dark sem quebrar. */

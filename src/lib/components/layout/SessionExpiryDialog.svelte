@@ -27,14 +27,6 @@
 	}
 
 	function handleKeydown(event: KeyboardEvent): void {
-		// Este é um alertdialog que exige uma resposta explícita: Escape não
-		// fecha. Impedimos também que um Modal aberto abaixo seja fechado.
-		if (event.key === 'Escape') {
-			event.preventDefault();
-			event.stopPropagation();
-			return;
-		}
-
 		if (event.key !== 'Tab' || !dialog) return;
 
 		const focusable = getFocusableElements();
@@ -86,7 +78,21 @@
 		previouslyFocused = document.activeElement as HTMLElement | null;
 		dialog?.querySelector<HTMLElement>('button')?.focus();
 
-		return () => previouslyFocused?.focus();
+		// Modal, AppShell e outros handlers escutam `keydown` em bubble no
+		// mesmo window, onde stopPropagation() não isola listeners irmãos.
+		// Registramos em captura e usamos stopImmediatePropagation para que
+		// Escape não feche nada abaixo deste alertdialog.
+		const blockEscape = (event: KeyboardEvent): void => {
+			if (event.key !== 'Escape') return;
+			event.preventDefault();
+			event.stopImmediatePropagation();
+		};
+		window.addEventListener('keydown', blockEscape, true);
+
+		return () => {
+			window.removeEventListener('keydown', blockEscape, true);
+			previouslyFocused?.focus();
+		};
 	});
 
 	$effect(() => {
@@ -140,7 +146,7 @@
 		align-items: center;
 		justify-content: center;
 		padding: var(--spacing-md);
-		background-color: rgba(15, 26, 42, 0.55);
+		background-color: var(--overlay-backdrop);
 	}
 
 	.session-dialog {

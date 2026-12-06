@@ -213,10 +213,12 @@ Componente montado no layout raiz, **ativo apenas quando `user` existir**
 - Texto: “Sua sessão vai expirar por inatividade em X.”, com botões
   **Continuar sessão** (ação primária) e **Sair agora**.
 - Foco move para “Continuar sessão” ao abrir; foco preso no diálogo; restaurado
-  ao fechar.
-- A contagem é anunciada em intervalos amplos (ex.: a cada 10 s), não a cada
-  segundo, para não poluir leitores de tela; atualização visual a cada segundo é
-  permitida.
+  ao fechar. O `Escape` é capturado na fase de captura e interrompido com
+  `stopImmediatePropagation()`, para não fechar um modal ou painel abaixo do
+  alertdialog (que exige uma resposta explícita).
+- A contagem é anunciada em degraus conservadores (`60/30/10/5/1`), não a cada
+  segundo, para não poluir leitores de tela nem superestimar o tempo restante;
+  atualização visual a cada segundo é permitida.
 - Respeitar `prefers-reduced-motion`; contraste conforme o design system.
 
 ---

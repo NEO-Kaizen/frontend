@@ -143,7 +143,7 @@
 		align-items: center;
 		justify-content: center;
 		padding: var(--spacing-md);
-		background-color: rgba(15, 26, 42, 0.55);
+		background-color: var(--overlay-backdrop);
 	}
 
 	.modal-shell {

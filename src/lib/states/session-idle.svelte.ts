@@ -48,11 +48,13 @@ export function statusForRemaining(
 }
 
 export function isIdleExemptRoute(route: string): boolean {
-	const pathname = route.split('?')[0] ?? route;
+	const rawPathname = route.split('?')[0] ?? route;
+	const pathname = rawPathname.length > 1 ? rawPathname.replace(/\/+$/, '') : rawPathname;
 
 	// Reutiliza as rotas que o próprio access.service já trata como ignoradas
-	// em returnTo (/login e /sem-autorizacao).
-	if (isIgnoredReturnToRoute(pathname)) return true;
+	// em returnTo (/login e /sem-autorizacao). A normalização preserva a
+	// isenção de rotas com barra final (ex.: /login/).
+	if (isIgnoredReturnToRoute(pathname) || isIgnoredReturnToRoute(rawPathname)) return true;
 
 	const changePasswordPath = resolve('/(app)/redefinir-senha');
 
@@ -86,12 +88,7 @@ class SessionIdleState {
 		this.applySession(session);
 		if (this.status === 'expired') return;
 
-		this.stopTracking = trackUserActivity(
-			() => {
-				void this.touch();
-			},
-			{ throttleMs: resolveActivityThrottleMs(session.idleTimeoutSeconds) }
-		);
+		this.startTracking(resolveActivityThrottleMs(session.idleTimeoutSeconds));
 		this.tickTimer = setInterval(() => this.refresh(), 1000);
 		this.unsubscribeExpired = onSessionExpired(() => this.expire());
 		window.addEventListener('focus', this.handleVisibilityChange);
@@ -177,11 +174,29 @@ class SessionIdleState {
 		await goto(resolve('/(public)/login'), { invalidateAll: true });
 	}
 
+	private startTracking(throttleMs: number): void {
+		this.stopTracking = trackUserActivity(
+			() => {
+				void this.touch();
+			},
+			{ throttleMs }
+		);
+	}
+
 	private applySession(session: SessionInfo, nowMs = Date.now()): void {
+		const previousTimeout = this.currentSession?.idleTimeoutSeconds;
+
 		this.currentSession = session;
 		this.warningBeforeSeconds = session.warningBeforeSeconds;
 		this.deadlineMs = computeDeadlineMs(session, nowMs);
 		this.refresh();
+
+		// O touch pode devolver um timeout diferente do inicial: o throttle
+		// precisa acompanhar a configuração vigente do servidor.
+		if (this.stopTracking && previousTimeout !== session.idleTimeoutSeconds) {
+			this.stopTracking();
+			this.startTracking(resolveActivityThrottleMs(session.idleTimeoutSeconds));
+		}
 	}
 
 	private cleanupLocalData(): void {

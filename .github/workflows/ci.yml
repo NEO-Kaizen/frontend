@@ -124,6 +124,9 @@ jobs:
           PUBLIC_API_URL: http://127.0.0.1:3000
 
   e2e-rf23:
+    # Evita custo de Chromium em pushes de feature: a suíte roda em PRs e nos
+    # branches de integração.
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/homolog' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

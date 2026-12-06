@@ -69,14 +69,21 @@ describe('SessionExpiryDialog', () => {
 		rects.mockRestore();
 	});
 
-	it('não fecha com Escape nem deixa um modal abaixo fechar', () => {
+	it('não fecha com Escape nem deixa um listener irmão (modal) fechar', () => {
+		// Modal, AppShell e outros escutam Escape em bubble no mesmo window.
+		const modalHandler = vi.fn();
+		window.addEventListener('keydown', modalHandler);
+
 		render(SessionExpiryDialog);
 
 		const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
 		window.dispatchEvent(event);
 
 		expect(event.defaultPrevented).toBe(true);
+		expect(modalHandler).not.toHaveBeenCalled();
 		expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+
+		window.removeEventListener('keydown', modalHandler);
 	});
 
 	it('continua a sessão e encerra ao sair agora', async () => {
