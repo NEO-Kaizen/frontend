@@ -157,6 +157,15 @@ Evitar nomes genéricos como:
 
 Sempre que possível, utilizar nomes que representem exatamente o conteúdo recebido.
 
+### 7.4.1 Textos de apoio e tooltips
+
+Campos de formulário podem orientar o preenchimento com dois recursos informativos, ambos não bloqueantes:
+
+- `support`: texto de apoio/exemplo exibido abaixo do campo (ex.: formato esperado).
+- `info`: conteúdo do tooltip (ícone "i") ao lado do rótulo, para campos de interpretação ambígua.
+
+Esses recursos estão disponíveis em `Input`, `Textarea` e `Select`, e o texto é ligado ao campo por `aria-describedby` (combinado com a mensagem de erro quando existir). O conteúdo padrão dos formulários de solicitação fica centralizado em `src/lib/constants/solicitation-help.ts`, para facilitar a futura migração ao `PortalConfig` e a edição pelo administrador.
+
 ---
 
 ## 7.5 Estados
