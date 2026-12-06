@@ -34,6 +34,7 @@
 
 	let isExporting = $state(false);
 	let exportError = $state('');
+	let dateError = $state('');
 	let filterReset = $state(0);
 	const filters = $derived(data.filters);
 	const formKey = $derived(JSON.stringify([filters, filterReset]));
@@ -81,6 +82,7 @@
 	}
 
 	function trackFilterChanges(event: Event & { currentTarget: HTMLFormElement }) {
+		dateError = '';
 		const params = readFilterForm(event.currentTarget);
 		const hasChanges = Object.entries(filters).some(
 			([name, value]) => params.get(name) !== (value ?? null)
@@ -91,7 +93,16 @@
 	function applyFilters(event: SubmitEvent & { currentTarget: HTMLFormElement }) {
 		event.preventDefault();
 		exportError = '';
+		dateError = '';
 		const params = readFilterForm(event.currentTarget);
+		const from = params.get('from');
+		const to = params.get('to');
+
+		if (from && to && from > to) {
+			dateError = 'A data final deve ser igual ou posterior à data inicial.';
+			return;
+		}
+
 		if (params.get('order') === 'desc') params.delete('order');
 		const query = params.toString();
 		unappliedFormKey = '';
@@ -101,6 +112,7 @@
 
 	function clearFilters() {
 		exportError = '';
+		dateError = '';
 		filterReset += 1;
 		unappliedFormKey = '';
 		void goto(logsPath, { noScroll: true });
@@ -202,6 +214,9 @@
 						</select>
 					</label>
 				</div>
+				{#if dateError}
+					<p class="filter-error" role="alert">{dateError}</p>
+				{/if}
 				<div class="filter-actions">
 					<Button type="submit" disabled={isFetching}>Aplicar filtros</Button>
 					<Button variant="outline" onclick={clearFilters}>Limpar filtros</Button>
@@ -224,7 +239,9 @@
 				<div class="state-card error" role="alert">
 					<p>{loadError}</p>
 
-					<Button variant="outline" onclick={() => void invalidateAll()}>Tentar novamente</Button>
+					{#if !result.error.status || result.error.status >= 500}
+						<Button variant="outline" onclick={() => void invalidateAll()}>Tentar novamente</Button>
+					{/if}
 				</div>
 			{:else if logs.length === 0}
 				<NotFoundState
@@ -348,7 +365,8 @@
 		font: var(--label);
 	}
 
-	.export-error {
+	.export-error,
+	.filter-error {
 		margin: 0;
 		color: var(--status-red);
 	}

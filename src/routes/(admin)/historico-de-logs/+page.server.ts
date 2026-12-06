@@ -2,7 +2,7 @@ import { MOCK_DOMAINS } from '$lib/mocks';
 import { isAuditEntityType } from '$lib/audit/audit-labels';
 import { guard } from '$lib/services/access.service';
 import { listAuditHistory } from '$lib/services/audit-history.service';
-import { parsePageParam } from '$lib/utils/pagination';
+import { parsePageParam, redirectToValidPage } from '$lib/utils/pagination';
 
 import type { AuditHistoryQuery } from '$lib/types/audit';
 
@@ -32,6 +32,11 @@ export const load: PageServerLoad = async ({ fetch, locals, url }) => {
 		{ ...filters, page: requestedPage, limit: PAGE_SIZE },
 		fetch
 	);
+
+	if (result.ok) {
+		const totalPages = Math.ceil(result.data.total / PAGE_SIZE);
+		redirectToValidPage(url, requestedPage, totalPages);
+	}
 
 	const page = result.ok ? result.data.page : requestedPage;
 
