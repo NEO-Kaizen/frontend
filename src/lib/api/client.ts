@@ -2,7 +2,6 @@ import { browser } from '$app/environment';
 import { env } from '$env/dynamic/public';
 import type { RequesterIdentity } from '$lib/types/requester-tracking';
 import { ApiError } from '$lib/types/result';
-import { notifyIfSessionExpired } from '$lib/utils/session-events';
 
 const PUBLIC_API_URL = env.PUBLIC_API_URL?.replace(/\/$/, '');
 
@@ -72,7 +71,6 @@ export async function apiFetch(
 
 	if (!response.ok) {
 		const { message, code } = await readErrorBody(response);
-		notifyIfSessionExpired(response.status, code);
 		throw new ApiError(response.status, message, code);
 	}
 

@@ -31,7 +31,6 @@
 		"test": "vitest run",
 		"test:e2e": "npm run test:e2e:rf16 && playwright test --config playwright.config.ts",
 		"test:e2e:rf16": "playwright test --config playwright.rf16.config.ts",
-		"test:e2e:rf23": "playwright test --config playwright.rf23.config.ts",
 		"test:e2e:ui": "playwright test --ui",
 		"test:e2e:rf16:ui": "playwright test --config playwright.rf16.config.ts --ui"
 	},

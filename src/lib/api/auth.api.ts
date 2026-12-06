@@ -6,7 +6,6 @@ const AUTH_PATH = '/auth/login';
 const LOGOUT_PATH = '/auth/logout';
 const ME_PATH = '/auth/me';
 const CHANGE_PASSWORD_PATH = '/auth/change-password';
-const SESSION_TOUCH_PATH = '/auth/session/touch';
 
 export async function login(credentials: LoginCredentials): Promise<unknown> {
 	// DEV inline no ponto de chamada garante a eliminação do mock no build (DCE).
@@ -41,15 +40,6 @@ export async function getMe(fetchImpl?: typeof fetch, sessionId?: string): Promi
 	}
 
 	return apiClient<unknown>(ME_PATH, {}, fetchImpl);
-}
-
-export async function touchSession(fetchImpl?: typeof fetch): Promise<unknown> {
-	if (import.meta.env.DEV && MOCK_DOMAINS && MOCK_DOMAINS.auth) {
-		const { touchSessionMock } = await import('$lib/mocks/auth.mock');
-		return touchSessionMock();
-	}
-
-	return apiClient<unknown>(SESSION_TOUCH_PATH, { method: 'POST' }, fetchImpl);
 }
 
 export async function changePassword(payload: ChangePasswordPayload): Promise<void> {
