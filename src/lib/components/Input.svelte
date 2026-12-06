@@ -2,6 +2,7 @@
 	import type { IconName } from '$lib/types/icons';
 	import type { HTMLInputAttributes } from 'svelte/elements';
 	import Icon from './Icon.svelte';
+	import InfoTip from './InfoTip.svelte';
 
 	type InputType =
 		'text' | 'email' | 'password' | 'tel' | 'url' | 'search' | 'number' | 'date' | 'datetime-local';
@@ -25,6 +26,10 @@
 		icon?: IconName;
 		prefix?: string;
 		hint?: string;
+		// Texto de apoio/exemplo exibido abaixo do campo (não bloqueante).
+		support?: string;
+		// Conteúdo do tooltip (ícone "i") ao lado do rótulo.
+		info?: string;
 	}
 
 	type ActionProps =
@@ -74,6 +79,8 @@
 		actionLabel,
 		onAction,
 		hint,
+		support,
+		info,
 		leadingActionIcon,
 		leadingActionLabel,
 		onLeadingAction,
@@ -82,6 +89,13 @@
 
 	const uid = $props.id();
 	const inputId = $derived(id ?? uid);
+	const supportId = $derived(`${inputId}-support`);
+	const errorId = $derived(`${inputId}-error`);
+	// O campo referencia apoio e erro numa única lista, para que leitores de
+	// tela anunciem os dois sem sobrescrever um pelo outro.
+	const describedBy = $derived(
+		[support ? supportId : '', error ? errorId : ''].filter(Boolean).join(' ') || undefined
+	);
 
 	function getValue() {
 		return value == null ? '' : String(value);
@@ -93,13 +107,20 @@
 </script>
 
 <div class="input-field">
-	{#if label}
-		<label for={inputId}>
-			{label}
-			{#if hint}
-				<span class="label-hint">{hint}</span>
+	{#if label || info}
+		<div class="label-row">
+			{#if label}
+				<label for={inputId}>
+					{label}
+					{#if hint}
+						<span class="label-hint">{hint}</span>
+					{/if}
+				</label>
 			{/if}
-		</label>
+			{#if info}
+				<InfoTip label={`Ajuda sobre ${label || 'este campo'}`} text={info} />
+			{/if}
+		</div>
 	{/if}
 
 	<div class="input-wrapper">
@@ -135,7 +156,7 @@
 			{maxlength}
 			bind:value={getValue, setValue}
 			aria-invalid={error ? true : undefined}
-			aria-describedby={error ? `${inputId}-error` : undefined}
+			aria-describedby={describedBy}
 			class:error={Boolean(error)}
 			class:dirty
 			class:readonly
@@ -164,8 +185,12 @@
 		{/if}
 	</div>
 
+	{#if support}
+		<p id={supportId} class="support-text">{support}</p>
+	{/if}
+
 	{#if error}
-		<p id={`${inputId}-error`} class="error-message">
+		<p id={errorId} class="error-message">
 			{error}
 		</p>
 	{/if}
@@ -184,9 +209,24 @@
 		position: relative;
 	}
 
+	.label-row {
+		display: flex;
+		align-items: center;
+		gap: var(--spacing-sm);
+		flex-wrap: wrap;
+	}
+
 	label {
 		font: var(--label);
 		color: var(--black);
+	}
+
+	.support-text {
+		margin: 0;
+		color: var(--gray);
+		font: var(--paragrafo);
+		font-size: 13px;
+		line-height: 1.4;
 	}
 
 	.label-hint {

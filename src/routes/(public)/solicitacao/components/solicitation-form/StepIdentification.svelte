@@ -2,6 +2,7 @@
 	import Icon from '$lib/components/Icon.svelte';
 	import Input from '$lib/components/Input.svelte';
 	import Select from '$lib/components/Select.svelte';
+	import { SOLICITATION_HELP } from '$lib/constants/solicitation-help';
 	import type { IdentificationData, StepFieldErrors } from '$lib/types/request';
 	import { isRequired, isValidEmail, isValidText } from '$lib/utils/validations';
 
@@ -96,6 +97,7 @@
 		<Input
 			type="email"
 			label="E-mail corporativo"
+			{...SOLICITATION_HELP.identification.corporateEmail}
 			placeholder="joao.silva@empresa.com"
 			required
 			bind:value={data.corporateEmail}
@@ -147,6 +149,7 @@
 
 		<Input
 			label="Contato adicional"
+			{...SOLICITATION_HELP.identification.additionalContact}
 			placeholder="Ramal, Celular ou e-mail alternativo"
 			bind:value={data.additionalContact}
 			error={errors.additionalContact}

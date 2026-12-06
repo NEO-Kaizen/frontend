@@ -1,4 +1,6 @@
 <script lang="ts">
+	import InfoTip from './InfoTip.svelte';
+
 	type SelectOption = {
 		value: string;
 		label: string;
@@ -15,6 +17,10 @@
 		name?: string;
 		id?: string;
 		onchange?: () => void;
+		// Texto de apoio/exemplo exibido abaixo do campo (não bloqueante).
+		support?: string;
+		// Conteúdo do tooltip (ícone "i") ao lado do rótulo.
+		info?: string;
 	}
 
 	let {
@@ -27,16 +33,30 @@
 		error = '',
 		name,
 		id,
-		onchange
+		onchange,
+		support,
+		info
 	}: Props = $props();
 
 	const uid = $props.id();
 	const selectId = $derived(id ?? uid);
+	const supportId = $derived(`${selectId}-support`);
+	const errorId = $derived(`${selectId}-error`);
+	const describedBy = $derived(
+		[support ? supportId : '', error ? errorId : ''].filter(Boolean).join(' ') || undefined
+	);
 </script>
 
 <div class="select-field">
-	{#if label}
-		<label for={selectId}>{label}</label>
+	{#if label || info}
+		<div class="label-row">
+			{#if label}
+				<label for={selectId}>{label}</label>
+			{/if}
+			{#if info}
+				<InfoTip label={`Ajuda sobre ${label || 'este campo'}`} text={info} />
+			{/if}
+		</div>
 	{/if}
 
 	<div class="select-wrapper">
@@ -48,7 +68,7 @@
 			bind:value
 			{onchange}
 			aria-invalid={error ? true : undefined}
-			aria-describedby={error ? `${selectId}-error` : undefined}
+			aria-describedby={describedBy}
 			class:error={Boolean(error)}
 		>
 			<option value="" disabled>{placeholder}</option>
@@ -62,8 +82,12 @@
 		</span>
 	</div>
 
+	{#if support}
+		<p id={supportId} class="support-text">{support}</p>
+	{/if}
+
 	{#if error}
-		<p id={`${selectId}-error`} class="error-message">
+		<p id={errorId} class="error-message">
 			{error}
 		</p>
 	{/if}
@@ -82,9 +106,24 @@
 		position: relative;
 	}
 
+	.label-row {
+		display: flex;
+		align-items: center;
+		gap: var(--spacing-sm);
+		flex-wrap: wrap;
+	}
+
 	label {
 		font: var(--label);
 		color: var(--black);
+	}
+
+	.support-text {
+		margin: 0;
+		color: var(--gray);
+		font: var(--paragrafo);
+		font-size: 13px;
+		line-height: 1.4;
 	}
 
 	select {

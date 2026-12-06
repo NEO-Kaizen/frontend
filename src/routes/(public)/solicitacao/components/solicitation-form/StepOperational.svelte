@@ -3,6 +3,7 @@
 	import Input from '$lib/components/Input.svelte';
 	import Select from '$lib/components/Select.svelte';
 	import Textarea from '$lib/components/Textarea.svelte';
+	import { SOLICITATION_HELP } from '$lib/constants/solicitation-help';
 	import type { OperationalData, StepFieldErrors } from '$lib/types/request';
 	import {
 		CRITICALITY_OPTIONS,
@@ -116,6 +117,7 @@
 		<div class="field-span-2">
 			<Textarea
 				label="Descrição resumida do processo atual"
+				{...SOLICITATION_HELP.operational.processDescription}
 				placeholder="Descreva brevemente como o processo funciona hoje..."
 				required
 				rows={4}
@@ -129,6 +131,7 @@
 		<div class="field-span-2">
 			<Textarea
 				label="Principais etapas do processo"
+				{...SOLICITATION_HELP.operational.processSteps}
 				placeholder="Liste as principais etapas ou tópicos do processo..."
 				required
 				rows={4}
@@ -142,6 +145,7 @@
 		<div class="fields-grid">
 			<Input
 				label="Sistemas utilizados"
+				{...SOLICITATION_HELP.operational.systemsUsed}
 				placeholder="Ex: SAP, Excel, SharePoint"
 				required
 				maxlength={255}
@@ -152,6 +156,7 @@
 
 			<Select
 				label="Frequência de execução"
+				{...SOLICITATION_HELP.operational.executionFrequency}
 				placeholder="Selecione a frequência"
 				options={FREQUENCY_OPTIONS}
 				required
@@ -162,6 +167,7 @@
 
 			<Input
 				label="Volumetria aproximada"
+				{...SOLICITATION_HELP.operational.volumetry}
 				placeholder="Ex: 500 transações/mês"
 				required
 				maxlength={100}
@@ -173,6 +179,7 @@
 			<Input
 				type="number"
 				label="Quantidade de pessoas envolvidas"
+				{...SOLICITATION_HELP.operational.peopleInvolved}
 				placeholder="Ex: 5"
 				required
 				min="1"
@@ -184,6 +191,7 @@
 
 			<Input
 				label="Tempo médio de execução"
+				{...SOLICITATION_HELP.operational.averageExecutionTime}
 				placeholder="Ex: 15 minutos"
 				required
 				maxlength={60}
@@ -195,6 +203,7 @@
 			<Input
 				type="number"
 				label="Esforço mensal estimado (horas)"
+				{...SOLICITATION_HELP.operational.monthlyEffortHours}
 				placeholder="Ex: 40"
 				required
 				min="0"
@@ -206,6 +215,7 @@
 
 			<Select
 				label="Existência de controles manuais"
+				{...SOLICITATION_HELP.operational.hasManualControls}
 				placeholder="Selecione"
 				options={YES_NO_OPTIONS}
 				required
@@ -216,6 +226,7 @@
 
 			<Input
 				label="Detalhamento dos controles manuais"
+				{...SOLICITATION_HELP.operational.hasManualControlsDetail}
 				placeholder="Descreva os controles manuais existentes..."
 				maxlength={1000}
 				disabled={data.hasManualControls !== 'Sim'}
@@ -228,6 +239,7 @@
 		<div class="field-span-2">
 			<Textarea
 				label="Principais riscos"
+				{...SOLICITATION_HELP.operational.mainRisks}
 				placeholder="Descreva os principais riscos do processo atual..."
 				required
 				rows={3}
@@ -241,6 +253,7 @@
 		<div class="field-span-2">
 			<Textarea
 				label="Impacto no cliente"
+				{...SOLICITATION_HELP.operational.clientImpact}
 				placeholder="Descreva o impacto para o cliente..."
 				required
 				rows={3}
@@ -254,6 +267,7 @@
 		<div class="fields-grid">
 			<Select
 				label="Impacto operacional"
+				{...SOLICITATION_HELP.operational.operationalImpact}
 				placeholder="Selecione o impacto"
 				options={IMPACT_OPTIONS}
 				required
@@ -264,6 +278,7 @@
 
 			<Select
 				label="Criticidade percebida pelo solicitante"
+				{...SOLICITATION_HELP.operational.perceivedCriticality}
 				placeholder="Selecione a criticidade"
 				options={CRITICALITY_OPTIONS}
 				required
@@ -275,6 +290,7 @@
 			<Input
 				type="date"
 				label="Prazo desejado"
+				{...SOLICITATION_HELP.operational.desiredDeadline}
 				min={todayDate}
 				required
 				bind:value={data.desiredDeadline}
