@@ -3,7 +3,7 @@
 
 	import Button from '$lib/components/Button.svelte';
 	import Modal from '$lib/components/Modal.svelte';
-	import { getActionLabel } from '$lib/audit/audit-labels';
+	import { getActionLabel, getEntityLabel } from '$lib/audit/audit-labels';
 	import { getAuditHistoryDetail } from '$lib/services/audit-history.service';
 	import type { AuditHistoryDetail } from '$lib/types/audit';
 	import { formatDateTime } from '$lib/utils/dates';
@@ -83,7 +83,7 @@
 			<dl class="meta">
 				<div class="meta-item">
 					<dt>Tipo</dt>
-					<dd>{detail.entity_type}</dd>
+					<dd>{getEntityLabel(detail.entity_type)}</dd>
 				</div>
 
 				<div class="meta-item">
