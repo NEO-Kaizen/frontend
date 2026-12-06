@@ -4,6 +4,8 @@
 
 - `npm run test:e2e` — roda a suíte RF16 (#271) e depois as demais suítes.
 - `npm run test:e2e:rf16` — roda somente a suíte RF16, com mock de API próprio.
+- `npm run test:e2e:rf23` — roda somente a suíte RF23 (#346/#347), com mock de
+  API e relógio controlado, sem backend.
 - `npm run test:e2e:ui` — UI mode das demais suítes.
 - `npm run test:e2e:rf16:ui` — UI mode da suíte RF16.
 
@@ -25,6 +27,21 @@ Variáveis:
 O app sobe no mesmo host de `E2E_MOCK_API_URL` (por exemplo, `127.0.0.1`), para
 que o cookie de sessão do fluxo autenticado continue same-site. A porta do mock
 e a do app continuam independentes.
+
+## RF23 (#346/#347)
+
+A suíte `tests/e2e/session-idle.spec.ts` usa mock HTTP próprio (padrão
+`http://localhost:43172`) e `page.clock` pausado, cobrindo aviso/continuar,
+expiração com `reason=idle` e `returnTo`, e sincronização entre duas abas.
+Não depende de backend nem de seed.
+
+Variáveis:
+
+- `E2E_RF23_API_PORT` — porta do mock de API; padrão `43172`.
+- `E2E_RF23_FRONTEND_PORT` — porta do app; padrão `5199` (evita a porta 5173
+  usada pelas demais suítes).
+
+A suíte roda pelo `playwright.rf23.config.ts` e é excluída do config principal.
 
 As demais suítes usam `E2E_API_URL` (padrão `http://localhost:3000`), que pode
 apontar para o backend real. A suíte RF16 é excluída do `playwright.config.ts`
