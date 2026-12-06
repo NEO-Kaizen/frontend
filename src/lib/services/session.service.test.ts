@@ -16,7 +16,7 @@ const VALID_SESSION = {
 function payload(overrides: Record<string, unknown> = {}) {
 	return {
 		id: ' usuario-ficticio-1 ',
-		name: 'Pessoa Ficticia',
+		name: 'Ana Souza',
 		email: 'pessoa@exemplo.invalid',
 		avatarUrl: null,
 		profile: { id: ' 3 ', name: ' Visualizador ', isRoot: false },
@@ -42,6 +42,7 @@ describe('sanitizeSessionUser — contrato de sessão', () => {
 		const user = sanitizeSessionUser(payload());
 
 		expect(user?.id).toBe('usuario-ficticio-1');
+		expect(user?.name).toBe('Ana Souza');
 		expect(user?.profile.id).toBe('3');
 		expect(user?.profile.name).toBe('Visualizador');
 	});
@@ -97,6 +98,14 @@ describe('sanitizeSessionInfo', () => {
 		expect(sanitizeSessionInfo({ ...VALID_SESSION, warningBeforeSeconds: 1801 })).toBeNull();
 		expect(sanitizeSessionInfo({ ...VALID_SESSION, expiresAt: 'ontem' })).toBeNull();
 		expect(sanitizeSessionInfo({ ...VALID_SESSION, serverTime: 123 })).toBeNull();
+	});
+
+	it('rejeita datas sem timezone explícito', () => {
+		expect(sanitizeSessionInfo({ ...VALID_SESSION, expiresAt: '2026-01-01' })).toBeNull();
+		expect(sanitizeSessionInfo({ ...VALID_SESSION, serverTime: '2026-01-01T12:00:00' })).toBeNull();
+		expect(
+			sanitizeSessionInfo({ ...VALID_SESSION, expiresAt: '2026-01-01T12:30:00+03:00' })
+		).toEqual({ ...VALID_SESSION, expiresAt: '2026-01-01T12:30:00+03:00' });
 	});
 
 	it('desembrulha o bloco em respostas de touch', () => {

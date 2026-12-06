@@ -2,12 +2,13 @@ import { SvelteURLSearchParams } from 'svelte/reactivity';
 import { browser } from '$app/environment';
 import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
-import { isAllowedReturnTo } from '$lib/services/access.service';
+import { isAllowedReturnTo, isIgnoredReturnToRoute } from '$lib/services/access.service';
 import { logout, touchSession } from '$lib/services/auth.service';
+import { sanitizeSessionInfo } from '$lib/services/session.service';
 import { clearDraft } from '$lib/services/solicitation-draft.service';
 import { notificationState } from '$lib/states/notification.svelte';
 import type { SessionInfo } from '$lib/types/auth';
-import { trackUserActivity } from '$lib/utils/activity-tracker';
+import { resolveActivityThrottleMs, trackUserActivity } from '$lib/utils/activity-tracker';
 import { onSessionExpired } from '$lib/utils/session-events';
 
 export type SessionIdleStatus = 'idle' | 'active' | 'warning' | 'expired';
@@ -22,8 +23,8 @@ interface SessionMessage {
 	sentAt?: number;
 }
 
-// `serverTime` corrige o desvio do relógio do cliente: o prazo é calculado no
-// instante da leitura usando a diferença informada pelo servidor.
+// `serverTime` corrige o desvio entre o relógio do cliente e o do servidor no
+// instante da leitura; o prazo fica fixo daí em diante e `refresh()` o consome.
 export function computeDeadlineMs(session: SessionInfo, nowMs: number): number {
 	const serverTimeMs = Date.parse(session.serverTime);
 	const expiresAtMs = Date.parse(session.expiresAt);
@@ -48,15 +49,14 @@ export function statusForRemaining(
 
 export function isIdleExemptRoute(route: string): boolean {
 	const pathname = route.split('?')[0] ?? route;
-	const loginPath = resolve('/(public)/login');
+
+	// Reutiliza as rotas que o próprio access.service já trata como ignoradas
+	// em returnTo (/login e /sem-autorizacao).
+	if (isIgnoredReturnToRoute(pathname)) return true;
+
 	const changePasswordPath = resolve('/(app)/redefinir-senha');
 
-	return (
-		pathname === loginPath ||
-		pathname.startsWith(`${loginPath}/`) ||
-		pathname === changePasswordPath ||
-		pathname.startsWith(`${changePasswordPath}/`)
-	);
+	return pathname === changePasswordPath || pathname.startsWith(`${changePasswordPath}/`);
 }
 
 class SessionIdleState {
@@ -86,9 +86,12 @@ class SessionIdleState {
 		this.applySession(session);
 		if (this.status === 'expired') return;
 
-		this.stopTracking = trackUserActivity(() => {
-			void this.touch();
-		});
+		this.stopTracking = trackUserActivity(
+			() => {
+				void this.touch();
+			},
+			{ throttleMs: resolveActivityThrottleMs(session.idleTimeoutSeconds) }
+		);
 		this.tickTimer = setInterval(() => this.refresh(), 1000);
 		this.unsubscribeExpired = onSessionExpired(() => this.expire());
 		window.addEventListener('focus', this.handleVisibilityChange);
@@ -98,6 +101,7 @@ class SessionIdleState {
 
 	stop(): void {
 		this.teardown();
+		this.clearStoredMessage();
 		this.status = 'idle';
 		this.remainingSeconds = 0;
 		this.deadlineMs = null;
@@ -122,28 +126,36 @@ class SessionIdleState {
 		this.status = next;
 	}
 
-	async touch(): Promise<void> {
-		if (this.deadlineMs === null || this.status === 'expired') return;
+	private isMonitorEnded(): boolean {
+		return this.deadlineMs === null || this.status === 'idle' || this.status === 'expired';
+	}
+
+	async touch(): Promise<boolean> {
+		if (this.isMonitorEnded()) return false;
 
 		const result = await touchSession();
+
+		// O tick de 1s pode ter expirado o monitor durante a requisição. Nesse
+		// caso a resposta não deve ressuscitar um estado já encerrado.
+		if (this.isMonitorEnded()) return false;
 
 		if (!result.ok) {
 			if (result.error.status === 401 && result.error.code === 'session_expired') {
 				this.expire();
 			}
-			return;
+			return false;
 		}
 
 		this.applySession(result.data);
-		this.status = 'active';
 		this.broadcast({
 			type: 'touch',
 			expiresAt: result.data.expiresAt,
 			serverTime: result.data.serverTime
 		});
+		return true;
 	}
 
-	continueSession(): Promise<void> {
+	continueSession(): Promise<boolean> {
 		return this.touch();
 	}
 
@@ -157,12 +169,12 @@ class SessionIdleState {
 		void this.redirectToLogin();
 	}
 
-	logoutNow(fromBroadcast = false): void {
+	async logoutNow(fromBroadcast = false): Promise<void> {
 		if (!fromBroadcast) this.broadcast({ type: 'logout' });
 		this.cleanupLocalData();
 		this.stop();
-		void logout();
-		void goto(resolve('/(public)/login'), { invalidateAll: true });
+		await logout();
+		await goto(resolve('/(public)/login'), { invalidateAll: true });
 	}
 
 	private applySession(session: SessionInfo, nowMs = Date.now()): void {
@@ -174,7 +186,17 @@ class SessionIdleState {
 
 	private cleanupLocalData(): void {
 		clearDraft(this.userId);
+		this.clearStoredMessage();
 		notificationState.disconnect();
+	}
+
+	private clearStoredMessage(): void {
+		if (!browser) return;
+		try {
+			localStorage.removeItem(SESSION_IDLE_STORAGE_KEY);
+		} catch {
+			// Storage indisponível (modo privado/quota) não impede a limpeza.
+		}
 	}
 
 	private handleVisibilityChange = (): void => {
@@ -232,11 +254,15 @@ class SessionIdleState {
 			return;
 		}
 
-		if (browser) {
+		if (!browser) return;
+
+		try {
 			localStorage.setItem(
 				SESSION_IDLE_STORAGE_KEY,
 				JSON.stringify({ ...message, sentAt: Date.now() })
 			);
+		} catch {
+			// Falha de storage nunca deve impedir expiração ou logout.
 		}
 	}
 
@@ -251,18 +277,20 @@ class SessionIdleState {
 		}
 
 		if (data.type === 'logout') {
-			if (this.status !== 'idle') this.logoutNow(true);
+			if (this.status !== 'idle') void this.logoutNow(true);
 			return;
 		}
 
-		if (data.type === 'touch' && this.currentSession && data.expiresAt && data.serverTime) {
-			if (this.status === 'idle' || this.status === 'expired') return;
-			this.applySession({
-				...this.currentSession,
-				expiresAt: data.expiresAt,
-				serverTime: data.serverTime
-			});
-		}
+		if (data.type !== 'touch' || !this.currentSession) return;
+		if (this.status === 'idle' || this.status === 'expired') return;
+
+		const session = sanitizeSessionInfo({
+			...this.currentSession,
+			expiresAt: data.expiresAt,
+			serverTime: data.serverTime
+		});
+
+		if (session) this.applySession(session);
 	}
 
 	private teardown(): void {

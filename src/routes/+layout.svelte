@@ -57,7 +57,12 @@
 	<title>{data.portalConfig.platformName}</title>
 </svelte:head>
 
-<div class="app-root" data-session-status={sessionIdleState.status} style={themeVars}>
+<div
+	class="app-root"
+	data-session-status={sessionIdleState.status}
+	inert={sessionIdleState.status === 'expired'}
+	style={themeVars}
+>
 	<NavigationProgress />
 	<AppShell>
 		{@render children()}

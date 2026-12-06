@@ -16,7 +16,8 @@ vi.mock('$app/paths', () => ({
 	resolve: (route: string) => route.replace(/\([^)]+\)\//g, '')
 }));
 vi.mock('$lib/services/access.service', () => ({
-	isAllowedReturnTo: (value: string) => value.startsWith('/') && !value.startsWith('//')
+	isAllowedReturnTo: (value: string) => value.startsWith('/') && !value.startsWith('//'),
+	isIgnoredReturnToRoute: (pathname: string) => ['/login', '/sem-autorizacao'].includes(pathname)
 }));
 vi.mock('$lib/services/auth.service', () => ({
 	touchSession: mocks.touchSession,
@@ -27,10 +28,14 @@ vi.mock('$lib/states/notification.svelte', () => ({
 	notificationState: { disconnect: mocks.disconnect }
 }));
 vi.mock('$lib/utils/session-events', () => ({ onSessionExpired: mocks.onSessionExpired }));
-vi.mock('$lib/utils/activity-tracker', () => ({ trackUserActivity: mocks.trackUserActivity }));
+vi.mock('$lib/utils/activity-tracker', () => ({
+	trackUserActivity: mocks.trackUserActivity,
+	resolveActivityThrottleMs: () => 60_000
+}));
 
 import {
 	SESSION_IDLE_CHANNEL,
+	SESSION_IDLE_STORAGE_KEY,
 	computeDeadlineMs,
 	isIdleExemptRoute,
 	remainingSeconds,
@@ -134,8 +139,9 @@ describe('session-idle', () => {
 			expect(statusForRemaining(remaining as number, warning as number)).toBe(expected);
 		});
 
-		it('isenta login e redefinição de senha', () => {
+		it('isenta login, sem-autorização e redefinição de senha', () => {
 			expect(isIdleExemptRoute('/login')).toBe(true);
+			expect(isIdleExemptRoute('/sem-autorizacao')).toBe(true);
 			expect(isIdleExemptRoute('/redefinir-senha')).toBe(true);
 			expect(isIdleExemptRoute('/fila')).toBe(false);
 		});
@@ -185,6 +191,44 @@ describe('session-idle', () => {
 			expect(mocks.touchSession).toHaveBeenCalledTimes(1);
 		});
 
+		it('não ressuscita se a sessão expirar durante o touch', async () => {
+			sessionIdleState.start(makeSession(), 'user-1');
+			let resolveTouch: (value: unknown) => void = () => {};
+			mocks.touchSession.mockImplementation(
+				() =>
+					new Promise((resolve) => {
+						resolveTouch = resolve;
+					})
+			);
+
+			const pending = sessionIdleState.touch();
+			vi.advanceTimersByTime(1801_000);
+			expect(sessionIdleState.status).toBe('expired');
+
+			resolveTouch({
+				ok: true,
+				data: makeSession({
+					expiresAt: '2026-01-01T13:30:00.000Z',
+					serverTime: '2026-01-01T12:30:00.000Z'
+				})
+			});
+			await pending;
+
+			expect(sessionIdleState.status).toBe('expired');
+			expect(mocks.goto).toHaveBeenCalledTimes(1);
+		});
+
+		it('informa falha ao renovar sem expirar a sessão', async () => {
+			sessionIdleState.start(makeSession(), 'user-1');
+			mocks.touchSession.mockResolvedValue({
+				ok: false,
+				error: { status: 500, message: 'Não foi possível renovar.' }
+			});
+
+			await expect(sessionIdleState.continueSession()).resolves.toBe(false);
+			expect(sessionIdleState.status).toBe('active');
+		});
+
 		it('recalcula no visibilitychange sem esperar o timer', () => {
 			sessionIdleState.start(makeSession(), 'user-1');
 
@@ -202,9 +246,9 @@ describe('session-idle', () => {
 			expect(mocks.goto).toHaveBeenCalledTimes(1);
 		});
 
-		it('limpa rascunho e SSE ao sair agora', () => {
+		it('limpa rascunho e SSE ao sair agora', async () => {
 			sessionIdleState.start(makeSession(), 'user-1');
-			sessionIdleState.logoutNow();
+			await sessionIdleState.logoutNow();
 
 			expect(mocks.logout).toHaveBeenCalledTimes(1);
 			expect(mocks.clearDraft).toHaveBeenCalledWith('user-1');
@@ -225,7 +269,7 @@ describe('session-idle', () => {
 	});
 
 	describe('sincronização entre abas', () => {
-		it('usá o canal rf23-session e propaga touch', async () => {
+		it('usa o canal rf23-session e propaga touch', async () => {
 			sessionIdleState.start(makeSession(), 'user-1');
 
 			expect(FakeBroadcastChannel.instances).toHaveLength(1);
@@ -268,14 +312,43 @@ describe('session-idle', () => {
 			expect(sessionIdleState.status).toBe('active');
 		});
 
-		it('leva as demais abas ao login ao receber logout', () => {
+		it('leva as demais abas ao login ao receber logout', async () => {
 			sessionIdleState.start(makeSession(), 'user-1');
 			const sender = new FakeBroadcastChannel(SESSION_IDLE_CHANNEL);
 
 			sender.postMessage({ type: 'logout' });
+			await Promise.resolve();
 
 			expect(sessionIdleState.status).toBe('idle');
 			expect(mocks.goto).toHaveBeenCalledWith('/login', { invalidateAll: true });
+		});
+
+		it('ignora touch com datas inválidas vindas de outra aba', () => {
+			sessionIdleState.start(makeSession(), 'user-1');
+			const before = sessionIdleState.remainingSeconds;
+			const sender = new FakeBroadcastChannel(SESSION_IDLE_CHANNEL);
+
+			sender.postMessage({ type: 'touch', expiresAt: 'não-data', serverTime: 'não-data' });
+
+			expect(sessionIdleState.remainingSeconds).toBe(before);
+		});
+
+		it('não aborta a expiração se o storage falhar e remove a chave', () => {
+			vi.stubGlobal('BroadcastChannel', undefined);
+			const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+				throw new Error('quota excedida');
+			});
+			const removeItem = vi.spyOn(Storage.prototype, 'removeItem');
+
+			sessionIdleState.start(makeSession(), 'user-1');
+			sessionIdleState.expire();
+
+			expect(sessionIdleState.status).toBe('expired');
+			expect(mocks.goto).toHaveBeenCalledTimes(1);
+			expect(removeItem).toHaveBeenCalledWith(SESSION_IDLE_STORAGE_KEY);
+
+			setItem.mockRestore();
+			removeItem.mockRestore();
 		});
 	});
 });

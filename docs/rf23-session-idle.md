@@ -1,6 +1,6 @@
 # Encerramento de Sessão por Inatividade (RF23)
 
-**RF:** RF23 · **Sprint:** 3 · **Status:** Rascunho para revisão
+**RF:** RF23 · **Sprint:** 3 · **Status:** Implementado (issues #346 e #347)
 **Arquivo:** `docs/rf23-session-idle.md`
 
 ---
@@ -272,18 +272,18 @@ decide o redirecionamento.
 
 ## 13. Critérios de aceite
 
-- [ ] A sessão expira após o tempo de inatividade configurado no backend,
+- [x] A sessão expira após o tempo de inatividade configurado no backend,
       exposto ao frontend (sem valor fixo no front).
-- [ ] Atividade do usuário reinicia a contagem; polling/SSE não reiniciam.
-- [ ] Um aviso prévio aparece antes da expiração, com contagem e ações.
-- [ ] “Continuar sessão” renova a sessão enquanto ainda é válida.
-- [ ] Após expirar, qualquer ação exige reautenticação via login, preservando o
+- [x] Atividade do usuário reinicia a contagem; polling/SSE não reiniciam.
+- [x] Um aviso prévio aparece antes da expiração, com contagem e ações.
+- [x] “Continuar sessão” renova a sessão enquanto ainda é válida.
+- [x] Após expirar, qualquer ação exige reautenticação via login, preservando o
       destino (`returnTo`) e informando o motivo `idle`.
-- [ ] `401 session_expired` é tratado de forma central, sem mensagens duplicadas.
-- [ ] O comportamento é sincronizado entre abas.
-- [ ] O aviso é acessível: teclado, foco preso e restaurado, leitor de tela.
-- [ ] Sessões públicas (sem login) não são afetadas.
-- [ ] Sem timers/listeners órfãos; SSE fechado ao expirar/sair.
+- [x] `401 session_expired` é tratado de forma central, sem mensagens duplicadas.
+- [x] O comportamento é sincronizado entre abas.
+- [x] O aviso é acessível: teclado, foco preso e restaurado, leitor de tela.
+- [x] Sessões públicas (sem login) não são afetadas.
+- [x] Sem timers/listeners órfãos; SSE fechado ao expirar/sair.
 
 ---
 
@@ -322,11 +322,14 @@ decide o redirecionamento.
 | Escopo                  | Apenas sessão autenticada                    | Acompanhamento público não usa sessão              |
 | Múltiplas abas          | Sincronizar estado (MVP)                     | Evita comportamentos divergentes entre abas        |
 
-### A confirmar
+### Confirmado com o backend
 
-- Valores default de timeout e antecedência do aviso (seção 4).
-- Nome final do endpoint de toque e formato exato do bloco `session`.
-- Limpar rascunho local ao expirar (proposto: sim, igual ao logout).
+- Defaults: `SESSION_IDLE_TIMEOUT_SECONDS=1800` e
+  `SESSION_WARNING_BEFORE_SECONDS=60`, com `warning < timeout`.
+- Endpoint de renovação: `POST /auth/session/touch`; bloco `session` aninhado
+  em `/auth/me` e na raiz na resposta do `touch`.
+- `401` com `code: session_expired` no envelope de erro.
+- Rascunho local é limpo ao expirar, com a mesma semântica do logout.
 
 ---
 

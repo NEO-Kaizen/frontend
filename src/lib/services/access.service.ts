@@ -50,6 +50,10 @@ export const ADMIN_AREA_KEYS: readonly PermissionKey[] = [
 	...PORTAL_ACCESS_KEYS
 ];
 
+export function isIgnoredReturnToRoute(pathname: string): boolean {
+	return RETURN_TO_IGNORED_ROUTES.has(pathname);
+}
+
 export function isAllowedReturnTo(value: string): boolean {
 	if (!value.startsWith('/')) return false;
 	if (value.startsWith('//')) return false;

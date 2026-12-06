@@ -41,7 +41,10 @@ Variáveis:
 - `E2E_RF23_FRONTEND_PORT` — porta do app; padrão `5199` (evita a porta 5173
   usada pelas demais suítes).
 
-A suíte roda pelo `playwright.rf23.config.ts` e é excluída do config principal.
+A suíte roda pelo `playwright.rf23.config.ts` e está explicitamente listada no
+`testIgnore` do `playwright.config.ts` principal (junto com a suíte RF16), para
+que `npm run test:e2e` não a colete com as portas/API erradas. O job `e2e-rf23`
+do CI instala o Chromium e executa `npm run test:e2e:rf23`.
 
 As demais suítes usam `E2E_API_URL` (padrão `http://localhost:3000`), que pode
 apontar para o backend real. A suíte RF16 é excluída do `playwright.config.ts`

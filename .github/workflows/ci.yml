@@ -122,3 +122,27 @@ jobs:
         run: npm test
         env:
           PUBLIC_API_URL: http://127.0.0.1:3000
+
+  e2e-rf23:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Instalar dependências
+        run: npm ci --no-audit --no-fund
+
+      - name: Chromium
+        run: npx playwright install chromium --with-deps
+
+      - name: E2E RF23 (mock de API + relógio controlado)
+        run: npm run test:e2e:rf23

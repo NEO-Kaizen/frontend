@@ -8,32 +8,50 @@
 	let dialog = $state<HTMLElement | null>(null);
 	let previouslyFocused: HTMLElement | null = null;
 	let isContinuing = $state(false);
+	let errorMessage = $state('');
 
 	const remaining = $derived(sessionIdleState.remainingSeconds);
-	// Leitores de tela recebem o aviso em degraus largos; a contagem visual
-	// continua em tempo real.
-	const announcement = $derived(Math.ceil(remaining / 10) * 10);
+	// Degraus explícitos e conservadores: nunca anunciamos mais tempo do que o
+	// restante real. A contagem visual continua em tempo real.
+	const ANNOUNCEMENT_STEPS = [60, 30, 10, 5, 1] as const;
+	const announcement = $derived(ANNOUNCEMENT_STEPS.find((step) => remaining >= step) ?? 1);
 
 	const FOCUSABLE_SELECTOR =
-		'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])';
+		'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+	function getFocusableElements(): HTMLElement[] {
+		if (!dialog) return [];
+		return Array.from(dialog.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
+			(element) => element.getClientRects().length > 0
+		);
+	}
 
 	function handleKeydown(event: KeyboardEvent): void {
-		if (event.key !== 'Tab' || !dialog) return;
-
-		const focusable = Array.from(dialog.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
-		const first = focusable[0];
-		const last = focusable[focusable.length - 1];
-
-		if (!first || !last) {
+		// Este é um alertdialog que exige uma resposta explícita: Escape não
+		// fecha. Impedimos também que um Modal aberto abaixo seja fechado.
+		if (event.key === 'Escape') {
 			event.preventDefault();
-			dialog.focus();
+			event.stopPropagation();
 			return;
 		}
 
-		if (event.shiftKey && document.activeElement === first) {
+		if (event.key !== 'Tab' || !dialog) return;
+
+		const focusable = getFocusableElements();
+		const first = focusable[0];
+		const last = focusable[focusable.length - 1];
+		const active = document.activeElement;
+
+		if (!first || !last || !dialog.contains(active) || active === dialog) {
+			event.preventDefault();
+			(event.shiftKey ? (last ?? dialog) : (first ?? dialog)).focus();
+			return;
+		}
+
+		if (event.shiftKey && active === first) {
 			event.preventDefault();
 			last.focus();
-		} else if (!event.shiftKey && document.activeElement === last) {
+		} else if (!event.shiftKey && active === last) {
 			event.preventDefault();
 			first.focus();
 		}
@@ -41,9 +59,17 @@
 
 	async function handleContinue(): Promise<void> {
 		if (isContinuing) return;
+
 		isContinuing = true;
+		errorMessage = '';
+
 		try {
-			await sessionIdleState.continueSession();
+			const renewed = await sessionIdleState.continueSession();
+			if (!renewed) {
+				errorMessage = 'Não foi possível renovar a sessão. Tente novamente.';
+			}
+		} catch {
+			errorMessage = 'Não foi possível renovar a sessão. Tente novamente.';
 		} finally {
 			isContinuing = false;
 		}
@@ -61,6 +87,13 @@
 		dialog?.querySelector<HTMLElement>('button')?.focus();
 
 		return () => previouslyFocused?.focus();
+	});
+
+	$effect(() => {
+		document.body.style.overflow = 'hidden';
+		return () => {
+			document.body.style.overflow = '';
+		};
 	});
 </script>
 
@@ -81,14 +114,17 @@
 			Sua sessão vai expirar por inatividade em {remaining}
 			{remaining === 1 ? 'segundo' : 'segundos'}.
 		</p>
-		<p class="visually-hidden" aria-live="polite" aria-atomic="true">
+		<p class="sr-only" aria-live="polite" aria-atomic="true">
 			Sua sessão vai expirar em {announcement} segundos.
 		</p>
+		{#if errorMessage}
+			<p class="session-error" role="alert">{errorMessage}</p>
+		{/if}
 		<div class="session-actions">
 			<Button variant="primary" loading={isContinuing} onclick={handleContinue}>
 				Continuar sessão
 			</Button>
-			<Button variant="outline-neutral" onclick={() => sessionIdleState.logoutNow()}>
+			<Button variant="outline-neutral" onclick={() => void sessionIdleState.logoutNow()}>
 				Sair agora
 			</Button>
 		</div>
@@ -131,23 +167,16 @@
 		color: var(--text-color-primary);
 	}
 
+	.session-error {
+		color: var(--status-red);
+		font: var(--label);
+	}
+
 	.session-actions {
 		display: flex;
 		flex-wrap: wrap;
 		gap: var(--spacing-sm);
 		justify-content: flex-end;
-	}
-
-	.visually-hidden {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		padding: 0;
-		margin: -1px;
-		overflow: hidden;
-		clip: rect(0, 0, 0, 0);
-		white-space: nowrap;
-		border: 0;
 	}
 
 	@keyframes session-appear {

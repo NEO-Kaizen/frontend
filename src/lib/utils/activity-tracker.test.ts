@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ACTIVITY_TOUCH_THROTTLE_MS, trackUserActivity } from './activity-tracker';
+import {
+	ACTIVITY_TOUCH_THROTTLE_MS,
+	resolveActivityThrottleMs,
+	trackUserActivity
+} from './activity-tracker';
 
 const ACTIVITY_EVENTS = ['pointerdown', 'keydown', 'wheel', 'touchstart', 'scroll'] as const;
 
@@ -47,6 +51,24 @@ describe('activity-tracker', () => {
 		}
 
 		expect(onActivity).not.toHaveBeenCalled();
+	});
+
+	it('capta scroll em containers internos', () => {
+		const onActivity = vi.fn();
+		stop = trackUserActivity(onActivity, { now: () => now });
+		const container = document.createElement('div');
+		document.body.appendChild(container);
+
+		container.dispatchEvent(new Event('scroll'));
+
+		expect(onActivity).toHaveBeenCalledTimes(1);
+		container.remove();
+	});
+
+	it('deriva o throttle do timeout configurado no backend', () => {
+		expect(resolveActivityThrottleMs(30)).toBe(15_000);
+		expect(resolveActivityThrottleMs(1800)).toBe(ACTIVITY_TOUCH_THROTTLE_MS);
+		expect(resolveActivityThrottleMs(1)).toBe(1000);
 	});
 
 	it('remove todos os listeners ao parar', () => {

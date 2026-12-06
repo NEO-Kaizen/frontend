@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
 	continueSession: vi.fn(),
@@ -18,6 +18,11 @@ vi.mock('$lib/states/session-idle.svelte', () => ({
 import SessionExpiryDialog from './SessionExpiryDialog.svelte';
 
 describe('SessionExpiryDialog', () => {
+	beforeEach(() => {
+		mocks.continueSession.mockReset().mockResolvedValue(true);
+		mocks.logoutNow.mockReset().mockResolvedValue(undefined);
+	});
+
 	it('expõe um alertdialog acessível com título, descrição e contagem', () => {
 		render(SessionExpiryDialog);
 
@@ -29,25 +34,52 @@ describe('SessionExpiryDialog', () => {
 		expect(screen.getByRole('button', { name: 'Sair agora' })).toBeInTheDocument();
 	});
 
-	it('move o foco para Continuar sessão ao abrir', () => {
+	it('anuncia degrau conservador, sem superestimar o restante', () => {
 		render(SessionExpiryDialog);
 
-		expect(screen.getByRole('button', { name: 'Continuar sessão' })).toHaveFocus();
+		expect(screen.getByText('Sua sessão vai expirar em 30 segundos.')).toBeInTheDocument();
 	});
 
-	it('mantém o foco preso no diálogo', () => {
+	it('move o foco para Continuar sessão ao abrir e trava o scroll', () => {
+		const { unmount } = render(SessionExpiryDialog);
+
+		expect(screen.getByRole('button', { name: 'Continuar sessão' })).toHaveFocus();
+		expect(document.body.style.overflow).toBe('hidden');
+
+		unmount();
+		expect(document.body.style.overflow).toBe('');
+	});
+
+	it('mantém o foco preso no diálogo, inclusive quando estava fora dele', () => {
+		// jsdom não calcula layout: sem este stub o filtro getClientRects do
+		// trap (igual ao do Modal) descarta todos os botões.
+		const rects = vi
+			.spyOn(Element.prototype, 'getClientRects')
+			.mockReturnValue([{}] as unknown as DOMRectList);
 		render(SessionExpiryDialog);
 
-		const buttons = screen.getAllByRole('button');
-		buttons[buttons.length - 1].focus();
+		const outside = document.createElement('button');
+		document.body.appendChild(outside);
+		outside.focus();
 
 		fireEvent.keyDown(window, { key: 'Tab' });
 
-		expect(buttons[0]).toHaveFocus();
+		expect(screen.getByRole('button', { name: 'Continuar sessão' })).toHaveFocus();
+		outside.remove();
+		rects.mockRestore();
+	});
+
+	it('não fecha com Escape nem deixa um modal abaixo fechar', () => {
+		render(SessionExpiryDialog);
+
+		const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+		window.dispatchEvent(event);
+
+		expect(event.defaultPrevented).toBe(true);
+		expect(screen.getByRole('alertdialog')).toBeInTheDocument();
 	});
 
 	it('continua a sessão e encerra ao sair agora', async () => {
-		mocks.continueSession.mockResolvedValue(undefined);
 		render(SessionExpiryDialog);
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Continuar sessão' }));
@@ -55,5 +87,17 @@ describe('SessionExpiryDialog', () => {
 
 		fireEvent.click(screen.getByRole('button', { name: 'Sair agora' }));
 		expect(mocks.logoutNow).toHaveBeenCalledTimes(1);
+	});
+
+	it('exibe erro e mantém o diálogo quando a renovação falha', async () => {
+		mocks.continueSession.mockResolvedValue(false);
+		render(SessionExpiryDialog);
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Continuar sessão' }));
+
+		expect(screen.getByRole('alert')).toHaveTextContent(
+			'Não foi possível renovar a sessão. Tente novamente.'
+		);
+		expect(screen.getByRole('alertdialog')).toBeInTheDocument();
 	});
 });

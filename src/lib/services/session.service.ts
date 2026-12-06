@@ -118,8 +118,14 @@ function readNonNegativeInteger(value: unknown): number | null {
 	return value;
 }
 
+// O contrato é ISO 8601 com offset explícito (UTC na prática). `Date.parse`
+// aceita date-only e strings sem timezone, que seriam interpretadas no fuso
+// local e deslocariam o deadline.
+const ISO_DATE_WITH_TIMEZONE =
+	/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
+
 function readIsoDate(value: unknown): string | null {
-	if (typeof value !== 'string') return null;
+	if (typeof value !== 'string' || !ISO_DATE_WITH_TIMEZONE.test(value)) return null;
 	return Number.isNaN(Date.parse(value)) ? null : value;
 }
 
