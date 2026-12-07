@@ -77,7 +77,7 @@ async function callDuplicateApi(page: Page, call: DuplicateCall): Promise<Duplic
 }
 
 test.describe('RF16 — cliente e route mocks', () => {
-	for (const scenario of ['high', 'medium', 'none'] as const) {
+	for (const scenario of ['high', 'none'] as const) {
 		test(`checkDuplicates: ${scenario}`, async ({ page }) => {
 			await mockDuplicateRoutes(page, { check: scenario });
 			await page.goto('/');
@@ -125,7 +125,7 @@ test.describe('RF16 — cliente e route mocks', () => {
 		});
 	});
 
-	for (const scenario of ['high', 'medium', 'none'] as const) {
+	for (const scenario of ['high', 'none'] as const) {
 		test(`getTrackingDuplicates: público ${scenario}`, async ({ page }) => {
 			await mockDuplicateRoutes(page, { tracking: scenario });
 			await page.goto('/');

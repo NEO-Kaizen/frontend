@@ -53,13 +53,13 @@ describe('checkDemandDuplicates', () => {
 		if (outcome.action === 'block') expect(outcome.items).toHaveLength(3);
 	});
 
-	it('limita a média a cinco itens', async () => {
-		api.checkDuplicates.mockResolvedValue(response('medium', [1, 2, 3, 4, 5, 6].map(item)));
+	it('degrada a confiança média inesperada para allow sem memoizar', async () => {
+		api.checkDuplicates.mockResolvedValue({ confidence: 'medium', items: [item(1)] });
 
-		const outcome = await checkDemandDuplicates(demand);
-
-		expect(outcome).toMatchObject({ action: 'warn' });
-		if (outcome.action === 'warn') expect(outcome.items).toHaveLength(5);
+		await expect(checkDemandDuplicates(demand)).resolves.toEqual({
+			action: 'allow',
+			shouldMemoize: false
+		});
 	});
 
 	it('memoiza a resposta sem resultados', async () => {

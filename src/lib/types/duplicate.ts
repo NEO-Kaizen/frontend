@@ -1,8 +1,8 @@
 import type { DemandBlock } from './request';
 
 // Faixa de confiança do Alerta de duplicidade (RF16) — espelha
-// `DuplicateConfidence` do backend.
-export type DuplicateConfidence = 'high' | 'medium' | 'none';
+// `DuplicateConfidence` do backend: só há duplicidade alta ou nenhuma.
+export type DuplicateConfidence = 'high' | 'none';
 
 // Item público do Alerta de duplicidade: allowlist exata de seis chaves.
 // Nunca inclui Protocolo, score, total, contagem, Notas internas, Triagem,
