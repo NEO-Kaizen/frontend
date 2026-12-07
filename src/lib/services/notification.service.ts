@@ -75,6 +75,17 @@ export function buildNotificationStreamUrl(lastEventId: string | null): string {
 // payload (type, protocol, title + condicionais por evento). Vive no service
 // (não em `utils/`): é vocabulário de domínio do RF20. Nunca consome scores,
 // notas internas ou campos de triagem.
+const CONVERSATION_NOTIFICATION_TYPES = new Set<string>([
+	'conversation_unlocked',
+	'conversation_locked',
+	'conversation_message_from_responsible',
+	'conversation_message_from_requester'
+]);
+
+export function isConversationNotification(item: NotificationItem): boolean {
+	return CONVERSATION_NOTIFICATION_TYPES.has(item.payload.type);
+}
+
 export function describeNotification(item: NotificationItem): string {
 	const payload = item.payload;
 
@@ -112,6 +123,18 @@ export function describeNotification(item: NotificationItem): string {
 				? `Responsável designado · ${details.join(' · ')}`
 				: 'Responsável designado';
 		}
+		case 'conversation_unlocked':
+			return 'Resposta liberada na Conversa';
+		case 'conversation_locked':
+			return 'Resposta bloqueada na Conversa';
+		case 'conversation_message_from_responsible':
+			return payload.author?.name
+				? `Nova mensagem de ${payload.author.name}`
+				: 'Nova mensagem do Responsável';
+		case 'conversation_message_from_requester':
+			return payload.author?.name
+				? `Nova mensagem de ${payload.author.name}`
+				: 'Nova mensagem do Solicitante';
 		default:
 			return 'Atualização na solicitação';
 	}

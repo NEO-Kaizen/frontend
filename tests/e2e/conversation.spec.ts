@@ -4,10 +4,7 @@ import { API_URL, loginApi, loginOnPage, PROTOCOLS } from './support/rf20';
 const RESPONSIBLE_EMAIL = 'roberta.analista@email.com';
 const MAPPING_RESPONSIBLE_EMAIL = 'bruno.analista@email.com';
 
-async function loginOnPageAs(
-	page: import('@playwright/test').Page,
-	email: string
-): Promise<void> {
+async function loginOnPageAs(page: import('@playwright/test').Page, email: string): Promise<void> {
 	const password = process.env.E2E_PASSWORD;
 
 	if (!password) throw new Error('Defina E2E_PASSWORD.');
@@ -21,6 +18,18 @@ async function loginOnPageAs(
 
 async function waitForHydration(page: import('@playwright/test').Page): Promise<void> {
 	await page.waitForSelector('[data-testid="spec-tabs"][data-hydrated="true"]');
+}
+
+async function sendResponsibleMessage(content: string): Promise<void> {
+	await withResponsibleApi(async (api) => {
+		await api.patch(`/requests/${PROTOCOLS.requester}/conversation/response`, {
+			data: { unlocked: true }
+		});
+		const created = await api.post(`/requests/${PROTOCOLS.requester}/conversation/messages`, {
+			data: { content }
+		});
+		expect(created.status()).toBe(201);
+	});
 }
 
 async function withResponsibleApi(
@@ -38,11 +47,9 @@ async function withResponsibleApi(
 async function withRequesterApi(
 	callback: (api: import('@playwright/test').APIRequestContext) => Promise<void>
 ): Promise<void> {
-	const api = await playwrightRequest.newContext({ baseURL: API_URL });
+	const api = await loginApi('fabio.solicitante@email.com');
 
 	try {
-		const login = await api.post('/auth/login', { data: REQUESTER });
-		expect(login.ok()).toBeTruthy();
 		await callback(api);
 	} finally {
 		await api.dispose();
@@ -405,8 +412,8 @@ test.describe('RF21 — Conversa no acompanhamento', () => {
 	});
 
 	test('#310 autor edita/exclui e o Responsável modera outra Mensagem', async ({ page }) => {
-		await loginAsResponsible(page);
-		await page.goto(`/fila/${PROTOCOL}`);
+		await loginOnPageAs(page, RESPONSIBLE_EMAIL);
+		await page.goto(`/fila/${PROTOCOLS.requester}`);
 		await waitForHydration(page);
 		await page.getByRole('tab', { name: /Conversa/ }).click();
 
@@ -432,14 +439,14 @@ test.describe('RF21 — Conversa no acompanhamento', () => {
 		await expect(page.getByText(editedMarker)).toHaveCount(0);
 
 		await withResponsibleApi(async (api) => {
-			await api.patch(`/requests/${PROTOCOL}/conversation/response`, {
+			await api.patch(`/requests/${PROTOCOLS.requester}/conversation/response`, {
 				data: { unlocked: true }
 			});
 		});
 
 		const requesterMarker = `Mensagem do Solicitante #310 ${Date.now()}`;
 		await withRequesterApi(async (api) => {
-			const created = await api.post(`/requests/${PROTOCOL}/conversation/messages`, {
+			const created = await api.post(`/requests/${PROTOCOLS.requester}/conversation/messages`, {
 				data: { content: requesterMarker }
 			});
 			expect(created.status()).toBe(201);
@@ -459,8 +466,8 @@ test.describe('RF21 — Conversa no acompanhamento', () => {
 	});
 
 	test('#311 anexos e Referências funcionam no detalhe interno', async ({ page }) => {
-		await loginAsResponsible(page);
-		await page.goto(`/fila/${PROTOCOL}`);
+		await loginOnPageAs(page, RESPONSIBLE_EMAIL);
+		await page.goto(`/fila/${PROTOCOLS.requester}`);
 		await waitForHydration(page);
 		await page.getByRole('tab', { name: /Conversa/ }).click();
 
@@ -498,6 +505,39 @@ test.describe('RF21 — Conversa no acompanhamento', () => {
 			'true'
 		);
 		await expect(page.locator('#section-demand')).toHaveClass(/conversation-highlight/);
+	});
+
+	test('#312 notificação da Conversa abre a aba e a leitura atualiza o sino', async ({ page }) => {
+		await loginOnPage(page, 'requester');
+		await page.goto(`/acompanhar/${PROTOCOLS.requester}`);
+		await expect(page.getByRole('button', { name: /Notificações:/ })).toBeVisible({
+			timeout: 15_000
+		});
+
+		const marker = `Notificação da Conversa #312 ${Date.now()}`;
+		await sendResponsibleMessage(marker);
+
+		const bell = page.getByRole('button', { name: /Notificações:/ });
+		await expect(bell).not.toHaveAccessibleName(/nenhuma não lida/);
+		await bell.click();
+
+		const notification = page
+			.locator('.notification-card')
+			.filter({ hasText: /Nova mensagem/ })
+			.first();
+		await expect(notification).toBeVisible();
+		await notification.click();
+
+		await expect(page).toHaveURL(/aba=conversa/);
+		await expect(page.getByRole('tab', { name: /Conversa/ })).toHaveAttribute(
+			'aria-selected',
+			'true'
+		);
+		await expect(page.getByText(marker)).toBeVisible();
+
+		await sendResponsibleMessage(`Sem toast #312 ${Date.now()}`);
+		await page.waitForTimeout(1500);
+		await expect(page.getByText(/Nova notificação:/)).toHaveCount(0);
 	});
 
 	test('#307 rejeita formato fora da allowlist antes do upload', async ({ page }) => {

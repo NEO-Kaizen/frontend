@@ -149,11 +149,18 @@ export function getPostLoginRedirect(user: SessionUser, returnTo?: string | null
 
 // Destino do clique num card de notificação: detalhe interno para quem tem
 // acesso de leitura à solicitação; acompanhamento público para quem só
-// acompanha o próprio protocolo.
-export function resolveNotificationTarget(user: SessionUser, protocol: string): string {
-	if (has('request:read', user)) {
-		return resolve('/(admin)/fila/[protocolo]', { protocolo: protocol });
-	}
+// acompanha o próprio protocolo. `tab` permite abrir direto a Conversa.
+export function resolveNotificationTarget(
+	user: SessionUser,
+	protocol: string,
+	tab?: string | null
+): string {
+	const base = has('request:read', user)
+		? resolve('/(admin)/fila/[protocolo]', { protocolo: protocol })
+		: resolve('/(public)/acompanhar/[protocolo]', { protocolo: protocol });
 
-	return resolve('/(public)/acompanhar/[protocolo]', { protocolo: protocol });
+	if (!tab) return base;
+
+	const params = new URLSearchParams({ aba: tab });
+	return `${base}?${params.toString()}`;
 }

@@ -1,6 +1,8 @@
 <script lang="ts">
 	import Icon from '$lib/components/Icon.svelte';
 	import NotificationCenter from '$lib/components/NotificationCenter.svelte';
+	import { isConversationNotification } from '$lib/services/notification.service';
+	import { conversationPresence } from '$lib/states/conversation-presence.svelte';
 	import { notificationState } from '$lib/states/notification.svelte';
 	import { notifyInfo } from '$lib/utils/feedback';
 	import { onDestroy } from 'svelte';
@@ -47,6 +49,10 @@
 
 		if (arrived) {
 			const { protocol, title } = arrived.payload;
+			const suppressConversationToast =
+				isConversationNotification(arrived) && conversationPresence.isOpenAndVisible(protocol);
+
+			if (suppressConversationToast) return;
 
 			untrack(() => {
 				notifyInfo(`Nova notificação: ${protocol} — ${title}`);

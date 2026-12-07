@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import { onDestroy, tick, untrack } from 'svelte';
 	import Button from '$lib/components/Button.svelte';
 	import ConversationPanel from '$lib/components/conversation/ConversationPanel.svelte';
@@ -417,13 +418,24 @@
 			detailsError = null;
 			detailsErrorStatus = undefined;
 			unreadCount = 0;
-			activeTab = 'solicitacao';
+			activeTab =
+				page.url.searchParams.get('aba') === 'conversa' && current.viaSession
+					? 'conversa'
+					: 'solicitacao';
 			identity = current.viaSession ? null : loadRequesterIdentity(current.protocol);
 			const mustValidate = !current.viaSession && !identity;
 			accessState = mustValidate ? 'validation-required' : 'checking';
 			detailsState = mustValidate ? 'empty' : 'loading';
 			if (!mustValidate) void loadDetails(current);
 		});
+	});
+
+	// Navegação vinda de uma notificação da Conversa (`?aba=conversa`) sem
+	// remontar a página; a URL não é a fonte de verdade das abas depois disso.
+	$effect(() => {
+		if (page.url.searchParams.get('aba') === 'conversa' && viaSession) {
+			activeTab = 'conversa';
+		}
 	});
 
 	onDestroy(() => {

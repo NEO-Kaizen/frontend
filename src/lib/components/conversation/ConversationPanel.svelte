@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { browser } from '$app/environment';
-	import { untrack } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
 	import Button from '$lib/components/Button.svelte';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import Icon from '$lib/components/Icon.svelte';
@@ -8,6 +8,8 @@
 	import ConversationStateBanner from './ConversationStateBanner.svelte';
 	import ConversationThread from './ConversationThread.svelte';
 	import { ConversationState } from '$lib/states/conversation.svelte';
+	import { conversationPresence } from '$lib/states/conversation-presence.svelte';
+	import { notificationState } from '$lib/states/notification.svelte';
 	import { toastState } from '$lib/states/toast.svelte';
 	import {
 		CONVERSATION_ACCEPT_ATTRIBUTE,
@@ -133,12 +135,18 @@
 	}
 
 	async function load(): Promise<void> {
+		if (conversation.status === 'loading') return;
+
 		const result = await conversation.load({ limit: 20 });
 
 		if (!result.ok) return;
 
 		if (canMarkRead && result.data.unread.hasUnread) {
-			await conversation.markRead();
+			const readResult = await conversation.markRead();
+
+			// O GET/PUT da Conversa marca as Notificações correspondentes no
+			// backend; atualiza o sino local sem esperar um evento SSE.
+			if (readResult.ok) void notificationState.refresh();
 		}
 
 		onUnreadChange?.(conversation.unread.count);
@@ -158,6 +166,26 @@
 
 	$effect(() => {
 		onUnreadChange?.(conversation.unread.count);
+	});
+
+	$effect(() => {
+		if (!browser) return;
+
+		untrack(() => conversationPresence.setOpen(protocol, true));
+		const onVisibility = () =>
+			untrack(() => conversationPresence.setVisible(document.visibilityState === 'visible'));
+
+		onVisibility();
+		document.addEventListener('visibilitychange', onVisibility);
+
+		return () => {
+			document.removeEventListener('visibilitychange', onVisibility);
+			untrack(() => conversationPresence.setOpen(protocol, false));
+		};
+	});
+
+	onDestroy(() => {
+		conversationPresence.setOpen(protocol, false);
 	});
 
 	$effect(() => {

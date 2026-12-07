@@ -266,6 +266,9 @@
 		isHydrated = true;
 	});
 
+	// Badge da Conversa: não lidas do participante atual, atualizado pelo painel.
+	let conversationUnread = $state(0);
+
 	// O badge de observações representa itens ainda não visualizados pelo usuário,
 	// não notificações.
 	let specTabs = $derived<readonly SpecTabDefinition[]>([
@@ -301,7 +304,8 @@
 			id: 'conversa',
 			label: 'Conversa',
 			icon: 'chat',
-			enabled: true
+			enabled: true,
+			badge: conversationUnread > 0 ? conversationUnread : undefined
 		}
 	]);
 
@@ -773,7 +777,9 @@
 							class="tab-badge"
 							aria-label={tab.id === 'historico'
 								? `${tab.badge} respostas de pendência aguardando revisão`
-								: `${tab.badge} observações ainda não visualizadas`}
+								: tab.id === 'conversa'
+									? `${tab.badge} mensagens não lidas na Conversa`
+									: `${tab.badge} observações ainda não visualizadas`}
 						>
 							{tab.badge}
 						</span>
@@ -933,6 +939,7 @@
 						canWrite={canWriteConversation}
 						canModerate={canWriteConversation}
 						onReferenceClick={(reference) => void handleConversationReference(reference)}
+						onUnreadChange={(count) => (conversationUnread = count)}
 					/>
 				{:else if activeTab === 'observacoes'}
 					<InternalNotesSection
