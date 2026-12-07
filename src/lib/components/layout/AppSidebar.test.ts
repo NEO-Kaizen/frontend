@@ -4,6 +4,12 @@ import type { SessionUser } from '$lib/types/auth';
 import { overwriteGetLocale } from '$lib/paraglide/runtime.js';
 import AppSidebar from './AppSidebar.svelte';
 
+// A sidebar pode alcançar o cliente HTTP (ex.: sessão por inatividade no
+// homolog), que lê a env pública. Isola o teste dessa dependência de runtime.
+vi.mock('$env/dynamic/public', () => ({
+	env: { PUBLIC_API_URL: 'http://localhost:3000' }
+}));
+
 // Fixa o idioma do produto nos testes, independente do navigator.language
 // do ambiente (jsdom usa en-US por padrão).
 overwriteGetLocale(() => 'pt-BR');
