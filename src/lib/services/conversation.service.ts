@@ -1,0 +1,441 @@
+import {
+	createConversationMessage as createConversationMessageApi,
+	deleteConversationMessage as deleteConversationMessageApi,
+	downloadConversationAttachment as downloadConversationAttachmentApi,
+	getConversation as getConversationApi,
+	markConversationRead as markConversationReadApi,
+	updateConversationMessage as updateConversationMessageApi,
+	updateConversationResponse as updateConversationResponseApi,
+	type GetConversationOptions
+} from '$lib/api/conversation.api';
+import {
+	CONVERSATION_EDIT_WINDOW_MS,
+	CONVERSATION_MAX_ATTACHMENTS,
+	CONVERSATION_MAX_MESSAGE_LENGTH,
+	CONVERSATION_MAX_REFERENCES,
+	type ConversationMessage,
+	type ConversationReceipt,
+	type ConversationReference,
+	type ConversationReferenceRequest,
+	type ConversationState,
+	type CreateConversationMessageRequest,
+	type UpdateConversationMessageRequest,
+	parseConversationResponse
+} from '$lib/types/conversation';
+import type { RequesterIdentity } from '$lib/types/requester-tracking';
+import { ApiError, type Result } from '$lib/types/result';
+import { resolveApiAssetUrl } from '$lib/utils/api-assets';
+
+interface ConversationTransportOptions {
+	identity?: RequesterIdentity | null;
+	fetchImpl?: typeof fetch;
+}
+
+export interface ConversationLoadOptions extends ConversationTransportOptions {
+	cursor?: string | null;
+	after?: string | null;
+	limit?: number;
+}
+
+export interface MessageDraft {
+	content: string;
+	references: ConversationReferenceRequest[];
+	attachments: File[];
+}
+
+export interface MessageValidation {
+	content: string;
+	references: ConversationReferenceRequest[];
+	attachments: File[];
+	error: string | null;
+}
+
+export interface MessagePermissions {
+	actorId: string;
+	isRequester: boolean;
+	canWrite: boolean;
+	canModerate: boolean;
+	responseLocked: boolean;
+	isTerminal: boolean;
+	now?: number;
+}
+
+function mapConversationError(error: unknown, fallback: string): Result<never> {
+	if (error instanceof ApiError) {
+		return {
+			ok: false,
+			error: {
+				status: error.status,
+				code: error.code,
+				message:
+					error.status === 401
+						? 'Sua sessão expirou. Entre novamente para continuar.'
+						: error.status === 403
+							? 'Você não tem permissão para acessar esta Conversa.'
+							: error.status === 404
+								? 'Conversa não encontrada.'
+								: error.status === 409
+									? 'A Conversa mudou. Atualize a página antes de tentar novamente.'
+									: error.status === 429
+										? 'Muitas tentativas. Aguarde alguns minutos antes de tentar novamente.'
+										: fallback
+			}
+		};
+	}
+
+	return { ok: false, error: { message: 'Não foi possível conectar ao servidor.' } };
+}
+
+async function runConversationRequest<T>(
+	request: () => Promise<T>,
+	fallback: string
+): Promise<Result<T>> {
+	try {
+		return { ok: true, data: await request() };
+	} catch (error) {
+		return mapConversationError(error, fallback);
+	}
+}
+
+export function loadConversation(
+	protocol: string,
+	options: ConversationLoadOptions = {}
+): Promise<Result<import('$lib/types/conversation').ConversationResponse>> {
+	const requestOptions: GetConversationOptions = {
+		identity: options.identity,
+		cursor: options.cursor,
+		after: options.after,
+		limit: options.limit,
+		fetchImpl: options.fetchImpl
+	};
+
+	return runConversationRequest(async () => {
+		const response = await getConversationApi(protocol, requestOptions);
+		return parseConversationResponse(response);
+	}, 'Não foi possível carregar a Conversa.');
+}
+
+export function markConversationRead(
+	protocol: string,
+	lastMessageId: string
+): Promise<Result<import('$lib/types/conversation').ConversationUnread>> {
+	return runConversationRequest(
+		async () => (await markConversationReadApi(protocol, lastMessageId)).unread,
+		'Não foi possível registrar a leitura da Conversa.'
+	);
+}
+
+export function updateConversationResponse(
+	protocol: string,
+	unlocked: boolean
+): Promise<Result<ConversationState>> {
+	return runConversationRequest(
+		async () => (await updateConversationResponseApi(protocol, unlocked)).state,
+		'Não foi possível atualizar a resposta da Conversa.'
+	);
+}
+
+export function sendConversationMessage(
+	protocol: string,
+	draft: MessageDraft,
+	options: ConversationTransportOptions = {}
+): Promise<Result<ConversationMessage>> {
+	const validation = validateMessageDraft(draft);
+
+	if (validation.error) {
+		return Promise.resolve({ ok: false, error: { message: validation.error } });
+	}
+
+	const payload: CreateConversationMessageRequest = {
+		content: validation.content,
+		references: validation.references.length > 0 ? validation.references : undefined
+	};
+
+	return runConversationRequest(
+		() =>
+			createConversationMessageApi(
+				protocol,
+				payload,
+				options.identity,
+				validation.attachments,
+				options.fetchImpl
+			),
+		'Não foi possível enviar a Mensagem.'
+	);
+}
+
+export function editConversationMessage(
+	protocol: string,
+	messageId: string,
+	draft: MessageDraft,
+	removeAttachmentIds: string[] = [],
+	options: ConversationTransportOptions = {}
+): Promise<Result<ConversationMessage>> {
+	const validation = validateMessageDraft(draft);
+
+	if (validation.error) {
+		return Promise.resolve({ ok: false, error: { message: validation.error } });
+	}
+
+	const payload: UpdateConversationMessageRequest = {
+		content: validation.content,
+		references: validation.references,
+		removeAttachmentIds: removeAttachmentIds.length > 0 ? removeAttachmentIds : undefined
+	};
+
+	return runConversationRequest(
+		() =>
+			updateConversationMessageApi(
+				protocol,
+				messageId,
+				payload,
+				validation.attachments,
+				options.fetchImpl
+			),
+		'Não foi possível editar a Mensagem.'
+	);
+}
+
+export function deleteConversationMessage(
+	protocol: string,
+	messageId: string
+): Promise<Result<ConversationMessage>> {
+	return runConversationRequest(
+		() => deleteConversationMessageApi(protocol, messageId),
+		'Não foi possível excluir a Mensagem.'
+	);
+}
+
+export async function downloadConversationAttachment(
+	protocol: string,
+	downloadUrl: string,
+	identity?: RequesterIdentity | null,
+	fetchImpl?: typeof fetch
+): Promise<Result<{ blob: Blob; fileName: string }>> {
+	try {
+		const response = await downloadConversationAttachmentApi(
+			protocol,
+			downloadUrl,
+			identity,
+			fetchImpl
+		);
+		const disposition = response.headers.get('Content-Disposition') ?? '';
+		const fileName =
+			/disposition\s*=\s*"?attachment"?\s*;\s*filename="?([^";]+)"?/i.exec(disposition)?.[1] ??
+			'anexo';
+		const blob = await response.blob();
+
+		return { ok: true, data: { blob, fileName } };
+	} catch (error) {
+		return mapConversationError(error, 'Não foi possível baixar o anexo.');
+	}
+}
+
+export function downloadUrlForAttachment(attachment: { downloadUrl: string }): string {
+	return resolveApiAssetUrl(attachment.downloadUrl) ?? attachment.downloadUrl;
+}
+
+export function validateMessageDraft(draft: MessageDraft): MessageValidation {
+	const content = draft.content.trim();
+	const references = draft.references;
+	const attachments = draft.attachments;
+
+	if (content.length > CONVERSATION_MAX_MESSAGE_LENGTH) {
+		return {
+			content,
+			references,
+			attachments,
+			error: `A Mensagem deve ter no máximo ${CONVERSATION_MAX_MESSAGE_LENGTH} caracteres.`
+		};
+	}
+
+	if (references.length > CONVERSATION_MAX_REFERENCES) {
+		return {
+			content,
+			references,
+			attachments,
+			error: `Use no máximo ${CONVERSATION_MAX_REFERENCES} Referências por Mensagem.`
+		};
+	}
+
+	if (attachments.length > CONVERSATION_MAX_ATTACHMENTS) {
+		return {
+			content,
+			references,
+			attachments,
+			error: `Envie no máximo ${CONVERSATION_MAX_ATTACHMENTS} anexos por Mensagem.`
+		};
+	}
+
+	if (content.length === 0 && attachments.length === 0) {
+		return {
+			content,
+			references,
+			attachments,
+			error: 'Escreva uma Mensagem ou anexe ao menos um arquivo.'
+		};
+	}
+
+	return { content, references, attachments, error: null };
+}
+
+export function isDeletedMessage(message: ConversationMessage): boolean {
+	return message.deletedAt !== null;
+}
+
+export function isSystemMessage(message: ConversationMessage): boolean {
+	return message.author.kind === 'system';
+}
+
+export function isMessageEditable(
+	message: ConversationMessage,
+	permissions: MessagePermissions
+): boolean {
+	if (isSystemMessage(message) || isDeletedMessage(message) || permissions.isTerminal) return false;
+	if (permissions.isRequester && permissions.responseLocked) return false;
+	if (!permissions.isRequester && !permissions.canWrite) return false;
+	if (message.author.id !== permissions.actorId) return false;
+
+	const createdAt = Date.parse(message.createdAt);
+	if (Number.isNaN(createdAt)) return false;
+
+	return (permissions.now ?? Date.now()) - createdAt <= CONVERSATION_EDIT_WINDOW_MS;
+}
+
+export function isMessageDeletable(
+	message: ConversationMessage,
+	permissions: MessagePermissions
+): boolean {
+	if (isSystemMessage(message) || isDeletedMessage(message)) return false;
+
+	if (permissions.canModerate) return true;
+	if (permissions.isTerminal) return false;
+	if (permissions.isRequester && permissions.responseLocked) return false;
+	if (!permissions.isRequester && !permissions.canWrite) return false;
+	if (message.author.id !== permissions.actorId) return false;
+
+	const createdAt = Date.parse(message.createdAt);
+	if (Number.isNaN(createdAt)) return false;
+
+	return (permissions.now ?? Date.now()) - createdAt <= CONVERSATION_EDIT_WINDOW_MS;
+}
+
+export function isMessageModeratable(
+	message: ConversationMessage,
+	permissions: MessagePermissions
+): boolean {
+	return (
+		permissions.canModerate &&
+		!isDeletedMessage(message) &&
+		!isSystemMessage(message) &&
+		message.author.id !== permissions.actorId
+	);
+}
+
+export function sortMessages(messages: readonly ConversationMessage[]): ConversationMessage[] {
+	return [...messages].sort((a, b) => {
+		const aId = Number(a.id);
+		const bId = Number(b.id);
+
+		if (Number.isFinite(aId) && Number.isFinite(bId) && aId !== bId) return aId - bId;
+
+		const byDate = a.createdAt.localeCompare(b.createdAt);
+		return byDate !== 0 ? byDate : a.id.localeCompare(b.id);
+	});
+}
+
+export function mergeMessages(
+	current: readonly ConversationMessage[],
+	incoming: readonly ConversationMessage[]
+): ConversationMessage[] {
+	const byId = new Map(current.map((message) => [message.id, message]));
+
+	for (const message of incoming) {
+		byId.set(message.id, message);
+	}
+
+	return sortMessages([...byId.values()]);
+}
+
+export function applyMessage(
+	current: readonly ConversationMessage[],
+	message: ConversationMessage
+): ConversationMessage[] {
+	return mergeMessages(current, [message]);
+}
+
+export function findReference(
+	catalog: readonly ConversationReference[],
+	reference: ConversationReferenceRequest
+): ConversationReference | null {
+	return (
+		catalog.find((item) => item.type === reference.type && item.targetId === reference.targetId) ??
+		null
+	);
+}
+
+export function toReferenceRequest(reference: ConversationReference): ConversationReferenceRequest {
+	return { type: reference.type, targetId: reference.targetId };
+}
+
+export function referenceKey(reference: ConversationReferenceRequest): string {
+	return `${reference.type}:${reference.targetId}`;
+}
+
+export function receiptFor(
+	receipts: readonly ConversationReceipt[],
+	messageId: string
+): ConversationReceipt | null {
+	return receipts.find((receipt) => receipt.messageId === messageId) ?? null;
+}
+
+export function describeReceipt(receipt: ConversationReceipt | null): string | null {
+	if (!receipt) return null;
+	if (receipt.readAt) return 'Lida';
+	if (receipt.deliveredAt) return 'Entregue';
+	return 'Enviada';
+}
+
+export function formatConversationBytes(bytes: number): string {
+	if (bytes < 1024) return `${bytes} B`;
+	if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+	return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+export function conversationStateMessage(state: ConversationState): string | null {
+	if (state.awaitingResponsible) return 'Aguardando designação do Responsável.';
+	if (state.isTerminal) return 'Solicitação encerrada. A Conversa está somente para leitura.';
+	if (state.responseLocked) return 'Sua resposta está bloqueada. Você pode ler o histórico.';
+	return null;
+}
+
+export interface ComposerPolicy {
+	state: ConversationState | null;
+	isRequester: boolean;
+	canReply: boolean;
+	canWrite: boolean;
+	readOnly: boolean;
+}
+
+export function canComposeMessage(policy: ComposerPolicy): boolean {
+	const { state } = policy;
+
+	if (policy.readOnly || !state) return false;
+	if (state.awaitingResponsible || state.isTerminal) return false;
+	if (policy.isRequester) return policy.canReply && !state.responseLocked;
+	return policy.canWrite;
+}
+
+export function composerDisabledReason(policy: ComposerPolicy): string {
+	if (policy.readOnly) return 'A Conversa está disponível apenas para leitura nesta etapa.';
+	if (!policy.state) return 'Carregando a Conversa…';
+	if (policy.state.awaitingResponsible)
+		return 'Aguardando designação do Responsável. Ninguém pode enviar Mensagens ainda.';
+	if (policy.state.isTerminal)
+		return 'A solicitação foi encerrada. A Conversa está somente para leitura.';
+	if (policy.isRequester && policy.state.responseLocked)
+		return 'A resposta precisa ser liberada pelo Responsável para você escrever.';
+	if (!policy.isRequester && !policy.canWrite)
+		return 'Você não tem permissão para enviar Mensagens nesta Conversa.';
+	return '';
+}

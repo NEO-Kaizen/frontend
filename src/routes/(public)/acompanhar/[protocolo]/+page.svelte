@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onDestroy, tick, untrack } from 'svelte';
 	import Button from '$lib/components/Button.svelte';
+	import ConversationPanel from '$lib/components/conversation/ConversationPanel.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import NotFoundState from '$lib/components/NotFoundState.svelte';
 	import {
@@ -66,6 +67,7 @@
 	let notFound = $state(false);
 	let identity = $state<RequesterIdentity | null>(null);
 	let unreadCount = $state(0);
+	let conversationUnread = $state(0);
 	let relatedItems = $state<DuplicateAlertItem[]>([]);
 	let relatedRequestVersion = 0;
 	let isRefreshingDetails = $state(false);
@@ -80,7 +82,7 @@
 	let operationError = $state<string | null>(null);
 	let heading = $state<HTMLHeadingElement>();
 
-	type TrackingTabId = 'solicitacao' | 'pendencias';
+	type TrackingTabId = 'solicitacao' | 'pendencias' | 'conversa';
 	let activeTab = $state<TrackingTabId>('solicitacao');
 
 	function isCurrentView(candidate: TrackingView): boolean {
@@ -136,9 +138,7 @@
 			: 'SOLICITAÇÃO ATIVA'
 	);
 
-	const tabLabelId = $derived(
-		activeTab === 'solicitacao' ? 'tracking-tab-solicitacao' : 'tracking-tab-pendencias'
-	);
+	const tabLabelId = $derived(`tracking-tab-${activeTab}`);
 
 	function resetRelatedItems(): void {
 		// Invalida respostas antigas ao trocar a identidade ou recarregar a página.
@@ -245,6 +245,7 @@
 		requiresRevalidation = false;
 		refreshError = null;
 		unreadCount = 0;
+		conversationUnread = 0;
 		resetRelatedItems();
 		notFound = status === 404;
 		detailsError = message;
@@ -350,7 +351,34 @@
 	}
 
 	function selectTab(tab: TrackingTabId): void {
+		if (tab === 'conversa' && !viaSession) return;
 		activeTab = tab;
+	}
+
+	function handleTabKeydown(event: KeyboardEvent, tab: TrackingTabId): void {
+		const tabs: TrackingTabId[] = viaSession
+			? ['solicitacao', 'pendencias', 'conversa']
+			: ['solicitacao', 'pendencias'];
+		const currentIndex = tabs.indexOf(tab);
+
+		if (currentIndex < 0) return;
+
+		let nextIndex: number | null = null;
+
+		if (event.key === 'ArrowRight') nextIndex = (currentIndex + 1) % tabs.length;
+		else if (event.key === 'ArrowLeft') nextIndex = (currentIndex - 1 + tabs.length) % tabs.length;
+		else if (event.key === 'Home') nextIndex = 0;
+		else if (event.key === 'End') nextIndex = tabs.length - 1;
+
+		if (nextIndex === null) return;
+
+		event.preventDefault();
+		const nextTab = tabs[nextIndex];
+
+		if (!nextTab) return;
+
+		selectTab(nextTab);
+		document.getElementById(`tracking-tab-${nextTab}`)?.focus();
 	}
 
 	$effect(() => {
@@ -371,6 +399,7 @@
 			detailsError = null;
 			detailsErrorStatus = undefined;
 			unreadCount = 0;
+			conversationUnread = 0;
 			activeTab = 'solicitacao';
 			identity = current.viaSession ? null : loadRequesterIdentity(current.protocol);
 			const mustValidate = !current.viaSession && !identity;
@@ -467,7 +496,7 @@
 
 		<hr class="divider" />
 
-		<div class="metadata-row">
+		<div class="metadata-row" id="tracking-metadata">
 			<div class="meta-item">
 				<div class="meta-header">
 					<Icon iconName="manageUsers" iconSize="sm" />
@@ -541,7 +570,9 @@
 				aria-selected={activeTab === 'solicitacao'}
 				aria-controls="tracking-panel"
 				class={['tab-item', { active: activeTab === 'solicitacao' }]}
+				tabindex={activeTab === 'solicitacao' ? 0 : -1}
 				onclick={() => selectTab('solicitacao')}
+				onkeydown={(event) => handleTabKeydown(event, 'solicitacao')}
 			>
 				<Icon iconName="description" iconSize="sm" />
 				<span>Solicitação</span>
@@ -553,7 +584,9 @@
 				aria-selected={activeTab === 'pendencias'}
 				aria-controls="tracking-panel"
 				class={['tab-item', { active: activeTab === 'pendencias' }]}
+				tabindex={activeTab === 'pendencias' ? 0 : -1}
 				onclick={() => selectTab('pendencias')}
+				onkeydown={(event) => handleTabKeydown(event, 'pendencias')}
 			>
 				<Icon iconName="pending" iconSize="sm" />
 				<span>Pendências</span>
@@ -563,13 +596,34 @@
 					</span>
 				{/if}
 			</button>
+			{#if viaSession}
+				<button
+					type="button"
+					role="tab"
+					id="tracking-tab-conversa"
+					aria-selected={activeTab === 'conversa'}
+					aria-controls="tracking-panel"
+					class={['tab-item', { active: activeTab === 'conversa' }]}
+					tabindex={activeTab === 'conversa' ? 0 : -1}
+					onclick={() => selectTab('conversa')}
+					onkeydown={(event) => handleTabKeydown(event, 'conversa')}
+				>
+					<Icon iconName="chat" iconSize="sm" />
+					<span>Conversa</span>
+					{#if conversationUnread > 0}
+						<span class="tab-badge" aria-label={`${conversationUnread} mensagens não lidas`}>
+							{conversationUnread}
+						</span>
+					{/if}
+				</button>
+			{/if}
 		</div>
 
 		<div id="tracking-panel" role="tabpanel" aria-labelledby={tabLabelId}>
 			{#if activeTab === 'solicitacao'}
 				<RequesterDetails {details} mode={detailsMode} />
 				<RelatedTrackingRequests relatedRequests={relatedItems} />
-			{:else}
+			{:else if activeTab === 'pendencias'}
 				<RequesterPendencies
 					{protocol}
 					identity={viaSession ? null : identity}
@@ -582,6 +636,22 @@
 						if (isCurrentView(current)) unreadCount = count;
 					}}
 					onDataChanged={() => handleDataChanged(current)}
+				/>
+			{:else}
+				<ConversationPanel
+					{protocol}
+					mode="tracking"
+					identity={viaSession ? null : identity}
+					viewerId={user?.id ?? 'anonymous'}
+					isRequester={true}
+					readOnly={true}
+					canWrite={false}
+					canReply={false}
+					canModerate={false}
+					canMarkRead={viaSession}
+					onUnreadChange={(count) => {
+						if (isCurrentView(current)) conversationUnread = count;
+					}}
 				/>
 			{/if}
 		</div>
