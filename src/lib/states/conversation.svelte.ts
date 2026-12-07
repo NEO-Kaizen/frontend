@@ -16,13 +16,15 @@ import {
 	type ConversationLoadOptions,
 	type MessageDraft
 } from '$lib/services/conversation.service';
-import type {
-	ConversationMessage,
-	ConversationReceipt,
-	ConversationReference,
-	ConversationResponse,
-	ConversationState as ConversationStateData,
-	ConversationUnread
+import {
+	CONVERSATION_POLL_INTERVAL_MS,
+	CONVERSATION_TYPING_TIMEOUT_MS,
+	type ConversationMessage,
+	type ConversationReceipt,
+	type ConversationReference,
+	type ConversationResponse,
+	type ConversationState as ConversationStateData,
+	type ConversationUnread
 } from '$lib/types/conversation';
 import type { RequesterIdentity } from '$lib/types/requester-tracking';
 import type { Result } from '$lib/types/result';
@@ -147,7 +149,7 @@ export class ConversationState {
 			return { ok: false, error: result.error };
 		}
 
-		this.applyResponse(result.data, isOlder);
+		this.applyResponse(result.data, isOlder, Boolean(options.after));
 		this.status = 'ready';
 		this.error = null;
 
@@ -283,7 +285,9 @@ export class ConversationState {
 			protocol: this.protocol,
 			onOpen: () => {
 				this.connectionStatus = 'open';
-				void this.refresh().then(() => this.markRead());
+				void this.refresh().then(() => {
+					if (document.visibilityState === 'visible') void this.markRead();
+				});
 			},
 			onEvent: (event) => this.handleStreamEvent(event),
 			onError: () => {
@@ -324,7 +328,7 @@ export class ConversationState {
 			if (document.visibilityState === 'visible') poll();
 		};
 		document.addEventListener('visibilitychange', this.pollVisibilityHandler);
-		this.pollTimer = window.setInterval(poll, 2000);
+		this.pollTimer = window.setInterval(poll, CONVERSATION_POLL_INTERVAL_MS);
 		poll();
 	}
 
@@ -354,7 +358,9 @@ export class ConversationState {
 	private handleStreamEvent(event: ConversationServerEvent): void {
 		if (event.type === 'message.created') {
 			this.applyMessage(event.message);
-			if (this.canMarkRead) void this.markRead(event.message.id);
+			if (this.canMarkRead && document.visibilityState === 'visible') {
+				void this.markRead(event.message.id);
+			}
 			return;
 		}
 
@@ -386,7 +392,7 @@ export class ConversationState {
 			this.typingTimer = window.setTimeout(() => {
 				this.typingAuthor = null;
 				this.typingTimer = null;
-			}, 3000);
+			}, CONVERSATION_TYPING_TIMEOUT_MS);
 			return;
 		}
 
@@ -396,10 +402,6 @@ export class ConversationState {
 				this.connectionStatus = 'closed';
 			}
 		}
-	}
-
-	applyIncomingMessage(message: ConversationMessage): void {
-		this.applyMessage(message);
 	}
 
 	applyReceipts(receipts: ConversationReceipt[]): void {
@@ -418,7 +420,11 @@ export class ConversationState {
 		this.receipts = [...byId.values()];
 	}
 
-	private applyResponse(response: ConversationResponse, isOlder: boolean): void {
+	private applyResponse(
+		response: ConversationResponse,
+		isOlder: boolean,
+		isPolling: boolean
+	): void {
 		this.state = response.state;
 
 		if (isOlder) {
@@ -427,15 +433,20 @@ export class ConversationState {
 			this.messages = mergeMessages(this.messages, response.items);
 		}
 
-		// O catálogo pode não vir em uma página antiga; nunca apague o atual
-		// por causa de uma resposta paginada.
-		if (!isOlder || response.referenceCatalog.length > 0) {
+		// O catálogo pode não vir em uma página antiga nem no polling; nunca
+		// apague o atual. O `nextCursor` também é da paginação inicial e o
+		// polling não pode zerá-lo.
+		if (!isPolling) {
+			this.nextCursor = response.nextCursor;
+			if (!isOlder || response.referenceCatalog.length > 0) {
+				this.catalog = response.referenceCatalog;
+			}
+		} else if (response.referenceCatalog.length > 0) {
 			this.catalog = response.referenceCatalog;
 		}
 
 		this.unread = response.unread;
 		this.applyReceipts(response.receipts);
-		this.nextCursor = response.nextCursor;
 		this.pollCursor = response.pollCursor;
 	}
 

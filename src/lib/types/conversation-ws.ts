@@ -17,9 +17,7 @@ export interface ConversationTypingMessage {
 	protocol: string;
 }
 
-export type ConversationClientMessage =
-	| ConversationSubscribeMessage
-	| ConversationTypingMessage;
+export type ConversationClientMessage = ConversationSubscribeMessage | ConversationTypingMessage;
 
 export interface ConversationSubscribedEvent {
 	type: 'subscribed' | 'unsubscribed';

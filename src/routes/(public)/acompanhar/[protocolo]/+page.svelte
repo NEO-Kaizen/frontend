@@ -22,6 +22,7 @@
 	import { countUnreadRequesterItems } from '$lib/services/pendency.service';
 	import { getRelatedTrackingRequests } from '$lib/services/tracking-duplicates.service';
 	import type { DuplicateAlertItem } from '$lib/types/duplicate';
+	import { notificationState } from '$lib/states/notification.svelte';
 	import { toastState } from '$lib/states/toast.svelte';
 	import type { ConversationReference } from '$lib/types/conversation';
 	import type {
@@ -76,6 +77,9 @@
 	let identity = $state<RequesterIdentity | null>(null);
 	let unreadCount = $state(0);
 	let conversationUnread = $state(0);
+	const conversationBadgeCount = $derived(
+		Math.max(conversationUnread, notificationState.unreadConversationCount(protocol))
+	);
 	let relatedItems = $state<DuplicateAlertItem[]>([]);
 	let relatedRequestVersion = 0;
 	let isRefreshingDetails = $state(false);
@@ -634,9 +638,9 @@
 			>
 				<Icon iconName="chat" iconSize="sm" />
 				<span>Conversa</span>
-				{#if conversationUnread > 0}
-					<span class="tab-badge" aria-label={`${conversationUnread} mensagens não lidas`}>
-						{conversationUnread}
+				{#if conversationBadgeCount > 0}
+					<span class="tab-badge" aria-label={`${conversationBadgeCount} mensagens não lidas`}>
+						{conversationBadgeCount}
 					</span>
 				{/if}
 			</button>

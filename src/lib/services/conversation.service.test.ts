@@ -187,9 +187,9 @@ describe('conversation.service', () => {
 				composerPolicy({ canReply: true, state: { ...unlocked, awaitingResponsible: true } })
 			)
 		).toBe(false);
-		expect(canComposeMessage(composerPolicy({ canReply: true, state: unlocked, readOnly: true }))).toBe(
-			false
-		);
+		expect(
+			canComposeMessage(composerPolicy({ canReply: true, state: unlocked, readOnly: true }))
+		).toBe(false);
 		expect(composerDisabledReason(composerPolicy({ canReply: true }))).toContain(
 			'liberada pelo Responsável'
 		);

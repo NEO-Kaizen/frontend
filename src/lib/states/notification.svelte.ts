@@ -93,6 +93,17 @@ class NotificationState {
 		this.stream = null;
 	}
 
+	// Badge da aba Conversa: não lidas conhecidas do protocolo na página atual
+	// do Centro. O backend é a fonte da verdade; aqui é só o espelho do sino.
+	unreadConversationCount(protocol: string): number {
+		return this.items.filter(
+			(item) =>
+				item.readAt === null &&
+				item.payload.protocol === protocol &&
+				item.type.startsWith('conversation_')
+		).length;
+	}
+
 	// Primeira página do Centro (abrir o container é só leitura: nunca
 	// altera estados de leitura). Reaproveita o cache quando a carga inicial
 	// do sino já trouxe a página.

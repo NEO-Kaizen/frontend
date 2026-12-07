@@ -51,7 +51,7 @@
 	const isMine = $derived(message.author.id === currentUserId);
 	const authorInitials = $derived(getInitials(message.author.name));
 	const receiptLabel = $derived(
-		showReceipt && isMine && !isDeleted ? describeReceipt(receipt) : null
+		showReceipt && isMine && !isDeleted ? (describeReceipt(receipt) ?? 'Enviada') : null
 	);
 	const avatarSrc = $derived(resolveApiAssetUrl(message.author.avatarUrl));
 	const kindLabel = $derived(

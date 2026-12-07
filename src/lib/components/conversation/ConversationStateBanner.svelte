@@ -6,9 +6,10 @@
 		state: ConversationState;
 		mode: 'tracking' | 'internal';
 		readOnly?: boolean;
+		canManageMessages?: boolean;
 	}
 
-	let { state, mode, readOnly = false }: Props = $props();
+	let { state, mode, readOnly = false, canManageMessages = true }: Props = $props();
 
 	const editWindowMinutes = Math.round(CONVERSATION_EDIT_WINDOW_MS / 60_000);
 
@@ -55,7 +56,9 @@
 			description: readOnly
 				? 'A resposta está liberada. O envio será habilitado quando esta etapa permitir escrita.'
 				: mode === 'tracking'
-					? `Você pode enviar Mensagens, editar e excluir as suas dentro de ${editWindowMinutes} minutos.`
+					? canManageMessages
+						? `Você pode enviar Mensagens, editar e excluir as suas dentro de ${editWindowMinutes} minutos.`
+						: 'Você pode enviar Mensagens enquanto a resposta estiver liberada.'
 					: 'O Solicitante pode responder à Conversa.'
 		};
 	});

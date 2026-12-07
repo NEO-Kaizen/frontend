@@ -21,6 +21,7 @@
 		toPendingBatches
 	} from '$lib/services/pendency.service';
 	import { updateInternalRequest } from '$lib/services/request.service';
+	import { notificationState } from '$lib/states/notification.svelte';
 	import { toastState } from '$lib/states/toast.svelte';
 	import type {
 		InternalNotesResponse,
@@ -268,6 +269,9 @@
 
 	// Badge da Conversa: não lidas do participante atual, atualizado pelo painel.
 	let conversationUnread = $state(0);
+	const conversationBadgeCount = $derived(
+		Math.max(conversationUnread, notificationState.unreadConversationCount(solicitation.protocol))
+	);
 
 	// O badge de observações representa itens ainda não visualizados pelo usuário,
 	// não notificações.
@@ -305,7 +309,7 @@
 			label: 'Conversa',
 			icon: 'chat',
 			enabled: true,
-			badge: conversationUnread > 0 ? conversationUnread : undefined
+			badge: conversationBadgeCount > 0 ? conversationBadgeCount : undefined
 		}
 	]);
 

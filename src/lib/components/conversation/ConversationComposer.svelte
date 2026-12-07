@@ -25,7 +25,6 @@
 		disabled?: boolean;
 		disabledReason?: string;
 		isSending?: boolean;
-		serverError?: string | null;
 		placeholder?: string;
 		catalog?: ConversationReference[];
 		onSend?: (draft: MessageDraft) => Promise<Result<ConversationMessage>>;
@@ -36,7 +35,6 @@
 		disabled = false,
 		disabledReason = '',
 		isSending = false,
-		serverError = null,
 		placeholder = 'Use # para referenciar detalhes da solicitação.',
 		catalog = [],
 		onSend,
@@ -61,7 +59,7 @@
 	const canSend = $derived(
 		!disabled && !isSending && (content.trim().length > 0 || attachments.length > 0)
 	);
-	const errorMessage = $derived(localError ?? serverError);
+	const errorMessage = $derived(localError);
 	const remainingSlots = $derived(CONVERSATION_MAX_ATTACHMENTS - attachments.length);
 	const selectedReferenceKeys = $derived(new Set(references.map(referenceKey)));
 	const filteredCatalog = $derived.by(() => {

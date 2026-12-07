@@ -191,8 +191,13 @@ export function isConversationAttachmentAllowed(mimeType: string, fileName: stri
 
 	if (!extensionMime) return false;
 	if (mimeType && mimeType !== extensionMime) {
-		// JPEG aceita o alias image/jpg em alguns navegadores.
-		if (!(extensionMime === 'image/jpeg' && mimeType === 'image/jpg')) return false;
+		const aliases: Record<string, readonly string[]> = {
+			'image/jpeg': ['image/jpg'],
+			'application/rtf': ['text/rtf'],
+			'text/csv': ['application/csv']
+		};
+
+		if (!aliases[extensionMime]?.includes(mimeType)) return false;
 	}
 
 	return isConversationImage(extensionMime) || isConversationDocument(extensionMime);

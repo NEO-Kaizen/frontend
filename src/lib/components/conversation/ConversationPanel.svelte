@@ -17,7 +17,6 @@
 		CONVERSATION_MAX_ATTACHMENTS,
 		CONVERSATION_MAX_MESSAGE_LENGTH,
 		resolveConversationFileMime,
-		type ConversationAttachment,
 		type ConversationMessage,
 		type ConversationReference
 	} from '$lib/types/conversation';
@@ -151,13 +150,13 @@
 
 		if (!result.ok) return;
 
-		if (canMarkRead && result.data.unread.hasUnread) {
-			const readResult = await conversation.markRead();
-
-			// O GET/PUT da Conversa marca as Notificações correspondentes no
-			// backend; atualiza o sino local sem esperar um evento SSE.
-			if (readResult.ok) void notificationState.refresh();
+		if (canMarkRead && document.visibilityState === 'visible' && result.data.unread.hasUnread) {
+			await conversation.markRead();
 		}
+
+		// O GET/PUT da Conversa marca as Notificações correspondentes no
+		// backend; atualiza o sino local sem esperar um evento SSE.
+		if (canMarkRead) void notificationState.refresh();
 
 		onUnreadChange?.(conversation.unread.count);
 
@@ -418,7 +417,12 @@
 	{#if conversation.state}
 		<div class="state-row">
 			<div class="state-banner-slot">
-				<ConversationStateBanner state={conversation.state} {mode} {readOnly} />
+				<ConversationStateBanner
+					state={conversation.state}
+					{mode}
+					{readOnly}
+					canManageMessages={canMarkRead}
+				/>
 			</div>
 			{#if mode === 'internal' && canWrite && !conversation.state.awaitingResponsible && !conversation.state.isTerminal}
 				<Button
@@ -443,7 +447,7 @@
 		receipts={conversation.receipts}
 		nextCursor={conversation.nextCursor}
 		isLoadingOlder={conversation.isLoadingOlder}
-		showReceipts={!isRequester}
+		showReceipts={true}
 		currentUserId={viewerId}
 		canEditMessage={canEdit}
 		canDeleteMessage={canDelete}
