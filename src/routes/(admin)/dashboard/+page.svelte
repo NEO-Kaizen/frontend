@@ -9,6 +9,7 @@
 	import { getThemeMode } from '$lib/states/theme.svelte';
 	import type { DashboardPriorityMetric, DashboardStatusTone } from '$lib/types/dashboard';
 	import type { MetricItem } from '$lib/types/metrics';
+	import { categoryLabel } from '$lib/utils/category-labels';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -225,7 +226,7 @@
 		const selectedCategory = dashboard?.filterOptions.categories.find(
 			(option) => String(option.id) === data.filters.categoryId
 		);
-		if (selectedCategory) filters.push(`Categoria: ${selectedCategory.name}`);
+		if (selectedCategory) filters.push(`Categoria: ${categoryLabel(selectedCategory.name)}`);
 
 		if (data.filters.priorityId === 'unassigned') {
 			filters.push('Prioridade: Não priorizada');
@@ -315,7 +316,7 @@
 				<option value="">Todas as categorias</option>
 				{#each dashboard?.filterOptions.categories ?? [] as option (option.id)}
 					<option value={option.id} selected={data.filters.categoryId === String(option.id)}>
-						{option.name}
+						{categoryLabel(option.name)}
 					</option>
 				{/each}
 			</select>
@@ -424,7 +425,7 @@
 							type="bar"
 							horizontal
 							height={Math.max(340, categoriesByVolume.length * 36)}
-							labels={categoriesByVolume.map((metric) => metric.name)}
+							labels={categoriesByVolume.map((metric) => categoryLabel(metric.name))}
 							values={categoriesByVolume.map((metric) => metric.count)}
 							colors={repeatPalette(categoryColors, categoriesByVolume.length)}
 							textColor={activePalette.textSecondary}

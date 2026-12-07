@@ -5,9 +5,9 @@
 		CRITICALITY_OPTIONS,
 		FREQUENCY_OPTIONS,
 		IMPACT_OPTIONS,
-		REQUEST_TYPE_OPTIONS,
-		categoryLabel
+		REQUEST_TYPE_OPTIONS
 	} from '$lib/types/request';
+	import { categoryLabel } from '$lib/utils/category-labels';
 	import { formatDate, formatDateTime } from '$lib/utils/dates';
 	import Field from './Field.svelte';
 	import ToggleSection from './ToggleSection.svelte';
@@ -176,7 +176,7 @@
 			/>
 			<Field
 				label="Categoria"
-				value={solicitation.demand.category}
+				value={categoryLabel(solicitation.demand.category)}
 				{isEditMode}
 				kind="select"
 				options={categoryOptions}

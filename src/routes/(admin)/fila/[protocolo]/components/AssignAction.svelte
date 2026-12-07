@@ -10,7 +10,7 @@
 	import type { Analyst } from '$lib/types/user';
 	import { listAnalysts, assignAnalyst } from '$lib/services/assignment.service';
 	import type { InternalRequestDetail } from '$lib/types/request';
-	import { categoryLabel } from '$lib/types/request';
+	import { categoryLabel } from '$lib/utils/category-labels';
 
 	interface Props {
 		protocol: string;
@@ -332,7 +332,7 @@
 									{#if analyst.categories && analyst.categories.length > 0}
 										<span class="category-chips">
 											{#each analyst.categories as cat (cat)}
-												<span class="chip">{cat}</span>
+												<span class="chip">{categoryLabel(cat)}</span>
 											{/each}
 										</span>
 									{/if}

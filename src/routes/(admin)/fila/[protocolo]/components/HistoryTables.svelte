@@ -7,6 +7,7 @@
 		type MappingResponse
 	} from '$lib/types/mapping';
 	import type { MappingHistoryEntry, TriageHistoryEntry } from '$lib/types/internal-note';
+	import { categoryLabel } from '$lib/utils/category-labels';
 	import { formatDateTime } from '$lib/utils/dates';
 
 	// Tabelas dos históricos completos (D-N14) — `oldest → newest`, não
@@ -158,7 +159,7 @@
 											{#if hasValue(entry.triage.newCategory)}
 												<div>
 													<dt>Nova categoria</dt>
-													<dd>{entry.triage.newCategory}</dd>
+													<dd>{categoryLabel(entry.triage.newCategory)}</dd>
 												</div>
 											{/if}
 											{#if hasValue(entry.triage.suggestedResponsible)}

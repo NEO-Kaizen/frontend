@@ -76,11 +76,13 @@ Observações:
 - No desktop, o botão de recolher/expandir fica no cabeçalho da própria sidebar (não
   mais ao lado da busca no top bar). Recolhida, a sidebar vira uma faixa de 76px no
   canto superior esquerdo e o botão de expandir permanece nesse ponto; o logo e os
-  rótulos dos itens ficam ocultos (ficam os ícones, com `title` para leitura).
+  rótulos dos itens ficam ocultos (ficam os ícones, com `title` e `aria-label` para
+  leitura).
 - O item ativo usa `aria-current="page"` e destaque visual. Usuário autenticado
   volta para a home calculada por `getHomePath()` (fila, dashboard, usuários,
-  logs, configurações, acompanhamento) pelo logo da marca; o item `Portal` fica
-  restrito a visitantes para não duplicar o item ativo.
+  logs, configurações, acompanhamento) pelo logo da marca quando a sidebar está
+  expandida; o item `Portal` fica restrito a visitantes para não duplicar o item
+  ativo.
 - O logout limpa o rascunho de solicitação, encerra a sessão e redireciona para `/login`.
 
 ### 4.2 Barra superior
