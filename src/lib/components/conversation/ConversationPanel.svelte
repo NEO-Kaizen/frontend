@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tick, untrack } from 'svelte';
+	import { untrack } from 'svelte';
 	import Button from '$lib/components/Button.svelte';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import ConversationComposer from './ConversationComposer.svelte';
@@ -9,7 +9,6 @@
 	import { toastState } from '$lib/states/toast.svelte';
 	import {
 		CONVERSATION_MAX_MESSAGE_LENGTH,
-		type ConversationAttachment,
 		type ConversationMessage,
 		type ConversationReference
 	} from '$lib/types/conversation';
@@ -39,7 +38,6 @@
 		canModerate?: boolean;
 		canMarkRead?: boolean;
 		onUnreadChange?: (count: number) => void;
-		onDataChanged?: () => void;
 		onReferenceClick?: (reference: ConversationReference) => void;
 	}
 
@@ -55,7 +53,6 @@
 		canModerate = false,
 		canMarkRead = true,
 		onUnreadChange,
-		onDataChanged,
 		onReferenceClick
 	}: Props = $props();
 
@@ -63,8 +60,7 @@
 	const titleId = $derived(`conversation-title-${mode}`);
 
 	let initializedKey = $state('');
-	let panelElement = $state<HTMLElement | null>(null);
-	let lastMessageCount = 0;
+	let lastNewestId = '';
 	let announcement = $state('');
 	let editingMessage = $state<ConversationMessage | null>(null);
 	let editContent = $state('');
@@ -87,7 +83,8 @@
 		isRequester,
 		canReply,
 		canWrite,
-		readOnly
+		readOnly,
+		hasError: conversation.status === 'error'
 	});
 
 	const canSendMessage = $derived(canComposeMessage(composerPolicy));
@@ -98,23 +95,11 @@
 	}
 
 	function canDelete(message: ConversationMessage): boolean {
-		return (
-			!readOnly &&
-			isMessageDeletable(message, permissions) &&
-			(message.author.id === viewerId || canModerate)
-		);
+		return !readOnly && isMessageDeletable(message, permissions);
 	}
 
 	function isModeration(message: ConversationMessage): boolean {
 		return isMessageModeratable(message, permissions);
-	}
-
-	function scrollToBottom(): void {
-		void tick().then(() => {
-			const thread = panelElement?.querySelector<HTMLElement>('.thread');
-			if (!thread) return;
-			thread.scrollTop = thread.scrollHeight;
-		});
 	}
 
 	async function load(): Promise<void> {
@@ -122,14 +107,11 @@
 
 		if (!result.ok) return;
 
-		onDataChanged?.();
-
 		if (canMarkRead && result.data.unread.hasUnread) {
 			await conversation.markRead();
 		}
 
 		onUnreadChange?.(conversation.unread.count);
-		scrollToBottom();
 	}
 
 	$effect(() => {
@@ -149,24 +131,22 @@
 	});
 
 	$effect(() => {
-		const count = conversation.messages.length;
+		const newestId = conversation.messages.at(-1)?.id ?? '';
 
-		if (count > lastMessageCount && lastMessageCount > 0) {
+		// Carregar páginas antigas não pode anunciar "nova mensagem" nem pular
+		// para o fim: só uma Mensagem mais recente que a última conhecida conta.
+		if (newestId && lastNewestId && newestId !== lastNewestId) {
 			announcement = 'Nova mensagem na Conversa.';
-			scrollToBottom();
 		}
 
-		lastMessageCount = count;
+		lastNewestId = newestId;
 	});
 
 	async function handleSend(content: string): Promise<Result<ConversationMessage>> {
 		const draft: MessageDraft = { content, references: [], attachments: [] };
 		const result = await conversation.sendMessage(draft);
 
-		if (result.ok) {
-			announcement = 'Mensagem enviada.';
-			scrollToBottom();
-		}
+		if (result.ok) announcement = 'Mensagem enviada.';
 
 		return result;
 	}
@@ -230,8 +210,8 @@
 		deleteTarget = null;
 	}
 
-	async function downloadAttachment(attachment: ConversationAttachment): Promise<void> {
-		const result = await downloadConversationAttachment(protocol, attachment.downloadUrl, identity);
+	async function downloadAttachment(downloadUrl: string): Promise<void> {
+		const result = await downloadConversationAttachment(protocol, downloadUrl, identity);
 
 		if (!result.ok) {
 			toastState.add(result.error.message, 'error');
@@ -248,57 +228,21 @@
 
 	function handleReferenceClick(reference: ConversationReference): void {
 		if (reference.type === 'attachment') {
-			if (reference.downloadUrl) {
-				void downloadAttachment({
-					id: reference.targetId,
-					fileName: reference.name,
-					mimeType: 'application/octet-stream',
-					sizeBytes: 0,
-					origin: 'conversation',
-					canDownload: true,
-					downloadUrl: reference.downloadUrl
-				});
-			}
+			if (reference.downloadUrl) void downloadAttachment(reference.downloadUrl);
 			return;
 		}
 
-		if (onReferenceClick) {
-			onReferenceClick(reference);
-			return;
-		}
-
-		const sectionId = reference.targetId.startsWith('requester.')
-			? 'tracking-requester'
-			: reference.targetId.startsWith('demand.')
-				? 'tracking-demand'
-				: reference.targetId.startsWith('operational.')
-					? 'tracking-operational'
-					: reference.targetId.startsWith('complementary.')
-						? 'tracking-complementary'
-						: reference.targetId.startsWith('request.')
-							? 'tracking-metadata'
-							: reference.type === 'pendency'
-								? `pendency-card-${reference.targetId}`
-								: null;
-
-		if (!sectionId) return;
-		const element = document.getElementById(sectionId);
-
-		if (!element) return;
-
-		element.scrollIntoView({ behavior: 'smooth', block: 'center' });
-		element.classList.add('conversation-highlight');
-		window.setTimeout(() => element.classList.remove('conversation-highlight'), 2000);
+		onReferenceClick?.(reference);
 	}
 </script>
 
-<section class="conversation-panel" aria-labelledby={titleId} bind:this={panelElement}>
+<section class="conversation-panel" aria-labelledby={titleId}>
 	<header class="panel-header">
 		<div>
 			<h2 id={titleId}>Conversa</h2>
 			<p>Histórico de Mensagens entre o Solicitante e o Responsável.</p>
 		</div>
-		{#if conversation.unread.hasUnread}
+		{#if canMarkRead && conversation.unread.hasUnread}
 			<span class="unread-pill" aria-label={`${conversation.unread.count} mensagens não lidas`}>
 				{conversation.unread.count}
 			</span>
@@ -323,12 +267,15 @@
 		canEditMessage={canEdit}
 		canDeleteMessage={canDelete}
 		{isModeration}
+		{readOnly}
 		onRetry={() => void load()}
-		onLoadOlder={() => void conversation.loadOlder()}
+		onLoadOlder={() => conversation.loadOlder()}
 		onEdit={startEdit}
 		onDelete={(message) => (deleteTarget = message)}
-		onAttachmentClick={(attachment) => void downloadAttachment(attachment)}
-		onReferenceClick={handleReferenceClick}
+		onAttachmentClick={readOnly
+			? undefined
+			: (attachment) => void downloadAttachment(attachment.downloadUrl)}
+		onReferenceClick={readOnly ? undefined : handleReferenceClick}
 	/>
 
 	{#if editingMessage}
@@ -465,12 +412,5 @@
 		font-family: var(--font-inter);
 		font-size: 12px;
 		color: var(--status-red);
-	}
-
-	:global(.conversation-highlight) {
-		outline: 2px solid var(--secondary-color);
-		outline-offset: 4px;
-		border-radius: var(--radius-sm);
-		transition: outline-color 160ms ease;
 	}
 </style>

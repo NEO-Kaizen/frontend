@@ -1,6 +1,11 @@
 <script lang="ts">
 	import Icon from '$lib/components/Icon.svelte';
-	import { describeReceipt, formatConversationBytes } from '$lib/services/conversation.service';
+	import {
+		describeReceipt,
+		formatConversationBytes,
+		isDeletedMessage,
+		isSystemMessage
+	} from '$lib/services/conversation.service';
 	import type {
 		ConversationAttachment,
 		ConversationMessage,
@@ -9,12 +14,14 @@
 	} from '$lib/types/conversation';
 	import { resolveApiAssetUrl } from '$lib/utils/api-assets';
 	import { formatDateTime } from '$lib/utils/dates';
+	import { getInitials } from '$lib/utils/user';
 
 	interface Props {
 		message: ConversationMessage;
 		receipt?: ConversationReceipt | null;
 		showReceipt?: boolean;
 		currentUserId?: string;
+		readOnly?: boolean;
 		canEdit?: boolean;
 		canDelete?: boolean;
 		moderate?: boolean;
@@ -29,6 +36,7 @@
 		receipt = null,
 		showReceipt = false,
 		currentUserId = '',
+		readOnly = false,
 		canEdit = false,
 		canDelete = false,
 		moderate = false,
@@ -38,17 +46,10 @@
 		onAttachmentClick
 	}: Props = $props();
 
-	const isDeleted = $derived(message.deletedAt !== null);
-	const isSystem = $derived(message.author.kind === 'system');
+	const isDeleted = $derived(isDeletedMessage(message));
+	const isSystem = $derived(isSystemMessage(message));
 	const isMine = $derived(message.author.id === currentUserId);
-	const authorInitials = $derived(
-		message.author.name
-			.split(/\s+/)
-			.filter(Boolean)
-			.slice(0, 2)
-			.map((part) => part[0]?.toUpperCase() ?? '')
-			.join('')
-	);
+	const authorInitials = $derived(getInitials(message.author.name));
 	const receiptLabel = $derived(
 		showReceipt && isMine && !isDeleted ? describeReceipt(receipt) : null
 	);
@@ -62,7 +63,7 @@
 	);
 	const formattedDate = $derived(formatDateTime(message.createdAt));
 	const deletedByLabel = $derived(
-		message.deletedBy && message.deletedBy.id !== message.author.id
+		moderate && message.deletedBy && message.deletedBy.id !== message.author.id
 			? ` por ${message.deletedBy.name}`
 			: ''
 	);
@@ -71,7 +72,6 @@
 {#if isSystem}
 	<div
 		class="system-marker"
-		role="status"
 		data-testid={`conversation-message-${message.id}`}
 		data-message-id={message.id}
 	>
@@ -138,7 +138,7 @@
 					<ul class="reference-list" aria-label="Referências da Mensagem">
 						{#each message.references as reference (`${reference.type}:${reference.targetId}`)}
 							<li>
-								{#if reference.available}
+								{#if reference.available && !readOnly && onReferenceClick}
 									<button
 										type="button"
 										class="reference-chip"
@@ -152,10 +152,18 @@
 										{/if}
 									</button>
 								{:else}
-									<span class="reference-chip reference-chip--unavailable" aria-disabled="true">
+									<span
+										class="reference-chip reference-chip--static"
+										class:reference-chip--unavailable={!reference.available}
+										aria-disabled={!reference.available}
+									>
 										<span class="reference-hash">#</span>
 										{reference.name}
-										<span class="reference-value">Indisponível</span>
+										{#if reference.available && reference.value}
+											<span class="reference-value">{reference.value}</span>
+										{:else if !reference.available}
+											<span class="reference-value">Indisponível</span>
+										{/if}
 									</span>
 								{/if}
 							</li>
@@ -167,21 +175,28 @@
 					<ul class="attachment-list" aria-label="Anexos da Mensagem">
 						{#each message.attachments as attachment (attachment.id)}
 							<li>
-								<button
-									type="button"
-									class="attachment-chip"
-									onclick={() => onAttachmentClick?.(attachment)}
-									disabled={!attachment.canDownload}
-									title={attachment.canDownload
-										? `Baixar ${attachment.fileName}`
-										: 'Download indisponível'}
-								>
-									<Icon iconName="download" iconSize="sm" />
-									<span>{attachment.fileName}</span>
-									<span class="attachment-size" title={attachment.mimeType}>
-										{formatConversationBytes(attachment.sizeBytes)}
+								{#if !readOnly && attachment.canDownload && onAttachmentClick}
+									<button
+										type="button"
+										class="attachment-chip"
+										onclick={() => onAttachmentClick?.(attachment)}
+										title={`Baixar ${attachment.fileName}`}
+									>
+										<Icon iconName="download" iconSize="sm" />
+										<span>{attachment.fileName}</span>
+										<span class="attachment-size" title={attachment.mimeType}>
+											{formatConversationBytes(attachment.sizeBytes)}
+										</span>
+									</button>
+								{:else}
+									<span class="attachment-chip attachment-chip--static">
+										<Icon iconName="description" iconSize="sm" />
+										<span>{attachment.fileName}</span>
+										<span class="attachment-size" title={attachment.mimeType}>
+											{formatConversationBytes(attachment.sizeBytes)}
+										</span>
 									</span>
-								</button>
+								{/if}
 							</li>
 						{/each}
 					</ul>
@@ -370,12 +385,14 @@
 		cursor: pointer;
 	}
 
-	.reference-chip:hover,
-	.attachment-chip:hover:not(:disabled) {
+	.reference-chip:not(.reference-chip--static):hover,
+	.attachment-chip:not(.attachment-chip--static):hover:not(:disabled) {
 		background: var(--tint);
 	}
 
-	.reference-chip--unavailable {
+	.reference-chip--unavailable,
+	.reference-chip--static,
+	.attachment-chip--static {
 		color: var(--gray);
 		cursor: default;
 	}

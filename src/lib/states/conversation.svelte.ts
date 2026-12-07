@@ -58,6 +58,7 @@ export class ConversationState {
 	private loadVersion = 0;
 
 	initialize(options: ConversationInitializeOptions): void {
+		this.reset();
 		this.protocol = options.protocol;
 		this.identity = options.identity ?? null;
 		this.fetchImpl = options.fetchImpl;
@@ -103,6 +104,7 @@ export class ConversationState {
 		});
 
 		if (version !== this.loadVersion) {
+			if (isOlder) this.isLoadingOlder = false;
 			return { ok: true, data: this.toResponse() };
 		}
 
@@ -146,12 +148,13 @@ export class ConversationState {
 
 		if (!lastMessage) return { ok: true, data: this.unread };
 
+		const version = this.loadVersion;
 		this.isMarkingRead = true;
 		const result = await markConversationRead(this.protocol, lastMessage);
-		this.isMarkingRead = false;
 
-		if (result.ok) {
-			this.unread = result.data;
+		if (version === this.loadVersion) {
+			this.isMarkingRead = false;
+			if (result.ok) this.unread = result.data;
 		}
 
 		return result;
@@ -162,12 +165,15 @@ export class ConversationState {
 			return { ok: false, error: { message: 'Aguarde o envio da Mensagem anterior.' } };
 		}
 
+		const version = this.loadVersion;
 		this.isSending = true;
 
 		const result = await sendConversationMessage(this.protocol, draft, {
 			identity: this.identity,
 			fetchImpl: this.fetchImpl
 		});
+
+		if (version !== this.loadVersion) return result;
 
 		this.isSending = false;
 
@@ -184,6 +190,7 @@ export class ConversationState {
 		draft: MessageDraft,
 		removeAttachmentIds: string[] = []
 	): Promise<Result<ConversationMessage>> {
+		const version = this.loadVersion;
 		const result = await editConversationMessage(
 			this.protocol,
 			messageId,
@@ -192,15 +199,16 @@ export class ConversationState {
 			{ identity: this.identity, fetchImpl: this.fetchImpl }
 		);
 
-		if (result.ok) this.applyMessage(result.data);
+		if (version === this.loadVersion && result.ok) this.applyMessage(result.data);
 
 		return result;
 	}
 
 	async deleteMessage(messageId: string): Promise<Result<ConversationMessage>> {
+		const version = this.loadVersion;
 		const result = await deleteConversationMessage(this.protocol, messageId);
 
-		if (result.ok) this.applyMessage(result.data);
+		if (version === this.loadVersion && result.ok) this.applyMessage(result.data);
 
 		return result;
 	}
@@ -210,8 +218,12 @@ export class ConversationState {
 			return { ok: false, error: { message: 'Aguarde a atualização da resposta.' } };
 		}
 
+		const version = this.loadVersion;
 		this.isUpdatingResponse = true;
 		const result = await updateConversationResponse(this.protocol, unlocked);
+
+		if (version !== this.loadVersion) return result;
+
 		this.isUpdatingResponse = false;
 
 		if (result.ok) {
@@ -220,10 +232,6 @@ export class ConversationState {
 		}
 
 		return result;
-	}
-
-	applyIncomingMessage(message: ConversationMessage): void {
-		this.applyMessage(message);
 	}
 
 	applyReceipts(receipts: ConversationReceipt[]): void {

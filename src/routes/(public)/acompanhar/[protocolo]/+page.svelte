@@ -67,7 +67,6 @@
 	let notFound = $state(false);
 	let identity = $state<RequesterIdentity | null>(null);
 	let unreadCount = $state(0);
-	let conversationUnread = $state(0);
 	let relatedItems = $state<DuplicateAlertItem[]>([]);
 	let relatedRequestVersion = 0;
 	let isRefreshingDetails = $state(false);
@@ -245,7 +244,6 @@
 		requiresRevalidation = false;
 		refreshError = null;
 		unreadCount = 0;
-		conversationUnread = 0;
 		resetRelatedItems();
 		notFound = status === 404;
 		detailsError = message;
@@ -399,7 +397,6 @@
 			detailsError = null;
 			detailsErrorStatus = undefined;
 			unreadCount = 0;
-			conversationUnread = 0;
 			activeTab = 'solicitacao';
 			identity = current.viaSession ? null : loadRequesterIdentity(current.protocol);
 			const mustValidate = !current.viaSession && !identity;
@@ -610,11 +607,6 @@
 				>
 					<Icon iconName="chat" iconSize="sm" />
 					<span>Conversa</span>
-					{#if conversationUnread > 0}
-						<span class="tab-badge" aria-label={`${conversationUnread} mensagens não lidas`}>
-							{conversationUnread}
-						</span>
-					{/if}
 				</button>
 			{/if}
 		</div>
@@ -642,16 +634,13 @@
 					{protocol}
 					mode="tracking"
 					identity={viaSession ? null : identity}
-					viewerId={user?.id ?? 'anonymous'}
+					viewerId={user?.id ?? ''}
 					isRequester={true}
 					readOnly={true}
 					canWrite={false}
 					canReply={false}
 					canModerate={false}
-					canMarkRead={viaSession}
-					onUnreadChange={(count) => {
-						if (isCurrentView(current)) conversationUnread = count;
-					}}
+					canMarkRead={false}
 				/>
 			{/if}
 		</div>

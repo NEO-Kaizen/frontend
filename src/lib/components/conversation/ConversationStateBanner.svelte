@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Icon from '$lib/components/Icon.svelte';
-	import type { ConversationState } from '$lib/types/conversation';
+	import { CONVERSATION_EDIT_WINDOW_MS, type ConversationState } from '$lib/types/conversation';
 
 	interface Props {
 		state: ConversationState;
@@ -9,6 +9,8 @@
 	}
 
 	let { state, mode, readOnly = false }: Props = $props();
+
+	const editWindowMinutes = Math.round(CONVERSATION_EDIT_WINDOW_MS / 60_000);
 
 	const banner = $derived.by(() => {
 		if (state.awaitingResponsible) {
@@ -39,7 +41,9 @@
 					mode === 'tracking' ? 'Sua resposta está bloqueada' : 'Resposta do Solicitante bloqueada',
 				description:
 					mode === 'tracking'
-						? 'Você pode ler o histórico e baixar anexos. O Responsável precisa liberar a resposta para você escrever.'
+						? readOnly
+							? 'Você pode ler o histórico. O Responsável precisa liberar a resposta para você escrever.'
+							: 'Você pode ler o histórico e baixar anexos. O Responsável precisa liberar a resposta para você escrever.'
 						: 'O Responsável pode liberar a resposta do Solicitante quando for apropriado.'
 			};
 		}
@@ -51,7 +55,7 @@
 			description: readOnly
 				? 'A resposta está liberada. O envio será habilitado quando esta etapa permitir escrita.'
 				: mode === 'tracking'
-					? 'Você pode enviar Mensagens, editar e excluir as suas dentro de 15 minutos.'
+					? `Você pode enviar Mensagens, editar e excluir as suas dentro de ${editWindowMinutes} minutos.`
 					: 'O Solicitante pode responder à Conversa.'
 		};
 	});

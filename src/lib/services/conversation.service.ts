@@ -13,18 +13,20 @@ import {
 	CONVERSATION_MAX_ATTACHMENTS,
 	CONVERSATION_MAX_MESSAGE_LENGTH,
 	CONVERSATION_MAX_REFERENCES,
+	ConversationContractError,
 	type ConversationMessage,
 	type ConversationReceipt,
 	type ConversationReference,
 	type ConversationReferenceRequest,
+	type ConversationResponse,
 	type ConversationState,
+	type ConversationUnread,
 	type CreateConversationMessageRequest,
 	type UpdateConversationMessageRequest,
 	parseConversationResponse
 } from '$lib/types/conversation';
 import type { RequesterIdentity } from '$lib/types/requester-tracking';
 import { ApiError, type Result } from '$lib/types/result';
-import { resolveApiAssetUrl } from '$lib/utils/api-assets';
 
 interface ConversationTransportOptions {
 	identity?: RequesterIdentity | null;
@@ -61,6 +63,15 @@ export interface MessagePermissions {
 }
 
 function mapConversationError(error: unknown, fallback: string): Result<never> {
+	if (error instanceof ConversationContractError) {
+		return {
+			ok: false,
+			error: {
+				message: 'A Conversa retornou dados inválidos. Atualize a página e tente novamente.'
+			}
+		};
+	}
+
 	if (error instanceof ApiError) {
 		return {
 			ok: false,
@@ -100,7 +111,7 @@ async function runConversationRequest<T>(
 export function loadConversation(
 	protocol: string,
 	options: ConversationLoadOptions = {}
-): Promise<Result<import('$lib/types/conversation').ConversationResponse>> {
+): Promise<Result<ConversationResponse>> {
 	const requestOptions: GetConversationOptions = {
 		identity: options.identity,
 		cursor: options.cursor,
@@ -118,7 +129,7 @@ export function loadConversation(
 export function markConversationRead(
 	protocol: string,
 	lastMessageId: string
-): Promise<Result<import('$lib/types/conversation').ConversationUnread>> {
+): Promise<Result<ConversationUnread>> {
 	return runConversationRequest(
 		async () => (await markConversationReadApi(protocol, lastMessageId)).unread,
 		'Não foi possível registrar a leitura da Conversa.'
@@ -231,10 +242,6 @@ export async function downloadConversationAttachment(
 	}
 }
 
-export function downloadUrlForAttachment(attachment: { downloadUrl: string }): string {
-	return resolveApiAssetUrl(attachment.downloadUrl) ?? attachment.downloadUrl;
-}
-
 export function validateMessageDraft(draft: MessageDraft): MessageValidation {
 	const content = draft.content.trim();
 	const references = draft.references;
@@ -287,7 +294,18 @@ export function isSystemMessage(message: ConversationMessage): boolean {
 	return message.author.kind === 'system';
 }
 
-export function isMessageEditable(
+function isWithinEditWindow(
+	message: ConversationMessage,
+	permissions: MessagePermissions
+): boolean {
+	const createdAt = Date.parse(message.createdAt);
+
+	if (Number.isNaN(createdAt)) return false;
+
+	return (permissions.now ?? Date.now()) - createdAt <= CONVERSATION_EDIT_WINDOW_MS;
+}
+
+function canModifyOwnMessage(
 	message: ConversationMessage,
 	permissions: MessagePermissions
 ): boolean {
@@ -296,10 +314,14 @@ export function isMessageEditable(
 	if (!permissions.isRequester && !permissions.canWrite) return false;
 	if (message.author.id !== permissions.actorId) return false;
 
-	const createdAt = Date.parse(message.createdAt);
-	if (Number.isNaN(createdAt)) return false;
+	return isWithinEditWindow(message, permissions);
+}
 
-	return (permissions.now ?? Date.now()) - createdAt <= CONVERSATION_EDIT_WINDOW_MS;
+export function isMessageEditable(
+	message: ConversationMessage,
+	permissions: MessagePermissions
+): boolean {
+	return canModifyOwnMessage(message, permissions);
 }
 
 export function isMessageDeletable(
@@ -307,17 +329,9 @@ export function isMessageDeletable(
 	permissions: MessagePermissions
 ): boolean {
 	if (isSystemMessage(message) || isDeletedMessage(message)) return false;
-
 	if (permissions.canModerate) return true;
-	if (permissions.isTerminal) return false;
-	if (permissions.isRequester && permissions.responseLocked) return false;
-	if (!permissions.isRequester && !permissions.canWrite) return false;
-	if (message.author.id !== permissions.actorId) return false;
 
-	const createdAt = Date.parse(message.createdAt);
-	if (Number.isNaN(createdAt)) return false;
-
-	return (permissions.now ?? Date.now()) - createdAt <= CONVERSATION_EDIT_WINDOW_MS;
+	return canModifyOwnMessage(message, permissions);
 }
 
 export function isMessageModeratable(
@@ -364,29 +378,8 @@ export function applyMessage(
 	return mergeMessages(current, [message]);
 }
 
-export function findReference(
-	catalog: readonly ConversationReference[],
-	reference: ConversationReferenceRequest
-): ConversationReference | null {
-	return (
-		catalog.find((item) => item.type === reference.type && item.targetId === reference.targetId) ??
-		null
-	);
-}
-
 export function toReferenceRequest(reference: ConversationReference): ConversationReferenceRequest {
 	return { type: reference.type, targetId: reference.targetId };
-}
-
-export function referenceKey(reference: ConversationReferenceRequest): string {
-	return `${reference.type}:${reference.targetId}`;
-}
-
-export function receiptFor(
-	receipts: readonly ConversationReceipt[],
-	messageId: string
-): ConversationReceipt | null {
-	return receipts.find((receipt) => receipt.messageId === messageId) ?? null;
 }
 
 export function describeReceipt(receipt: ConversationReceipt | null): string | null {
@@ -402,32 +395,26 @@ export function formatConversationBytes(bytes: number): string {
 	return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-export function conversationStateMessage(state: ConversationState): string | null {
-	if (state.awaitingResponsible) return 'Aguardando designação do Responsável.';
-	if (state.isTerminal) return 'Solicitação encerrada. A Conversa está somente para leitura.';
-	if (state.responseLocked) return 'Sua resposta está bloqueada. Você pode ler o histórico.';
-	return null;
-}
-
 export interface ComposerPolicy {
 	state: ConversationState | null;
 	isRequester: boolean;
 	canReply: boolean;
 	canWrite: boolean;
 	readOnly: boolean;
+	hasError: boolean;
 }
 
 export function canComposeMessage(policy: ComposerPolicy): boolean {
 	const { state } = policy;
 
-	if (policy.readOnly || !state) return false;
+	if (policy.readOnly || policy.hasError || !state) return false;
 	if (state.awaitingResponsible || state.isTerminal) return false;
 	if (policy.isRequester) return policy.canReply && !state.responseLocked;
 	return policy.canWrite;
 }
 
 export function composerDisabledReason(policy: ComposerPolicy): string {
-	if (policy.readOnly) return 'A Conversa está disponível apenas para leitura nesta etapa.';
+	if (policy.hasError) return 'Não foi possível carregar a Conversa.';
 	if (!policy.state) return 'Carregando a Conversa…';
 	if (policy.state.awaitingResponsible)
 		return 'Aguardando designação do Responsável. Ninguém pode enviar Mensagens ainda.';
@@ -435,6 +422,7 @@ export function composerDisabledReason(policy: ComposerPolicy): string {
 		return 'A solicitação foi encerrada. A Conversa está somente para leitura.';
 	if (policy.isRequester && policy.state.responseLocked)
 		return 'A resposta precisa ser liberada pelo Responsável para você escrever.';
+	if (policy.readOnly) return 'A Conversa está disponível apenas para leitura nesta etapa.';
 	if (!policy.isRequester && !policy.canWrite)
 		return 'Você não tem permissão para enviar Mensagens nesta Conversa.';
 	return '';

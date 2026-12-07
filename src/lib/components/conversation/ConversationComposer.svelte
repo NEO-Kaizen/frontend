@@ -9,7 +9,6 @@
 		disabled?: boolean;
 		disabledReason?: string;
 		isSending?: boolean;
-		serverError?: string | null;
 		placeholder?: string;
 		onSend?: (content: string) => Promise<Result<ConversationMessage>>;
 		onTyping?: () => void;
@@ -19,7 +18,6 @@
 		disabled = false,
 		disabledReason = '',
 		isSending = false,
-		serverError = null,
 		placeholder = 'Escreva uma Mensagem…',
 		onSend,
 		onTyping
@@ -31,7 +29,7 @@
 
 	const remaining = $derived(CONVERSATION_MAX_MESSAGE_LENGTH - content.length);
 	const canSend = $derived(!disabled && !isSending && content.trim().length > 0);
-	const errorMessage = $derived(localError ?? serverError);
+	const errorMessage = $derived(localError);
 
 	function handleInput(): void {
 		localError = null;

@@ -1,12 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
 	applyMessage,
-	conversationStateMessage,
+	canComposeMessage,
+	composerDisabledReason,
 	isMessageDeletable,
 	isMessageEditable,
 	isMessageModeratable,
 	mergeMessages,
 	validateMessageDraft,
+	type ComposerPolicy,
 	type MessagePermissions
 } from './conversation.service';
 import type { ConversationMessage } from '$lib/types/conversation';
@@ -137,27 +139,47 @@ describe('conversation.service', () => {
 		);
 	});
 
-	it('descreve o estado da conversa para a UI', () => {
+	it('explica o bloqueio, a espera pelo Responsável e o estado terminal', () => {
+		const policy = composerPolicy({ isRequester: true, canReply: true });
+
+		expect(composerDisabledReason(policy)).toContain('liberada pelo Responsável');
+		expect(composerDisabledReason(composerPolicy({ readOnly: true }))).toContain(
+			'liberada pelo Responsável'
+		);
 		expect(
-			conversationStateMessage({
-				responseLocked: true,
-				awaitingResponsible: true,
-				isTerminal: false
-			})
+			composerDisabledReason(
+				composerPolicy({
+					isRequester: true,
+					state: { responseLocked: true, awaitingResponsible: true, isTerminal: false }
+				})
+			)
 		).toContain('Aguardando designação');
 		expect(
-			conversationStateMessage({
-				responseLocked: false,
-				awaitingResponsible: false,
-				isTerminal: true
-			})
-		).toContain('somente para leitura');
-		expect(
-			conversationStateMessage({
-				responseLocked: true,
-				awaitingResponsible: false,
-				isTerminal: false
-			})
-		).toContain('bloqueada');
+			composerDisabledReason(
+				composerPolicy({
+					isRequester: true,
+					state: { responseLocked: false, awaitingResponsible: false, isTerminal: true }
+				})
+			)
+		).toContain('encerrada');
+	});
+
+	it('desabilita o compositor e prioriza o erro de carregamento', () => {
+		const policy = composerPolicy({ hasError: true });
+
+		expect(canComposeMessage(policy)).toBe(false);
+		expect(composerDisabledReason(policy)).toBe('Não foi possível carregar a Conversa.');
 	});
 });
+
+function composerPolicy(overrides: Partial<ComposerPolicy> = {}): ComposerPolicy {
+	return {
+		state: { responseLocked: true, awaitingResponsible: false, isTerminal: false },
+		isRequester: true,
+		canReply: false,
+		canWrite: false,
+		readOnly: false,
+		hasError: false,
+		...overrides
+	};
+}

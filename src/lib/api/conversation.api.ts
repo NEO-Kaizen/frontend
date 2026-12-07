@@ -1,5 +1,7 @@
 import { apiClient, apiFetch, requesterIdentityHeaders } from './client';
+import { MOCK_DOMAINS } from '$lib/mocks';
 import type {
+	ConversationMessage,
 	ConversationReadResponse,
 	ConversationReferenceRequest,
 	ConversationResponse,
@@ -9,6 +11,9 @@ import type {
 } from '$lib/types/conversation';
 import type { RequesterIdentity } from '$lib/types/requester-tracking';
 
+// Contrato completo da Conversa (RF21). A fatia #305 usa somente a leitura;
+// as operações de escrita/anexos/referências são a base única consumida pelas
+// fatias #306+ do épico #304, por isso vivem nesta mesma camada.
 const REQUESTS_PATH = '/requests';
 
 function conversationPath(protocol: string, suffix = ''): string {
@@ -28,6 +33,11 @@ export async function getConversation(
 	protocol: string,
 	options: GetConversationOptions = {}
 ): Promise<ConversationResponse> {
+	if (import.meta.env.DEV && MOCK_DOMAINS && MOCK_DOMAINS.conversation) {
+		const { getConversationMock } = await import('$lib/mocks/conversation.mock');
+		return getConversationMock(protocol, options);
+	}
+
 	const params = new URLSearchParams();
 
 	if (options.cursor) params.set('cursor', options.cursor);
@@ -48,6 +58,11 @@ export async function markConversationRead(
 	lastMessageId: string,
 	fetchImpl?: typeof fetch
 ): Promise<ConversationReadResponse> {
+	if (import.meta.env.DEV && MOCK_DOMAINS && MOCK_DOMAINS.conversation) {
+		const { markConversationReadMock } = await import('$lib/mocks/conversation.mock');
+		return markConversationReadMock(protocol, lastMessageId);
+	}
+
 	return apiClient<ConversationReadResponse>(
 		conversationPath(protocol, '/read'),
 		{
@@ -63,6 +78,11 @@ export async function updateConversationResponse(
 	unlocked: boolean,
 	fetchImpl?: typeof fetch
 ): Promise<ConversationStateResponse> {
+	if (import.meta.env.DEV && MOCK_DOMAINS && MOCK_DOMAINS.conversation) {
+		const { updateConversationResponseMock } = await import('$lib/mocks/conversation.mock');
+		return updateConversationResponseMock(protocol, unlocked);
+	}
+
 	return apiClient<ConversationStateResponse>(
 		conversationPath(protocol, '/response'),
 		{
@@ -93,7 +113,12 @@ export async function createConversationMessage(
 	identity?: RequesterIdentity | null,
 	attachments: readonly File[] = [],
 	fetchImpl?: typeof fetch
-): Promise<import('$lib/types/conversation').ConversationMessage> {
+): Promise<ConversationMessage> {
+	if (import.meta.env.DEV && MOCK_DOMAINS && MOCK_DOMAINS.conversation) {
+		const { createConversationMessageMock } = await import('$lib/mocks/conversation.mock');
+		return createConversationMessageMock(protocol, payload, identity, attachments);
+	}
+
 	const path = conversationPath(protocol, '/messages');
 
 	if (attachments.length > 0) {
@@ -129,7 +154,12 @@ export async function updateConversationMessage(
 	payload: UpdateConversationMessageRequest,
 	attachments: readonly File[] = [],
 	fetchImpl?: typeof fetch
-): Promise<import('$lib/types/conversation').ConversationMessage> {
+): Promise<ConversationMessage> {
+	if (import.meta.env.DEV && MOCK_DOMAINS && MOCK_DOMAINS.conversation) {
+		const { updateConversationMessageMock } = await import('$lib/mocks/conversation.mock');
+		return updateConversationMessageMock(protocol, messageId, payload, attachments);
+	}
+
 	const path = conversationPath(protocol, `/messages/${encodeURIComponent(messageId)}`);
 	const hasFiles = attachments.length > 0;
 	const hasRemovals = (payload.removeAttachmentIds?.length ?? 0) > 0;
@@ -161,7 +191,12 @@ export async function deleteConversationMessage(
 	protocol: string,
 	messageId: string,
 	fetchImpl?: typeof fetch
-): Promise<import('$lib/types/conversation').ConversationMessage> {
+): Promise<ConversationMessage> {
+	if (import.meta.env.DEV && MOCK_DOMAINS && MOCK_DOMAINS.conversation) {
+		const { deleteConversationMessageMock } = await import('$lib/mocks/conversation.mock');
+		return deleteConversationMessageMock(protocol, messageId);
+	}
+
 	return apiClient(
 		conversationPath(protocol, `/messages/${encodeURIComponent(messageId)}`),
 		{ method: 'DELETE' },
@@ -178,6 +213,11 @@ export async function downloadConversationAttachment(
 	identity?: RequesterIdentity | null,
 	fetchImpl?: typeof fetch
 ): Promise<Response> {
+	if (import.meta.env.DEV && MOCK_DOMAINS && MOCK_DOMAINS.conversation) {
+		const { downloadConversationAttachmentMock } = await import('$lib/mocks/conversation.mock');
+		return downloadConversationAttachmentMock(protocol, downloadUrl, identity);
+	}
+
 	const path = downloadUrl.startsWith('/requests/')
 		? downloadUrl
 		: conversationPath(protocol, `/attachments/${encodeURIComponent(downloadUrl)}`);
