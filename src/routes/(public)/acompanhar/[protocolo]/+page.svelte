@@ -164,6 +164,12 @@
 		if (details && detailsMode === 'authenticated' && 'operational' in details) return details;
 		return null;
 	});
+	// Mesma detecção usada em `handleCancel` — reuso, sem regra nova.
+	const hasUnsavedChanges = $derived(
+		draft !== null &&
+			authenticatedDetails !== null &&
+			isRequesterDraftDirty(draft, authenticatedDetails)
+	);
 	const canEditRequester = $derived(
 		detailsState === 'loaded' &&
 			!isRefreshingDetails &&
@@ -852,6 +858,7 @@
 					onSave={() => void handleSave()}
 					onCancel={handleCancel}
 					{isSaving}
+					{hasUnsavedChanges}
 				/>
 			{:else}
 				<RequesterPendencies

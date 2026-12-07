@@ -31,6 +31,7 @@
 		onSave?: () => void;
 		onCancel?: () => void;
 		isSaving?: boolean;
+		hasUnsavedChanges?: boolean;
 	}
 
 	let {
@@ -43,7 +44,8 @@
 		onFieldBlur,
 		onSave,
 		onCancel,
-		isSaving = false
+		isSaving = false,
+		hasUnsavedChanges = false
 	}: Props = $props();
 
 	const editing = $derived(isEditMode && draft !== null);
@@ -98,25 +100,33 @@
 <div class="requester-details" id="requester-details" aria-busy={editing && isSaving}>
 	{#if editing}
 		<div class="edit-toolbar" role="group" aria-label="Ações de edição">
-			<Button
-				variant="primary"
-				disabled={isSaving}
-				loading={isSaving}
-				title={isSaving ? 'Salvando alterações…' : 'Salvar alterações'}
-				onclick={() => onSave?.()}
-			>
-				<Icon iconName="check" iconSize="sm" />
-				<span>{isSaving ? 'Salvando…' : 'Salvar'}</span>
-			</Button>
-			<Button
-				variant="outline-neutral"
-				disabled={isSaving}
-				title="Descartar alterações e sair do modo de edição"
-				onclick={() => onCancel?.()}
-			>
-				<Icon iconName="close" iconSize="sm" />
-				<span>Cancelar</span>
-			</Button>
+			<div class="edit-toolbar__notice" aria-live="polite">
+				{#if hasUnsavedChanges}
+					<Icon iconName="info" iconSize="sm" />
+					<span>Alterações não salvas</span>
+				{/if}
+			</div>
+			<div class="edit-toolbar__actions">
+				<Button
+					variant="primary"
+					disabled={isSaving}
+					loading={isSaving}
+					title={isSaving ? 'Salvando alterações…' : 'Salvar alterações'}
+					onclick={() => onSave?.()}
+				>
+					<Icon iconName="check" iconSize="sm" />
+					<span>{isSaving ? 'Salvando…' : 'Salvar'}</span>
+				</Button>
+				<Button
+					variant="outline-neutral"
+					disabled={isSaving}
+					title="Descartar alterações e sair do modo de edição"
+					onclick={() => onCancel?.()}
+				>
+					<Icon iconName="close" iconSize="sm" />
+					<span>Cancelar</span>
+				</Button>
+			</div>
 		</div>
 	{/if}
 
@@ -614,13 +624,54 @@
 	}
 
 	.edit-toolbar {
+		position: sticky;
+		/* 72px = min-height do .topbar fixo (AppTopBar.svelte), para não ficar
+		   escondida atrás do cabeçalho ao rolar. */
+		top: 72px;
+		z-index: 10;
+		/* Fundo opaco + padding completo: cobre o conteúdo que rola por baixo
+		   sem encostar nos botões. */
+		background: var(--white);
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		flex-wrap: nowrap;
+		gap: var(--spacing-sm);
+		padding: var(--spacing-sm) var(--spacing-md);
+		border-bottom: 1px solid var(--white-gray);
+		box-shadow: var(--regular-shadow);
+	}
+
+	.edit-toolbar__actions {
 		display: flex;
 		align-items: center;
 		justify-content: flex-end;
-		flex-wrap: wrap;
 		gap: var(--spacing-sm);
-		padding-bottom: var(--spacing-md);
-		border-bottom: 1px solid var(--white-gray);
+		margin-left: auto;
+		flex-shrink: 0;
+	}
+
+	.edit-toolbar__notice {
+		display: flex;
+		align-items: center;
+		gap: var(--spacing-xs);
+		min-width: 0;
+		color: var(--text-color-primary);
+		font-family: var(--font-inter);
+		font-size: 13px;
+		font-weight: 500;
+		line-height: 1.4;
+	}
+
+	/* Ícone só de atenção: token de warning (âmbar no claro, âmbar claro no escuro). */
+	.edit-toolbar__notice :global(.material-symbols-outlined) {
+		color: var(--status-warning);
+	}
+
+	/* Botões compactos e com a mesma altura, só nesta barra. */
+	.edit-toolbar__actions :global(button) {
+		min-height: 36px;
+		padding-block: var(--spacing-xs);
 	}
 
 	.grid {
