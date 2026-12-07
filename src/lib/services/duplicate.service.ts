@@ -4,32 +4,22 @@ import type { DemandBlock } from '$lib/types/request';
 import { parseDuplicateCheckResponse } from './duplicate.rules';
 
 const HIGH_ALERT_MAX_ITEMS = 3;
-const MEDIUM_ALERT_MAX_ITEMS = 5;
 const DUPLICATE_CHECK_TIMEOUT_MS = 8_000;
 
 // Resultado da checagem para a UI: o service concentra a política do RF16
-// (limites, blocked/warn e o que pode ser memoizado) e a tela apenas decide
+// (limite, blocked/allow e o que pode ser memoizado) e a tela apenas decide
 // como renderizar cada ação.
 export type DuplicateCheckOutcome =
-	| { action: 'allow'; shouldMemoize: boolean }
-	| { action: 'warn'; items: DuplicateAlertItem[] }
-	| { action: 'block'; items: DuplicateAlertItem[] };
+	{ action: 'allow'; shouldMemoize: boolean } | { action: 'block'; items: DuplicateAlertItem[] };
 
 function toOutcome(response: DuplicateCheckResponse): DuplicateCheckOutcome {
 	if (response.confidence === 'none' || response.items.length === 0) {
 		return { action: 'allow', shouldMemoize: true };
 	}
 
-	if (response.confidence === 'high') {
-		return {
-			action: 'block',
-			items: response.items.slice(0, HIGH_ALERT_MAX_ITEMS)
-		};
-	}
-
 	return {
-		action: 'warn',
-		items: response.items.slice(0, MEDIUM_ALERT_MAX_ITEMS)
+		action: 'block',
+		items: response.items.slice(0, HIGH_ALERT_MAX_ITEMS)
 	};
 }
 

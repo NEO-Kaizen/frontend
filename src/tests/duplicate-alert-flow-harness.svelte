@@ -26,6 +26,7 @@
 </script>
 
 <button type="button" onclick={resolveDecision}>resolve</button>
+<button type="button" onclick={() => flow.review()}>review</button>
 <button type="button" onclick={() => flow.acceptDuplicates()}>accept</button>
 <button type="button" onclick={() => flow.setPendingDestination(4)}>pending</button>
 <button type="button" onclick={() => (demand = { ...demand, title: 'Título revisado' })}
@@ -36,7 +37,7 @@
 
 <p data-testid="decision">{decision}</p>
 <p data-testid="checking">{flow.isChecking ? 'yes' : 'no'}</p>
-<p data-testid="medium">{flow.hasMediumAlert ? 'yes' : 'no'}</p>
+<p data-testid="high">{flow.highItems.length}</p>
 <p data-testid="dialog">{flow.isDialogOpen ? 'yes' : 'no'}</p>
 <p data-testid="pending">{flow.activePendingStepId ?? ''}</p>
 <p data-testid="announcement">{flow.announcement}</p>

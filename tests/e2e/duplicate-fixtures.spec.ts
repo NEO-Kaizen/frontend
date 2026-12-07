@@ -25,13 +25,11 @@ const DEMAND_FIELDS = [
 ];
 
 test.describe('RF16 — fixtures de duplicidade', () => {
-	test('cobrem as faixas high, medium e none', () => {
+	test('cobrem as faixas high e none', () => {
 		expect(DUPLICATE_RESPONSES.high.confidence).toBe('high');
-		expect(DUPLICATE_RESPONSES.medium.confidence).toBe('medium');
 		expect(DUPLICATE_RESPONSES.none).toEqual({ confidence: 'none', items: [] });
 
 		expect(DUPLICATE_RESPONSES.high.items.length).toBeLessThanOrEqual(3);
-		expect(DUPLICATE_RESPONSES.medium.items.length).toBeLessThanOrEqual(5);
 	});
 
 	test('itens expõem somente as seis chaves públicas do contrato', () => {
@@ -41,9 +39,12 @@ test.describe('RF16 — fixtures de duplicidade', () => {
 		}
 	});
 
-	test('cobrem solicitação aberta e concluída', () => {
+	test('cobrem solicitação aberta e concluída com texto real', () => {
 		expect(DUPLICATE_ITEMS.open.status).toBe('Em andamento');
 		expect(DUPLICATE_ITEMS.concluded.status).toBe('Concluída');
+		expect(DUPLICATE_ITEMS.open.title).not.toMatch(/^Solicitação de .* em andamento$/);
+		expect(DUPLICATE_ITEMS.open.summary).not.toContain('registrada no período');
+		expect(DUPLICATE_ITEMS.openMelhoria.summary).not.toContain('registrada no período');
 	});
 
 	test('o bloco de Demanda de exemplo tem os oito campos do contrato', () => {
@@ -58,9 +59,9 @@ test.describe('RF16 — fixtures de duplicidade', () => {
 		});
 	});
 
-	test('mocks de desenvolvimento respondem o cenário médio', async () => {
-		await expect(checkDuplicatesMock()).resolves.toEqual(DUPLICATE_RESPONSES.medium);
-		await expect(getTrackingDuplicatesMock()).resolves.toEqual(DUPLICATE_RESPONSES.medium);
+	test('mocks de desenvolvimento respondem none por padrão', async () => {
+		await expect(checkDuplicatesMock()).resolves.toEqual(DUPLICATE_RESPONSES.none);
+		await expect(getTrackingDuplicatesMock()).resolves.toEqual(DUPLICATE_RESPONSES.none);
 	});
 
 	test('mocks de desenvolvimento permitem escolher high, none e error', async () => {

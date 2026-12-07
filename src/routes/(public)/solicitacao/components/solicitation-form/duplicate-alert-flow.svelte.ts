@@ -2,11 +2,16 @@ import { checkDemandDuplicates, type DuplicateCheckOutcome } from '$lib/services
 import type { DuplicateAlertItem } from '$lib/types/duplicate';
 import type { DemandBlock } from '$lib/types/request';
 
-export type DemandAdvanceDecision = 'advance' | 'show-medium' | 'blocked';
+export type DemandAdvanceDecision = 'advance' | 'blocked';
+
+// A visão de duplicidades pode chegar incompleta enquanto o índice do backend
+// atualiza; depois deste intervalo o alerta memoizado é reconsultado.
+export const DUPLICATE_ALERT_RECHECK_MS = 15_000;
 
 interface DuplicateAlertFlowOptions {
 	getDemand: () => DemandBlock;
 	isOnDemandStep: () => boolean;
+	now?: () => number;
 }
 
 interface PendingDestination {
@@ -18,8 +23,6 @@ export interface DuplicateAlertFlow {
 	readonly isChecking: boolean;
 	readonly isDialogOpen: boolean;
 	readonly highItems: DuplicateAlertItem[];
-	readonly mediumItems: DuplicateAlertItem[];
-	readonly hasMediumAlert: boolean;
 	readonly activePendingStepId: number | null;
 	readonly announcement: string;
 	resolveAdvanceDecision(): Promise<DemandAdvanceDecision>;
@@ -34,13 +37,16 @@ export interface DuplicateAlertFlow {
 // do formulário para a tela cuidar só da navegação entre etapas.
 export function createDuplicateAlertFlow({
 	getDemand,
-	isOnDemandStep
+	isOnDemandStep,
+	now = () => Date.now()
 }: DuplicateAlertFlowOptions): DuplicateAlertFlow {
 	let duplicateAlert = $state<DuplicateCheckOutcome | null>(null);
 	let duplicateCheckKey = $state('');
+	let lastCheckedAt = 0;
 	let latestCheckId = 0;
 	let isChecking = $state(false);
 	let isDialogOpen = $state(false);
+	let recheckOnNextAdvance = false;
 	let pendingDestination = $state<PendingDestination | null>(null);
 
 	const currentDemandKey = $derived(JSON.stringify(getDemand()));
@@ -50,24 +56,17 @@ export function createDuplicateAlertFlow({
 		duplicateAlert && currentDemandKey === duplicateCheckKey ? duplicateAlert : null
 	);
 	const highItems = $derived(activeAlert?.action === 'block' ? activeAlert.items : []);
-	const mediumItems = $derived(activeAlert?.action === 'warn' ? activeAlert.items : []);
-	const hasMediumAlert = $derived(isOnDemandStep() && mediumItems.length > 0);
 	const activePendingStepId = $derived(
 		pendingDestination && pendingDestination.demandKey === currentDemandKey
 			? pendingDestination.stepId
 			: null
 	);
-	const announcement = $derived.by(() => {
-		if (isChecking) return 'Verificando solicitações com características em comum.';
-		if (activeAlert?.action === 'warn') {
-			return 'Encontramos solicitações com características em comum.';
-		}
-		return '';
-	});
+	const announcement = $derived(isChecking ? 'Verificando possíveis duplicidades…' : '');
 
 	function rememberOutcome(outcome: DuplicateCheckOutcome): void {
 		duplicateAlert = outcome;
 		duplicateCheckKey = currentDemandKey;
+		lastCheckedAt = now();
 	}
 
 	async function requestCheck(demandBlock: DemandBlock): Promise<DuplicateCheckOutcome | null> {
@@ -91,32 +90,38 @@ export function createDuplicateAlertFlow({
 		return outcome;
 	}
 
-	// `block` abre o modal e para. `show-medium` mantém o usuário na aba 2 para
-	// ler o bloco inline; o próximo Avançar libera o avanço sem novo POST.
+	// `block` abre o modal e para. `allow` avança; `none` fica memoizado para
+	// não repetir a consulta, enquanto erro/resposta inválida pode tentar de novo.
 	async function resolveAdvanceDecision(): Promise<DemandAdvanceDecision> {
-		const currentAlert = activeAlert;
+		const existingAlert = activeAlert;
+		const shouldRecheck = recheckOnNextAdvance;
+		recheckOnNextAdvance = false;
 
-		// Média já visível: o segundo clique é a confirmação e libera o avanço.
-		if (currentAlert?.action === 'warn') return 'advance';
-
-		const outcome = currentAlert ?? (await requestCheck(getDemand()));
+		const isFreshAlert =
+			existingAlert !== null &&
+			!shouldRecheck &&
+			now() - lastCheckedAt < DUPLICATE_ALERT_RECHECK_MS;
+		const outcome = isFreshAlert ? existingAlert : await requestCheck(getDemand());
 
 		if (!outcome) return 'blocked';
 
 		if (outcome.action === 'block') {
-			rememberOutcome(outcome);
+			// Reusar um alerta fresco não pode renovar o TTL: só a resposta nova
+			// do servidor atualiza o instante da checagem.
+			if (!isFreshAlert) rememberOutcome(outcome);
 			isDialogOpen = true;
 			return 'blocked';
 		}
 
-		if (outcome.action === 'warn') {
-			rememberOutcome(outcome);
-			return 'show-medium';
+		// Falha ao revalidar não pode liberar um alerta que já estava bloqueando:
+		// mantém a lista anterior e o usuário decide se cria mesmo assim.
+		if (existingAlert?.action === 'block' && !outcome.shouldMemoize) {
+			rememberOutcome(existingAlert);
+			isDialogOpen = true;
+			return 'blocked';
 		}
 
-		// `none` fica memoizado para não repetir a consulta ao revisitar a etapa.
-		// Erros não ficam: uma nova tentativa pode recuperar a checagem.
-		if (outcome.action === 'allow' && outcome.shouldMemoize) {
+		if (outcome.shouldMemoize && !isFreshAlert) {
 			rememberOutcome(outcome);
 		}
 
@@ -132,6 +137,9 @@ export function createDuplicateAlertFlow({
 	}
 
 	function review(): void {
+		// Ao revisar, o índice pode ter mudado; o próximo avanço reconsulta para
+		// não reapresentar a mesma lista incompleta.
+		if (activeAlert?.action === 'block') recheckOnNextAdvance = true;
 		isDialogOpen = false;
 	}
 
@@ -145,6 +153,8 @@ export function createDuplicateAlertFlow({
 		latestCheckId += 1;
 		duplicateAlert = null;
 		duplicateCheckKey = '';
+		lastCheckedAt = 0;
+		recheckOnNextAdvance = false;
 		isChecking = false;
 		isDialogOpen = false;
 		pendingDestination = null;
@@ -159,12 +169,6 @@ export function createDuplicateAlertFlow({
 		},
 		get highItems() {
 			return highItems;
-		},
-		get mediumItems() {
-			return mediumItems;
-		},
-		get hasMediumAlert() {
-			return hasMediumAlert;
 		},
 		get activePendingStepId() {
 			return activePendingStepId;

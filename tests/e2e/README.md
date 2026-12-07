@@ -52,14 +52,18 @@ principal e executada pelo `playwright.rf16.config.ts`.
 
 ## Decisões do RF16
 
-- **Média inline:** ao concluir a Demanda com confiança média, o formulário
-  permanece na etapa 2 e mostra “Características em comum”; o segundo “Avançar”
-  libera o avanço sem repetir o POST. O alerta é anunciado por `aria-live` e
-  não abre modal.
+- **Alta bloqueante:** ao concluir a Demanda com confiança alta, o modal
+  “Possível duplicidade” abre com até 3 itens e as ações “Revisar minha
+  solicitação” e “Criar mesmo assim”. A checagem roda uma vez; `none`, erro e
+  `medium` inesperado avançam sem bloco.
+- **Acompanhamento:** a seção “Possíveis duplicidades” só renderiza com
+  confiança alta, mostra até 3 itens e inicia aberta em `<details>/<summary>`.
+  Ela fica oculta em `none`, `medium`, erro e lista vazia, sem toast.
 - **Salto pelo stepper:** um salto para as etapas 3/4 a partir da etapa 1 passa
   pela Demanda para validar o bloco e rodar a checagem; o destino é preservado
   enquanto o alerta daquela Demanda estiver ativo.
 - **Mocks:** `MOCKS_ENABLED` fica `false` (default documentado em
   `docs/02-Arquitetura-Frontend.md`). As suítes RF16 usam route mocks do
-  Playwright; para desenvolver com mocks de API, ligue o toggle localmente e
-  não commite a mudança.
+  Playwright; o cenário padrão dos mocks de desenvolvimento é `none`. Para
+  desenvolver com mocks de API, ligue o toggle localmente e não commite a
+  mudança.

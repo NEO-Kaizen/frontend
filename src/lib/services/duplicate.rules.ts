@@ -68,7 +68,9 @@ export function parseDuplicateCheckResponse(value: unknown): DuplicateCheckRespo
 	if (!isRecord(value)) return null;
 
 	const { confidence, items } = value;
-	if (confidence !== 'high' && confidence !== 'medium' && confidence !== 'none') return null;
+	// `medium` e qualquer outro valor são resposta fora do contrato atual e
+	// degradam para avanço no call site do alerta.
+	if (confidence !== 'high' && confidence !== 'none') return null;
 
 	const parsed = parseDuplicateItems(items);
 	if (parsed.hasInvalidItem) return null;

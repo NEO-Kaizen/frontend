@@ -3,7 +3,6 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import Button from '$lib/components/Button.svelte';
-	import DuplicateAlert from './DuplicateAlert.svelte';
 	import DuplicateAlertModal from './DuplicateAlertModal.svelte';
 	import StepComplementary from './StepComplementary.svelte';
 	import StepDemand from './StepDemand.svelte';
@@ -86,8 +85,8 @@
 	let protocolCopied = $state(false);
 
 	// Alerta de duplicidade (RF16): estado transitório da tela, fora do rascunho
-	// do localStorage. A consulta roda ao tentar concluir a Demanda; no médio, a
-	// etapa permanece para leitura e o segundo Avançar libera o avanço.
+	// do localStorage. A consulta roda ao tentar concluir a Demanda e só a alta
+	// bloqueia, abrindo o modal antes de avançar.
 	const duplicateFlow = createDuplicateAlertFlow({
 		getDemand: () => buildDemandBlock(),
 		isOnDemandStep: () => currentStep === 2
@@ -350,9 +349,6 @@
 				if (!duplicateFlow.isDialogOpen) duplicateFlow.clearPendingDestination();
 				return;
 			}
-
-			// Média: mantém o destino pendente enquanto o alerta está visível.
-			if (decision === 'show-medium') return;
 
 			const destination = duplicateFlow.activePendingStepId ?? stepId;
 			duplicateFlow.clearPendingDestination();
@@ -639,9 +635,6 @@
 			</div>
 			<div hidden={currentStep !== 2}>
 				<StepDemand bind:this={step2Ref} bind:data={demand} {categoryOptions} />
-				{#if duplicateFlow.hasMediumAlert}
-					<DuplicateAlert duplicateRequests={duplicateFlow.mediumItems} />
-				{/if}
 			</div>
 			<div hidden={currentStep !== 3}>
 				<StepOperational bind:this={step3Ref} bind:data={operational} />

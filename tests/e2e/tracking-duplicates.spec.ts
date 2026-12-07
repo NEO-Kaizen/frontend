@@ -13,6 +13,7 @@ import { E2E_FRONTEND_ORIGIN, E2E_MOCK_API_ORIGIN } from './support/mock-api';
 import {
 	DUPLICATE_ERROR,
 	DUPLICATE_ITEM_KEYS,
+	DUPLICATE_ITEMS,
 	DUPLICATE_RESPONSES,
 	DUPLICATE_TRACKING_ROUTE,
 	mockDuplicateRoutes
@@ -25,7 +26,7 @@ import type {
 
 const PROTOCOL = 'MAAT-8K3P-9X2M';
 const TRACKING_URL = `/acompanhar/${PROTOCOL}`;
-const SECTION_NAME = 'Solicitações com características em comum';
+const SECTION_NAME = 'Possíveis duplicidades';
 const DUPLICATE_REQUEST_PATTERN = /\/requests\/[^/]+\/duplicates$/;
 const TRACKING_RESPONSE_PATTERN = /\/requests\/[^/]+\/tracking$/;
 const apiOrigin = E2E_MOCK_API_ORIGIN;
@@ -260,10 +261,24 @@ async function expectRelatedItems(
 	}
 }
 
+const trackingScenarios = [
+	{ name: 'high', scenario: 'high' as const },
+	{ name: 'none', scenario: 'none' as const },
+	{
+		name: 'medium',
+		scenario: { body: { confidence: 'medium', items: [DUPLICATE_ITEMS.open] } }
+	},
+	{
+		name: 'high-empty',
+		scenario: { body: { confidence: 'high', items: [] } }
+	},
+	{ name: 'error', scenario: 'error' as const }
+];
+
 for (const flow of ['public', 'authenticated'] as const) {
 	test.describe(`RF16 #271 — Acompanhamento ${flow}`, () => {
-		for (const scenario of ['medium', 'none', 'error'] as const) {
-			test(`seção com cenário ${scenario}`, async ({ page, context }) => {
+		for (const { name, scenario } of trackingScenarios) {
+			test(`seção com cenário ${name}`, async ({ page, context }) => {
 				await setupTracking(page, flow);
 				await mockDuplicateRoutes(page, { tracking: scenario }, { headers: corsHeaders });
 
@@ -291,17 +306,15 @@ for (const flow of ['public', 'authenticated'] as const) {
 				}
 
 				const response = await duplicateResponse;
-				expect(response.status()).toBe(scenario === 'error' ? DUPLICATE_ERROR.statusCode : 200);
+				expect(response.status()).toBe(name === 'error' ? DUPLICATE_ERROR.statusCode : 200);
 
 				const section = page.getByRole('region', { name: SECTION_NAME });
-				if (scenario === 'medium') {
+				if (name === 'high') {
 					await expect(section).toBeVisible();
-					await expect(section.locator('ul > li')).toHaveCount(
-						DUPLICATE_RESPONSES.medium.items.length
-					);
-					await expectRelatedItems(section, DUPLICATE_RESPONSES.medium.items);
+					await expect(section.locator('details')).toHaveAttribute('open', '');
+					await expectRelatedItems(section, DUPLICATE_RESPONSES.high.items);
 					await expect(section).not.toContainText(PROTOCOL);
-					for (const item of DUPLICATE_RESPONSES.medium.items) {
+					for (const item of DUPLICATE_RESPONSES.high.items) {
 						await expect(section).not.toContainText(item.publicId);
 					}
 					expect(
@@ -310,7 +323,7 @@ for (const flow of ['public', 'authenticated'] as const) {
 				} else {
 					await expect(section).toHaveCount(0);
 					await expectNoToast(page);
-					if (scenario === 'error') {
+					if (name === 'error') {
 						await expect(page.getByText(DUPLICATE_ERROR.message)).toHaveCount(0);
 					}
 				}
@@ -339,7 +352,7 @@ test('RF16 #271 — consulta de duplicidade não bloqueia o detalhe e ocorre ap�
 			return;
 		}
 		await duplicateGate;
-		await fulfillApi(route, DUPLICATE_RESPONSES.medium);
+		await fulfillApi(route, DUPLICATE_RESPONSES.high);
 	});
 
 	const events: string[] = [];
@@ -375,19 +388,12 @@ test('RF16 #271 — serviço entrega somente a allowlist pública', async ({ pag
 			protocol: 'MAAT-SECRETO',
 			score: 0.99,
 			requesterEmail: 'terceiro@example.com'
-		},
-		{
-			publicId: 'public-2',
-			title: 'Item inválido',
-			summary: 'Sem categoria',
-			status: 'Em andamento',
-			period: '2026-Q4'
 		}
 	];
 
 	await mockDuplicateRoutes(
 		page,
-		{ tracking: { body: { confidence: 'medium', items } } },
+		{ tracking: { body: { confidence: 'high', items } } },
 		{ headers: corsHeaders }
 	);
 	await page.goto('/');
@@ -410,11 +416,11 @@ test('RF16 #271 — serviço entrega somente a allowlist pública', async ({ pag
 	expect(Object.keys(result[0]).sort()).toEqual([...DUPLICATE_ITEM_KEYS].sort());
 });
 
-test('RF16 #271 — não exibe mais de cinco itens públicos', async ({ page, context }) => {
+test('RF16 #271 — não exibe mais de três itens públicos', async ({ page, context }) => {
 	await setupTracking(page, 'public');
 	const items = [
-		...DUPLICATE_RESPONSES.medium.items,
-		...DUPLICATE_RESPONSES.medium.items.map((item, index) => ({
+		...DUPLICATE_RESPONSES.high.items,
+		...DUPLICATE_RESPONSES.high.items.map((item, index) => ({
 			...item,
 			publicId: `fake-item-${index}`
 		}))
@@ -422,7 +428,7 @@ test('RF16 #271 — não exibe mais de cinco itens públicos', async ({ page, co
 
 	await mockDuplicateRoutes(
 		page,
-		{ tracking: { body: { confidence: 'medium', items } } },
+		{ tracking: { body: { confidence: 'high', items } } },
 		{ headers: corsHeaders }
 	);
 
@@ -432,5 +438,33 @@ test('RF16 #271 — não exibe mais de cinco itens públicos', async ({ page, co
 	await openTracking(page, context, 'public');
 	await expect.poll(() => duplicateRequests.length, { timeout: 12_000 }).toBe(1);
 	expect((await duplicateResponse).status()).toBe(200);
-	await expect(page.getByRole('region', { name: SECTION_NAME }).locator('ul > li')).toHaveCount(5);
+	await expect(page.getByRole('region', { name: SECTION_NAME }).locator('ul > li')).toHaveCount(3);
+});
+
+test('RF16 #271 — seção inicia aberta e recolhe pelo teclado', async ({ page, context }) => {
+	await setupTracking(page, 'public');
+	await mockDuplicateRoutes(page, { tracking: 'high' }, { headers: corsHeaders });
+
+	await openTracking(page, context, 'public');
+
+	const section = page.getByRole('region', { name: SECTION_NAME });
+	await expect(section).toBeVisible();
+	const details = section.locator('details');
+	const summary = section.locator('summary');
+
+	await expect(details).toHaveAttribute('open', '');
+	await expect(section.locator('ul > li')).toHaveCount(3);
+
+	await summary.click();
+	await expect(details).not.toHaveAttribute('open', '');
+	await expect(section.locator('ul')).toBeHidden();
+
+	await summary.focus();
+	await page.keyboard.press('Enter');
+	await expect(details).toHaveAttribute('open', '');
+	await expect(section.locator('ul > li')).toHaveCount(3);
+
+	await page.keyboard.press('Space');
+	await expect(details).not.toHaveAttribute('open', '');
+	await expect(section.locator('ul')).toBeHidden();
 });
