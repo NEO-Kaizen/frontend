@@ -31,7 +31,7 @@ export async function checkDuplicates(
 	);
 }
 
-// GET /requests/:protocol/duplicates — mesmo DTO do alerta, no máximo 5 itens.
+// GET /requests/:protocol/duplicates — mesmo DTO do alerta, no máximo 3 itens.
 // Fluxo público: a identidade vira `X-Requester-Identity` (construtor único em
 // `client.ts`). Fluxo autenticado: `identity` ausente/null e o cookie de sessão
 // segue no `credentials: "include"` padrão do apiClient.

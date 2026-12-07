@@ -36,7 +36,7 @@
 
 <p data-testid="decision">{decision}</p>
 <p data-testid="checking">{flow.isChecking ? 'yes' : 'no'}</p>
-<p data-testid="medium">{flow.hasMediumAlert ? 'yes' : 'no'}</p>
+<p data-testid="high">{flow.highItems.length}</p>
 <p data-testid="dialog">{flow.isDialogOpen ? 'yes' : 'no'}</p>
 <p data-testid="pending">{flow.activePendingStepId ?? ''}</p>
 <p data-testid="announcement">{flow.announcement}</p>

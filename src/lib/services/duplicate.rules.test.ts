@@ -56,7 +56,8 @@ describe('duplicate.rules', () => {
 		});
 	});
 
-	it('rejeita confidence fora do contrato', () => {
+	it('rejeita medium e qualquer confidence fora do contrato', () => {
+		expect(parseDuplicateCheckResponse({ confidence: 'medium', items: [validItem] })).toBeNull();
 		expect(parseDuplicateCheckResponse({ confidence: 'maybe', items: [] })).toBeNull();
 	});
 });

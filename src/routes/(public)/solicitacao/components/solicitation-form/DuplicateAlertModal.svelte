@@ -24,7 +24,7 @@
 	trapFocus
 >
 	<div class="duplicate-dialog">
-		<DuplicateAlertIntro variant="modal" idPrefix={instanceId} />
+		<DuplicateAlertIntro idPrefix={instanceId} />
 
 		<DuplicateAlertItems {duplicateRequests} />
 

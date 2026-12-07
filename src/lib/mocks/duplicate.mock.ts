@@ -11,11 +11,11 @@ import type { ApiErrorResponse } from '$lib/types/request';
 // Protocolo, score, total, contagem, Notas internas, Triagem, Prioridade,
 // Responsável, Anexos ou PII de terceiros.
 export const DUPLICATE_ITEMS = {
-	// Solicitação aberta: só template, sem texto livre.
+	// Solicitação aberta: texto real do pedido, sem template.
 	open: {
 		publicId: '8f14e45f-ea3a-4b2c-9c1d-1f7a5e6b2c90',
-		title: 'Solicitação de Automação em andamento',
-		summary: 'Solicitação em andamento da categoria Automação, registrada no período 2026-Q4.',
+		title: 'Automatizar conciliação de extratos bancários',
+		summary: 'Baixar extratos, comparar lançamentos e registrar divergências no fechamento mensal.',
 		category: 'Automação',
 		status: 'Em andamento',
 		period: '2026-Q4'
@@ -31,9 +31,8 @@ export const DUPLICATE_ITEMS = {
 	},
 	openMelhoria: {
 		publicId: '1b4e28ba-2fa1-11d2-883f-0016d3cca427',
-		title: 'Solicitação de Melhoria de processo em andamento',
-		summary:
-			'Solicitação em andamento da categoria Melhoria de processo, registrada no período 2026-Q3.',
+		title: 'Reduzir conferência manual de lançamentos contábeis',
+		summary: 'Comparar lançamentos entre ERP e banco antes do fechamento, destacando divergências.',
 		category: 'Melhoria de processo',
 		status: 'Em andamento',
 		period: '2026-Q3'
@@ -53,15 +52,6 @@ export const DUPLICATE_RESPONSES: Record<DuplicateConfidence, DuplicateCheckResp
 		confidence: 'high',
 		items: [DUPLICATE_ITEMS.open, DUPLICATE_ITEMS.concluded, DUPLICATE_ITEMS.openMelhoria]
 	},
-	medium: {
-		confidence: 'medium',
-		items: [
-			DUPLICATE_ITEMS.open,
-			DUPLICATE_ITEMS.concluded,
-			DUPLICATE_ITEMS.openMelhoria,
-			DUPLICATE_ITEMS.concludedDashboard
-		]
-	},
 	none: { confidence: 'none', items: [] }
 };
 
@@ -73,7 +63,7 @@ export const DUPLICATE_ERROR: ApiErrorResponse = {
 
 export type DuplicateMockScenario = DuplicateConfidence | 'error';
 
-let scenario: DuplicateMockScenario = 'medium';
+let scenario: DuplicateMockScenario = 'none';
 
 // Hook de desenvolvimento/teste: escolhe o cenário devolvido pelos mocks sem
 // alterar o contrato das funções usadas pela API.
@@ -82,7 +72,7 @@ export function __setDuplicateMockScenario(next: DuplicateMockScenario): void {
 }
 
 export function __resetDuplicateMockScenario(): void {
-	scenario = 'medium';
+	scenario = 'none';
 }
 
 function getDuplicateResponseForScenario(): DuplicateCheckResponse {
@@ -94,8 +84,8 @@ function getDuplicateResponseForScenario(): DuplicateCheckResponse {
 }
 
 // Mock de desenvolvimento: mantém o frontend funcional sem backend. O cenário
-// padrão é `medium` (bloco inline); os testes/dev podem trocar para `high`,
-// `none` ou `error` com `__setDuplicateMockScenario`.
+// padrão é `none`; os testes/dev podem trocar para `high` ou `error` com
+// `__setDuplicateMockScenario`.
 export async function checkDuplicatesMock(): Promise<DuplicateCheckResponse> {
 	return getDuplicateResponseForScenario();
 }
