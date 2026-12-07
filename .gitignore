@@ -8,6 +8,10 @@ node_modules
 /.svelte-kit
 /build
 
+# i18n (compilado pelo Paraglide)
+/src/lib/paraglide
+/project.inlang/cache
+
 # OS
 .DS_Store
 Thumbs.db

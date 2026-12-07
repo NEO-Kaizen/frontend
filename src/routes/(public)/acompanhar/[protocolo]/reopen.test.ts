@@ -113,7 +113,8 @@ function data(protocol = A, user: SessionUser | null = owner) {
 		protocol,
 		user,
 		solicitationMode: 'PUBLIC' as const,
-		portalConfig: DEFAULT_PORTAL_CONFIG
+		portalConfig: DEFAULT_PORTAL_CONFIG,
+		locale: 'pt-BR' as const
 	};
 }
 function json(value: unknown, status = 200) {

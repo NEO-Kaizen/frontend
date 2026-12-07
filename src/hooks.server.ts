@@ -1,24 +1,51 @@
 import type { Handle, HandleFetch } from '@sveltejs/kit';
 import { env as privateEnv } from '$env/dynamic/private';
 import { env as publicEnv } from '$env/dynamic/public';
+import { cookieName, getTextDirection } from '$lib/paraglide/runtime';
+import { paraglideMiddleware } from '$lib/paraglide/server';
 import { getMe } from '$lib/services/auth.service';
 import { loadPortalConfig } from '$lib/config/portal-config.service';
 
 const SESSION_COOKIE_NAME = 'session_id';
+const LOCALE_COOKIE_MAX_AGE = 60 * 60 * 24 * 365;
 
-export const handle: Handle = async ({ event, resolve }) => {
-	const sessionId = event.cookies.get(SESSION_COOKIE_NAME);
+export const handle: Handle = ({ event, resolve }) =>
+	paraglideMiddleware(event.request, async ({ request, locale }) => {
+		event.locals.locale = locale;
 
-	if (sessionId) {
-		const result = await getMe(event.fetch, sessionId);
-		event.locals.user = result.ok ? result.data : null;
-	} else {
-		event.locals.user = null;
-	}
+		// O SSR resolve o idioma (cookie ou Accept-Language). Gravamos o resultado
+		// no cookie do Paraglide para o cliente partir do mesmo locale, evitando
+		// flash/hidratação divergente quando navigator.languages difere.
+		if (event.cookies.get(cookieName) !== locale) {
+			event.cookies.set(cookieName, locale, {
+				path: '/',
+				maxAge: LOCALE_COOKIE_MAX_AGE,
+				sameSite: 'lax',
+				secure: event.url.protocol === 'https:',
+				// O Paraglide lê o locale no browser via document.cookie.
+				httpOnly: false
+			});
+		}
 
-	event.locals.portalConfig = await loadPortalConfig(event.fetch);
-	return resolve(event);
-};
+		const sessionId = event.cookies.get(SESSION_COOKIE_NAME);
+
+		if (sessionId) {
+			const result = await getMe(event.fetch, sessionId);
+			event.locals.user = result.ok ? result.data : null;
+		} else {
+			event.locals.user = null;
+		}
+
+		event.locals.portalConfig = await loadPortalConfig(event.fetch);
+
+		return resolve(
+			{ ...event, request },
+			{
+				transformPageChunk: ({ html }) =>
+					html.replace('%lang%', locale).replace('%dir%', getTextDirection(locale))
+			}
+		);
+	});
 
 // O fetch do load encaminha cookie apenas para o mesmo host ou subdomínio do app.
 // Em topologias de domínios irmãos (app.x.com → api.x.com), completamos a lacuna.
