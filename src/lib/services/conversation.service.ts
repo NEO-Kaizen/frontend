@@ -392,8 +392,22 @@ export function applyMessage(
 	return mergeMessages(current, [message]);
 }
 
+export function findReference(
+	catalog: readonly ConversationReference[],
+	reference: ConversationReferenceRequest
+): ConversationReference | null {
+	return (
+		catalog.find((item) => item.type === reference.type && item.targetId === reference.targetId) ??
+		null
+	);
+}
+
 export function toReferenceRequest(reference: ConversationReference): ConversationReferenceRequest {
 	return { type: reference.type, targetId: reference.targetId };
+}
+
+export function referenceKey(reference: ConversationReferenceRequest): string {
+	return `${reference.type}:${reference.targetId}`;
 }
 
 export function describeReceipt(receipt: ConversationReceipt | null): string | null {

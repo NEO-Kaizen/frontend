@@ -7,9 +7,17 @@
 		CONVERSATION_FORMATS_LABEL,
 		CONVERSATION_MAX_ATTACHMENTS,
 		CONVERSATION_MAX_MESSAGE_LENGTH,
+		CONVERSATION_MAX_REFERENCES,
 		resolveConversationFileMime,
-		type ConversationMessage
+		type ConversationMessage,
+		type ConversationReference,
+		type ConversationReferenceRequest
 	} from '$lib/types/conversation';
+	import {
+		findReference,
+		referenceKey,
+		toReferenceRequest
+	} from '$lib/services/conversation.service';
 	import { validateConversationAttachmentSelection } from '$lib/services/conversation-attachments';
 	import type { Result } from '$lib/types/result';
 
@@ -19,6 +27,7 @@
 		isSending?: boolean;
 		serverError?: string | null;
 		placeholder?: string;
+		catalog?: ConversationReference[];
 		onSend?: (draft: MessageDraft) => Promise<Result<ConversationMessage>>;
 		onTyping?: () => void;
 	}
@@ -28,17 +37,24 @@
 		disabledReason = '',
 		isSending = false,
 		serverError = null,
-		placeholder = 'Escreva uma Mensagem…',
+		placeholder = 'Use # para referenciar detalhes da solicitação.',
+		catalog = [],
 		onSend,
 		onTyping
 	}: Props = $props();
 
 	let content = $state('');
 	let attachments = $state<File[]>([]);
+	let references = $state<ConversationReferenceRequest[]>([]);
 	let selectionErrors = $state<{ fileName: string; message: string }[]>([]);
 	let localError = $state<string | null>(null);
 	let textarea = $state<HTMLTextAreaElement | null>(null);
 	let fileInput = $state<HTMLInputElement | null>(null);
+	let pickerOpen = $state(false);
+	let referenceQuery = $state('');
+	let highlightedIndex = $state(0);
+	let hashStart = $state(0);
+	let hashEnd = $state(0);
 
 	const remaining = $derived(CONVERSATION_MAX_MESSAGE_LENGTH - content.length);
 	const totalBytes = $derived(attachments.reduce((sum, file) => sum + file.size, 0));
@@ -47,10 +63,79 @@
 	);
 	const errorMessage = $derived(localError ?? serverError);
 	const remainingSlots = $derived(CONVERSATION_MAX_ATTACHMENTS - attachments.length);
+	const selectedReferenceKeys = $derived(new Set(references.map(referenceKey)));
+	const filteredCatalog = $derived.by(() => {
+		const query = referenceQuery.trim().toLowerCase();
+
+		return catalog
+			.filter((reference) => reference.available)
+			.map((reference) => ({
+				reference,
+				rank: query && reference.name.toLowerCase().includes(query) ? 0 : 1
+			}))
+			.filter(
+				(entry) =>
+					!query || entry.rank === 0 || (entry.reference.value ?? '').toLowerCase().includes(query)
+			)
+			.sort((a, b) => a.rank - b.rank)
+			.slice(0, 8)
+			.map((entry) => entry.reference);
+	});
 
 	function handleInput(): void {
 		localError = null;
 		onTyping?.();
+		detectReferenceTrigger();
+	}
+
+	function detectReferenceTrigger(): void {
+		const cursor = textarea?.selectionStart ?? content.length;
+		const beforeCursor = content.slice(0, cursor);
+		const match = /#([^\s#]*)$/.exec(beforeCursor);
+
+		if (!match) {
+			pickerOpen = false;
+			return;
+		}
+
+		hashStart = cursor - match[0].length;
+		hashEnd = cursor;
+		referenceQuery = match[1] ?? '';
+		highlightedIndex = 0;
+		pickerOpen = true;
+	}
+
+	function selectReference(reference: ConversationReference): void {
+		const request = toReferenceRequest(reference);
+		const key = referenceKey(request);
+
+		if (!selectedReferenceKeys.has(key)) {
+			if (references.length >= CONVERSATION_MAX_REFERENCES) {
+				localError = `Use no máximo ${CONVERSATION_MAX_REFERENCES} Referências por Mensagem.`;
+				return;
+			}
+			references = [...references, request];
+		}
+
+		// Remove o `#consulta` que abriu o seletor e reposiciona o cursor.
+		const before = content.slice(0, hashStart);
+		const after = content.slice(hashEnd);
+		content = `${before}${after}`;
+		pickerOpen = false;
+		referenceQuery = '';
+
+		void Promise.resolve().then(() => {
+			textarea?.focus();
+			const position = before.length;
+			textarea?.setSelectionRange(position, position);
+		});
+	}
+
+	function removeReference(reference: ConversationReferenceRequest): void {
+		references = references.filter(
+			(candidate) =>
+				!(candidate.type === reference.type && candidate.targetId === reference.targetId)
+		);
 	}
 
 	function openFilePicker(): void {
@@ -88,14 +173,16 @@
 		localError = null;
 		const result = await onSend({
 			content,
-			references: [],
+			references,
 			attachments
 		});
 
 		if (result.ok) {
 			content = '';
 			attachments = [];
+			references = [];
 			selectionErrors = [];
+			pickerOpen = false;
 			textarea?.focus();
 			return;
 		}
@@ -104,6 +191,33 @@
 	}
 
 	function handleKeydown(event: KeyboardEvent): void {
+		if (pickerOpen) {
+			if (event.key === 'Escape') {
+				event.preventDefault();
+				pickerOpen = false;
+				return;
+			}
+			if (filteredCatalog.length > 0) {
+				if (event.key === 'ArrowDown') {
+					event.preventDefault();
+					highlightedIndex = (highlightedIndex + 1) % filteredCatalog.length;
+					return;
+				}
+				if (event.key === 'ArrowUp') {
+					event.preventDefault();
+					highlightedIndex =
+						(highlightedIndex - 1 + filteredCatalog.length) % filteredCatalog.length;
+					return;
+				}
+				if (event.key === 'Enter') {
+					event.preventDefault();
+					const reference = filteredCatalog[highlightedIndex];
+					if (reference) selectReference(reference);
+					return;
+				}
+			}
+		}
+
 		if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
 			event.preventDefault();
 			void send();
@@ -120,21 +234,81 @@
 	}}
 >
 	<label class="sr-only" for="conversation-composer">Mensagem da Conversa</label>
-	<textarea
-		id="conversation-composer"
-		bind:this={textarea}
-		bind:value={content}
-		maxlength={CONVERSATION_MAX_MESSAGE_LENGTH}
-		{disabled}
-		{placeholder}
-		rows="3"
-		oninput={handleInput}
-		onkeydown={handleKeydown}
-		aria-describedby={disabled && disabledReason ? 'conversation-composer-reason' : undefined}
-	></textarea>
+	<div class="composer-input">
+		<textarea
+			id="conversation-composer"
+			bind:this={textarea}
+			bind:value={content}
+			maxlength={CONVERSATION_MAX_MESSAGE_LENGTH}
+			{disabled}
+			{placeholder}
+			rows="3"
+			oninput={handleInput}
+			onkeydown={handleKeydown}
+			aria-describedby={disabled && disabledReason ? 'conversation-composer-reason' : undefined}
+			aria-autocomplete="list"
+			aria-activedescendant={pickerOpen && filteredCatalog[highlightedIndex]
+				? `conversation-reference-${highlightedIndex}`
+				: undefined}></textarea>
+
+		{#if pickerOpen && !disabled}
+			<div
+				class="reference-picker"
+				id="conversation-reference-list"
+				role="listbox"
+				aria-label="Referências da solicitação"
+			>
+				{#if filteredCatalog.length === 0}
+					<p class="reference-empty">Nenhum detalhe encontrado para “{referenceQuery}”.</p>
+				{:else}
+					{#each filteredCatalog as reference, index (referenceKey(reference))}
+						<button
+							type="button"
+							id={`conversation-reference-${index}`}
+							role="option"
+							aria-selected={index === highlightedIndex}
+							class="reference-option"
+							class:highlighted={index === highlightedIndex}
+							onmousedown={(event) => {
+								event.preventDefault();
+								selectReference(reference);
+							}}
+						>
+							<span class="reference-option-name"># {reference.name}</span>
+							{#if reference.value}
+								<span class="reference-option-value">{reference.value}</span>
+							{/if}
+						</button>
+					{/each}
+				{/if}
+			</div>
+		{/if}
+	</div>
 
 	{#if disabled && disabledReason}
 		<p id="conversation-composer-reason" class="composer-reason">{disabledReason}</p>
+	{/if}
+
+	{#if references.length > 0}
+		<ul class="selected-references" aria-label="Referências selecionadas">
+			{#each references as reference (referenceKey(reference))}
+				{@const catalogItem = findReference(catalog, reference)}
+				<li class="selected-reference">
+					<span># {catalogItem?.name ?? reference.targetId}</span>
+					{#if catalogItem?.value}
+						<span class="selected-reference-value">{catalogItem.value}</span>
+					{/if}
+					<button
+						type="button"
+						class="remove-reference"
+						onclick={() => removeReference(reference)}
+						aria-label={`Remover referência ${catalogItem?.name ?? reference.targetId}`}
+					>
+						<Icon iconName="close" iconSize="sm" />
+					</button>
+				</li>
+			{/each}
+		</ul>
 	{/if}
 
 	{#if attachments.length > 0}
@@ -230,6 +404,111 @@
 		gap: 8px;
 		border-top: 1px solid var(--border-color);
 		padding-top: var(--spacing-md);
+	}
+
+	.composer-input {
+		position: relative;
+	}
+
+	.reference-picker {
+		position: absolute;
+		z-index: 20;
+		left: 0;
+		right: 0;
+		bottom: calc(100% + 4px);
+		max-height: 220px;
+		overflow-y: auto;
+		padding: 4px;
+		border: 1px solid var(--border-color);
+		border-radius: var(--radius-sm);
+		background: var(--white);
+		box-shadow: var(--regular-shadow);
+	}
+
+	.reference-option {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 8px;
+		width: 100%;
+		border: none;
+		background: none;
+		border-radius: var(--radius-sm);
+		padding: 7px 8px;
+		font-family: var(--font-inter);
+		font-size: 13px;
+		text-align: left;
+		cursor: pointer;
+		color: var(--black);
+	}
+
+	.reference-option.highlighted,
+	.reference-option:hover {
+		background: var(--tint);
+	}
+
+	.reference-option-name {
+		font-weight: 600;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.reference-option-value {
+		color: var(--gray);
+		font-size: 11px;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		max-width: 45%;
+	}
+
+	.reference-empty {
+		margin: 0;
+		padding: 8px;
+		font-family: var(--font-inter);
+		font-size: 12px;
+		color: var(--gray);
+	}
+
+	.selected-references {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+		list-style: none;
+		margin: 0;
+		padding: 0;
+	}
+
+	.selected-reference {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		padding: 3px 6px 3px 9px;
+		border: 1px solid var(--border-color);
+		border-radius: 999px;
+		background: var(--surface);
+		color: var(--secondary-color);
+		font-family: var(--font-inter);
+		font-size: 12px;
+	}
+
+	.selected-reference-value {
+		color: var(--gray);
+		font-size: 11px;
+		max-width: 160px;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.remove-reference {
+		display: inline-flex;
+		border: none;
+		background: none;
+		color: var(--gray);
+		cursor: pointer;
+		padding: 0;
 	}
 
 	.composer textarea {

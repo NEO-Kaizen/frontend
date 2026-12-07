@@ -25,6 +25,7 @@
 		isMessageEditable,
 		formatConversationBytes,
 		isMessageModeratable,
+		referenceKey,
 		toReferenceRequest,
 		type MessageDraft,
 		type MessagePermissions
@@ -262,7 +263,11 @@
 
 		const draft: MessageDraft = {
 			content: editContent,
-			references: editingMessage.references.map(toReferenceRequest),
+			// Referências cujo alvo sumiu não podem ser reenviadas: o backend as
+			// recusaria e impediria até a correção do texto.
+			references: editingMessage.references
+				.filter((reference) => reference.available)
+				.map(toReferenceRequest),
 			attachments: editAttachments
 		};
 		const result = await conversation.editMessage(editingMessage.id, draft, editRemovedIds);
@@ -381,6 +386,22 @@
 				maxlength={CONVERSATION_MAX_MESSAGE_LENGTH}
 				rows="3"></textarea>
 
+			{#if editingMessage.references.length > 0}
+				<ul class="edit-references" aria-label="Referências atuais">
+					{#each editingMessage.references as reference (referenceKey(reference))}
+						<li class:unavailable={!reference.available}>
+							<span># {reference.name}</span>
+							{#if reference.value}
+								<span class="file-meta">{reference.value}</span>
+							{/if}
+							{#if !reference.available}
+								<span class="file-meta">Será removida ao salvar.</span>
+							{/if}
+						</li>
+					{/each}
+				</ul>
+			{/if}
+
 			{#if editingMessage.attachments.length > 0}
 				<ul class="edit-attachments" aria-label="Anexos atuais">
 					{#each editingMessage.attachments as attachment (attachment.id)}
@@ -468,6 +489,7 @@
 			disabled={!canSendMessage}
 			disabledReason={composerDisabledReason}
 			isSending={conversation.isSending}
+			catalog={conversation.catalog}
 			onSend={handleSend}
 		/>
 	{/if}
@@ -567,6 +589,7 @@
 		gap: var(--spacing-sm);
 	}
 
+	.edit-references,
 	.edit-attachments {
 		display: flex;
 		flex-direction: column;
@@ -574,6 +597,19 @@
 		list-style: none;
 		margin: 0;
 		padding: 0;
+	}
+
+	.edit-references li {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		font-family: var(--font-inter);
+		font-size: 12px;
+		color: var(--secondary-color);
+	}
+
+	.edit-references li.unavailable {
+		color: var(--gray);
 	}
 
 	.edit-attachments li {

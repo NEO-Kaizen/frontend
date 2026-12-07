@@ -230,6 +230,104 @@ test.describe('RF21 — Conversa no acompanhamento', () => {
 		await expect(page.getByText(editedText)).toHaveCount(0);
 	});
 
+	test('#308 referencia um detalhe no compositor e navega pelo chip', async ({ page }) => {
+		await withResponsibleApi(async (api) => {
+			const unlock = await api.patch(`/requests/${PROTOCOLS.requester}/conversation/response`, {
+				data: { unlocked: true }
+			});
+			expect(unlock.ok()).toBeTruthy();
+		});
+
+		await loginOnPage(page, 'requester');
+		await page.goto(`/acompanhar/${PROTOCOLS.requester}`);
+		await page.getByRole('tab', { name: /Conversa/ }).click();
+
+		const marker = `E2E campo ${Date.now()}`;
+		const composer = page.getByLabel('Mensagem da Conversa');
+		await composer.fill(`Veja ${marker} #Cat`);
+		await expect(page.getByRole('listbox', { name: 'Referências da solicitação' })).toBeVisible();
+		await page.getByRole('option', { name: /Categoria/ }).click();
+
+		await expect(
+			page.locator('.selected-reference').filter({ hasText: 'Categoria' })
+		).toContainText('Automação');
+		await page.getByRole('button', { name: 'Enviar' }).click();
+
+		const sentMessage = page
+			.locator('[data-testid^="conversation-message-"]')
+			.filter({ hasText: marker });
+		await expect(sentMessage).toBeVisible();
+		await expect(sentMessage.getByText('# Categoria')).toBeVisible();
+
+		await sentMessage.getByRole('button', { name: /Categoria/ }).click();
+		await expect(page.getByRole('tab', { name: /Solicitação/ })).toHaveAttribute(
+			'aria-selected',
+			'true'
+		);
+		await expect(page.locator('#tracking-demand')).toHaveClass(/conversation-highlight/);
+	});
+
+	test('#308 referência de Pendência abre a aba e rola até o item', async ({ page }) => {
+		await withResponsibleApi(async (api) => {
+			const unlock = await api.patch(`/requests/${PROTOCOLS.requester}/conversation/response`, {
+				data: { unlocked: true }
+			});
+			expect(unlock.ok()).toBeTruthy();
+		});
+
+		await loginOnPage(page, 'requester');
+		await page.goto(`/acompanhar/${PROTOCOLS.requester}`);
+		await page.getByRole('tab', { name: /Conversa/ }).click();
+
+		const marker = `E2E pendência ${Date.now()}`;
+		const composer = page.getByLabel('Mensagem da Conversa');
+		await composer.fill(`Veja ${marker} #Pend`);
+		await page.getByRole('option', { name: /Pendência/ }).click();
+		await page.getByRole('button', { name: 'Enviar' }).click();
+
+		const sentMessage = page
+			.locator('[data-testid^="conversation-message-"]')
+			.filter({ hasText: marker });
+		await sentMessage.getByRole('button', { name: /Pendência/ }).click();
+
+		await expect(page.getByRole('tab', { name: /Pendências/ })).toHaveAttribute(
+			'aria-selected',
+			'true'
+		);
+		const item = page.locator('[data-pendency-item-id="00000000-0000-4000-8000-000000000099"]');
+		await expect(item).toBeVisible();
+		await expect(item).toHaveClass(/conversation-highlight/);
+	});
+
+	test('#308 referência de anexo baixa o arquivo original', async ({ page }) => {
+		await withResponsibleApi(async (api) => {
+			const unlock = await api.patch(`/requests/${PROTOCOLS.requester}/conversation/response`, {
+				data: { unlocked: true }
+			});
+			expect(unlock.ok()).toBeTruthy();
+		});
+
+		await loginOnPage(page, 'requester');
+		await page.goto(`/acompanhar/${PROTOCOLS.requester}`);
+		await page.getByRole('tab', { name: /Conversa/ }).click();
+
+		const marker = `E2E anexo ${Date.now()}`;
+		const composer = page.getByLabel('Mensagem da Conversa');
+		await composer.fill(`Veja ${marker} #fluxo_atual`);
+		await expect(page.getByRole('option', { name: /fluxo_atual\.pdf/ })).toBeVisible();
+		await page.keyboard.press('Enter');
+		await page.getByRole('button', { name: 'Enviar' }).click();
+
+		const sentMessage = page
+			.locator('[data-testid^="conversation-message-"]')
+			.filter({ hasText: marker });
+		const downloadPromise = page.waitForEvent('download');
+		await sentMessage.getByRole('button', { name: /fluxo_atual\.pdf/ }).click();
+		const download = await downloadPromise;
+
+		expect(download.suggestedFilename()).toBe('fluxo_atual.pdf');
+	});
+
 	test('#307 rejeita formato fora da allowlist antes do upload', async ({ page }) => {
 		await withResponsibleApi(async (api) => {
 			const unlock = await api.patch(`/requests/${PROTOCOLS.requester}/conversation/response`, {

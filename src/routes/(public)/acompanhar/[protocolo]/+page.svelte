@@ -22,12 +22,18 @@
 	import { getRelatedTrackingRequests } from '$lib/services/tracking-duplicates.service';
 	import type { DuplicateAlertItem } from '$lib/types/duplicate';
 	import { toastState } from '$lib/states/toast.svelte';
+	import type { ConversationReference } from '$lib/types/conversation';
 	import type {
 		DetailsState,
 		RequesterIdentity,
 		TrackingAccessState,
 		TrackingDetailsResponse
 	} from '$lib/types/requester-tracking';
+	import {
+		conversationSectionForReference,
+		focusConversationSection,
+		focusPendencyItem
+	} from '$lib/utils/conversation-navigation';
 	import { formatDate, formatDateTime } from '$lib/utils/dates';
 	import { has } from '$lib/utils/permission-checks';
 	import { isClosingStatus, statusThemeVars } from '$lib/utils/status';
@@ -354,6 +360,19 @@
 		activeTab = tab;
 	}
 
+	function handleConversationReference(reference: ConversationReference): void {
+		if (reference.type === 'pendency') {
+			activeTab = 'pendencias';
+			void focusPendencyItem(reference.targetId);
+			return;
+		}
+
+		activeTab = 'solicitacao';
+		void focusConversationSection(
+			conversationSectionForReference(reference, tracking?.mode ?? null)
+		);
+	}
+
 	function handleTabKeydown(event: KeyboardEvent, tab: TrackingTabId): void {
 		const tabs: TrackingTabId[] = viaSession
 			? ['solicitacao', 'pendencias', 'conversa']
@@ -449,7 +468,7 @@
 	{@const current = view}
 	{@const statusStyle = statusThemeVars(details.status, statuses)}
 	<div class="tracking-page">
-		<div class="tracking-header">
+		<div class="tracking-header" id="tracking-header">
 			<div class="header-left">
 				<span class="badge-active">{badgeLabel}</span>
 				<h1 bind:this={heading} tabindex="-1">{details.demand.title}</h1>
@@ -526,7 +545,7 @@
 		</div>
 
 		{#if details.meeting}
-			<div class="meeting-card">
+			<div class="meeting-card" id="tracking-meeting">
 				<div class="meeting-left">
 					<div class="icon-square">
 						<Icon iconName="calendarCheck" iconSize="md" />
@@ -641,6 +660,7 @@
 					canReply={has('conversation:reply', user)}
 					canModerate={false}
 					canMarkRead={false}
+					onReferenceClick={handleConversationReference}
 				/>
 			{/if}
 		</div>

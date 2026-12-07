@@ -204,7 +204,12 @@
 	}
 </script>
 
-<article class="pendency-card" data-status={batchStatus} aria-label="Pendência solicitada">
+<article
+	class="pendency-card"
+	data-status={batchStatus}
+	data-pendency-item-ids={batch.items.map((item) => item.id).join(' ')}
+	aria-label="Pendência solicitada"
+>
 	<header class="pendency-header">
 		<button
 			type="button"
