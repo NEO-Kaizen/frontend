@@ -18,6 +18,7 @@ export const iconDictionary = {
 	logout: 'logout',
 	menu: 'menu',
 	notifications: 'notifications',
+	chat: 'chat',
 	help: 'help',
 	settings: 'settings',
 	filter: 'filter_alt',
