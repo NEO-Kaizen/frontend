@@ -7,25 +7,17 @@
 		description?: string;
 		nameError?: string;
 		disabled?: boolean;
-		showDuplicateHelper?: boolean;
 	}
 
 	let {
 		name = $bindable(''),
 		description = $bindable(''),
 		nameError = '',
-		disabled = false,
-		showDuplicateHelper = false
+		disabled = false
 	}: Props = $props();
 </script>
 
 <div class="identity-fields">
-	{#if showDuplicateHelper}
-		<p class="helper">
-			A cópia herda a composição e as flags do perfil de origem; você pode alterar o nome e a
-			descrição.
-		</p>
-	{/if}
 	<div class="form-row">
 		<Input
 			label="Nome do perfil *"
@@ -76,11 +68,6 @@
 	.field textarea:focus {
 		outline: 2px solid var(--secondary-color);
 		outline-offset: 1px;
-	}
-	.helper {
-		margin: 0;
-		color: var(--gray);
-		font: var(--paragrafo);
 	}
 	@media (max-width: 620px) {
 		.form-row {

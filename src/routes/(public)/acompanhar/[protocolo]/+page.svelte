@@ -19,6 +19,8 @@
 	} from '$lib/services/requester-tracking.service';
 	import { countUnreadRequesterItems } from '$lib/services/pendency.service';
 	import { updateRequesterRequest } from '$lib/services/request.service';
+	import { getRelatedTrackingRequests } from '$lib/services/tracking-duplicates.service';
+	import type { DuplicateAlertItem } from '$lib/types/duplicate';
 	import { toastState } from '$lib/states/toast.svelte';
 	import type {
 		DetailsState,
@@ -32,6 +34,7 @@
 	import PublicValidationForm from './components/PublicValidationForm.svelte';
 	import RequestOperationModal from './components/RequestOperationModal.svelte';
 	import RequesterDetails from './components/RequesterDetails.svelte';
+	import RelatedTrackingRequests from './components/RelatedTrackingRequests.svelte';
 	import RequesterPendencies from './components/RequesterPendencies.svelte';
 	import {
 		applyRequesterFieldChange,
@@ -74,6 +77,8 @@
 	let notFound = $state(false);
 	let identity = $state<RequesterIdentity | null>(null);
 	let unreadCount = $state(0);
+	let relatedItems = $state<DuplicateAlertItem[]>([]);
+	let relatedRequestVersion = 0;
 	let isRefreshingDetails = $state(false);
 	let requiresRevalidation = $state(false);
 	let refreshError = $state<string | null>(null);
@@ -196,8 +201,15 @@
 		activeTab === 'solicitacao' ? 'tracking-tab-solicitacao' : 'tracking-tab-pendencias'
 	);
 
+	function resetRelatedItems(): void {
+		// Invalida respostas antigas ao trocar a identidade ou recarregar a página.
+		relatedRequestVersion += 1;
+		relatedItems = [];
+	}
+
 	async function loadDetails(current: TrackingView, silent = false): Promise<void> {
 		if (!isCurrentView(current)) return;
+		resetRelatedItems();
 		const requesterIdentity = identity;
 		if (!current.viaSession && !requesterIdentity) return;
 
@@ -247,6 +259,15 @@
 		)
 			confirmation = null;
 		void refreshUnread(current, version);
+		// Não aguarda a consulta de duplicidades: o acompanhamento já está disponível.
+		void refreshRelatedItems(requesterIdentity);
+	}
+
+	async function refreshRelatedItems(verifiedIdentity: RequesterIdentity | null): Promise<void> {
+		const currentVersion = ++relatedRequestVersion;
+		const items = await getRelatedTrackingRequests(protocol, verifiedIdentity);
+		if (currentVersion !== relatedRequestVersion || accessState !== 'authorized') return;
+		relatedItems = items;
 	}
 
 	async function refreshUnread(current: TrackingView, version: number): Promise<void> {
@@ -285,6 +306,7 @@
 		requiresRevalidation = false;
 		refreshError = null;
 		unreadCount = 0;
+		resetRelatedItems();
 		notFound = status === 404;
 		detailsError = message;
 		detailsErrorStatus = status;
@@ -631,7 +653,9 @@
 
 	onDestroy(() => {
 		clearSaveSuccess();
+		resetRelatedItems();
 		view = null;
+		// A identidade pública morre com a página (saída/troca de protocolo).
 		clearRequesterIdentity();
 	});
 </script>
@@ -860,6 +884,7 @@
 					{isSaving}
 					{hasUnsavedChanges}
 				/>
+				<RelatedTrackingRequests relatedRequests={relatedItems} />
 			{:else}
 				<RequesterPendencies
 					{protocol}

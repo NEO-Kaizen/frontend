@@ -8,6 +8,7 @@ import type {
 	ProfileUpdateInput
 } from '$lib/types/profile';
 import { canGrantCustody } from '$lib/utils/permission-checks';
+import { profileDisplayName } from '$lib/utils/profile-labels';
 import { PROFILE_DESCRIPTION_MAX_LENGTH, PROFILE_NAME_MAX_LENGTH } from '$lib/utils/validations';
 import { permissionDescription, permissionLabel, resourceLabel } from './permission-ui';
 
@@ -329,7 +330,9 @@ export function updateProfilePayload({
 	isAssignableMapping
 }: ProfileUpdatePayloadInput): ProfileUpdateInput {
 	const payload: ProfileUpdateInput = {};
-	if (name.trim() !== (profile?.name ?? '')) payload.name = name.trim();
+	// A comparação usa o nome de exibição: um nome legado normalizado (ex.:
+	// "Admin Root") não deve gerar um PATCH implícito só por abrir o editor.
+	if (name.trim() !== (profile ? profileDisplayName(profile) : '')) payload.name = name.trim();
 	if (description.trim() !== (profile?.description ?? '')) {
 		payload.description = description.trim() || null;
 	}

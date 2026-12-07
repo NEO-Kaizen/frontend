@@ -38,7 +38,7 @@ const owner: SessionUser = {
 	name: 'Pessoa fictícia',
 	email: 'solicitante@example.invalid',
 	avatarUrl: null,
-	role: 'Solicitante',
+	profile: { id: '1', name: 'Solicitante', isRoot: false },
 	isRoot: false,
 	mustChangePassword: false,
 	permissions: [{ key: 'request:track', custody: 'own' }]

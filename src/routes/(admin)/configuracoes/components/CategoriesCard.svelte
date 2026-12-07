@@ -2,6 +2,7 @@
 	import { page } from '$app/state';
 	import Button from '$lib/components/Button.svelte';
 	import Icon from '$lib/components/Icon.svelte';
+	import InfoTip from '$lib/components/InfoTip.svelte';
 	import ToggleButton from '$lib/components/ToggleButton.svelte';
 	import { DEFAULT_PORTAL_CONFIG } from '$lib/config/portal-defaults';
 	import { isPortalConfigLoadBlocked } from '$lib/config/portal-config-load';
@@ -96,14 +97,21 @@
 
 	function addCategory() {
 		setCategories([
-			{ id: nextId(section.draft.categories), name: '', description: '', isActive: true },
+			{
+				id: nextId(section.draft.categories),
+				name: '',
+				description: '',
+				isActive: true,
+				// Categoria nova nasce fora do corpus de duplicidade (regra #212).
+				isPubliclyListable: false
+			},
 			...section.draft.categories
 		]);
 	}
 
 	function updateCategory(
 		id: number,
-		patch: Partial<Pick<PortalCategory, 'name' | 'description' | 'isActive'>>
+		patch: Partial<Pick<PortalCategory, 'name' | 'description' | 'isActive' | 'isPubliclyListable'>>
 	) {
 		setCategories(replaceById<PortalCategory>(section.draft.categories, id, patch));
 	}
@@ -312,6 +320,15 @@
 						<th scope="col" class="col-name">Nome da categoria</th>
 						<th scope="col" class="col-description">Descrição</th>
 						<th scope="col" class="col-status">Status</th>
+						<th scope="col" class="col-duplicates">
+							<span class="th-with-tip">
+								Duplicidade
+								<InfoTip
+									label="Sobre a coluna Duplicidade"
+									text="Quando incluída, as Solicitações desta Categoria podem aparecer no Alerta de duplicidade. Categoria nova começa fora do corpus."
+								/>
+							</span>
+						</th>
 					</tr>
 				</thead>
 				<tbody>
@@ -435,6 +452,28 @@
 									{category.isActive ? 'Ativa' : 'Inativa'}
 								</button>
 							</td>
+							<td class="col-duplicates">
+								<button
+									type="button"
+									class="badge badge-toggle {category.isPubliclyListable
+										? 'badge-active'
+										: 'badge-inactive'}"
+									aria-pressed={category.isPubliclyListable}
+									aria-label={category.isPubliclyListable
+										? `Remover ${category.name} do corpus de duplicidade`
+										: `Incluir ${category.name} no corpus de duplicidade`}
+									title={category.isPubliclyListable
+										? 'Remover do corpus de duplicidade'
+										: 'Incluir no corpus de duplicidade'}
+									disabled={section.saving || readOnly}
+									onclick={() =>
+										updateCategory(category.id, {
+											isPubliclyListable: !category.isPubliclyListable
+										})}
+								>
+									{category.isPubliclyListable ? 'No corpus' : 'Fora'}
+								</button>
+							</td>
 						</tr>
 					{/each}
 				</tbody>
@@ -515,12 +554,12 @@
 	}
 
 	.col-name {
-		width: 32%;
+		width: 28%;
 	}
 
 	.col-description {
 		position: relative;
-		width: 52%;
+		width: 40%;
 		max-width: 0;
 		overflow: visible;
 		text-align: center;
@@ -554,8 +593,19 @@
 	}
 
 	.col-status {
-		width: 16%;
+		width: 14%;
 		text-align: center;
+	}
+
+	.col-duplicates {
+		width: 18%;
+		text-align: center;
+	}
+
+	.th-with-tip {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--spacing-xs);
 	}
 
 	.name-field {

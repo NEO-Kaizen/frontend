@@ -3,6 +3,7 @@ import { getInternalRequestMock } from './requests.mock';
 import { ApiError } from '$lib/types/result';
 import { can } from '$lib/utils/permission-checks';
 import type { ProfileReference, ProfileSnapshot } from '$lib/types/profile';
+import { BASE_PROFILE_IDS, VISUALIZADOR_PROFILE } from './profile-seed.mock';
 import {
 	INTERNAL_NOTE_PAGE_DEFAULT,
 	INTERNAL_NOTE_PAGE_MAX,
@@ -26,31 +27,18 @@ const EVENT_RANK = 1;
 let nextInternalNoteId = 3;
 
 const PROFILE_REFERENCES = {
-	solicitante: { id: '1', name: 'Solicitante' },
-	analista: { id: '2', name: 'Analista' },
-	gestor: { id: '3', name: 'Gestor' },
-	administrador: { id: '4', name: 'Administrador' },
-	adminRoot: { id: '5', name: 'Admin Root' }
+	analista: { id: BASE_PROFILE_IDS.Analista, name: 'Analista' },
+	administrador: { id: BASE_PROFILE_IDS.Administrador, name: 'Administrador' }
 } as const satisfies Record<string, ProfileReference>;
 
 const LEGACY_PROFILE: ProfileSnapshot = { id: null, name: 'Analista' };
 
-// Snapshot histórico de exibição: `SessionUser` expõe `role` apenas como
-// rótulo. Não é regra de autorização — a checagem de acesso usa `internal_note:*`.
-function profileFromSessionRole(role: string): ProfileReference {
-	switch (role) {
-		case 'Admin Root':
-			return PROFILE_REFERENCES.adminRoot;
-		case 'Administrador':
-			return PROFILE_REFERENCES.administrador;
-		case 'Gestor':
-			return PROFILE_REFERENCES.gestor;
-		case 'Analista':
-			return PROFILE_REFERENCES.analista;
-		default:
-			return PROFILE_REFERENCES.solicitante;
-	}
-}
+// Snapshot histórico: notas antigas conservam o rótulo da época da criação.
+// O id é estável; apenas o nome da época (`Gestor`) é preservado.
+const PROFILE_SNAPSHOT_BEFORE_VISUALIZADOR_RENAME: ProfileSnapshot = {
+	id: VISUALIZADOR_PROFILE.id,
+	name: 'Gestor'
+};
 
 type InternalNoteAccessKey = 'internal_note:read' | 'internal_note:write';
 
@@ -141,7 +129,11 @@ const timelineStore = new Map<string, TimelineItem[]>([
 				id: '2',
 				content: 'A área responsável foi acionada e deve retornar até o fim do dia.',
 				createdAt: '2026-09-18T16:20:00.000Z',
-				author: { id: '2', name: 'Marcos Lima', profile: PROFILE_REFERENCES.gestor }
+				author: {
+					id: '2',
+					name: 'Marcos Lima',
+					profile: PROFILE_SNAPSHOT_BEFORE_VISUALIZADOR_RENAME
+				}
 			},
 			{
 				type: 'event',
@@ -493,7 +485,7 @@ export async function createInternalNoteMock(
 		author: {
 			id: currentUser.id,
 			name: currentUser.name,
-			profile: profileFromSessionRole(currentUser.role)
+			profile: structuredClone(currentUser.profile)
 		}
 	};
 	const timeline = [...getTimeline(normalized), note].sort(compareAsc);

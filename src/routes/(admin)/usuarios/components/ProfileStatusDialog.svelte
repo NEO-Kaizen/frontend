@@ -3,6 +3,7 @@
 	import Modal from '$lib/components/Modal.svelte';
 	import type { Profile } from '$lib/types/profile';
 	import { profileStatusRestriction } from '$lib/services/profiles/profile-status.service';
+	import { profileDisplayName } from '$lib/utils/profile-labels';
 
 	interface Props {
 		profile: Profile;
@@ -15,6 +16,7 @@
 	let { profile, isChangingStatus, statusError, onclose, onconfirm }: Props = $props();
 
 	const restriction = $derived(profileStatusRestriction(profile, { canEdit: true }));
+	const displayName = $derived(profileDisplayName(profile));
 </script>
 
 <Modal title={profile.isActive ? 'Desativar perfil' : 'Ativar perfil'} {onclose}>
@@ -24,8 +26,8 @@
 		{:else}
 			<p>
 				{profile.isActive
-					? `Ao desativar, "${profile.name}" não poderá ser atribuído a usuários.`
-					: `O perfil "${profile.name}" ficará disponível para atribuição.`}
+					? `Ao desativar, "${displayName}" não poderá ser atribuído a usuários.`
+					: `O perfil "${displayName}" ficará disponível para atribuição.`}
 				Confirmar?
 			</p>
 		{/if}

@@ -122,6 +122,21 @@ export function hasActiveCategory(categories: readonly PortalCategory[]): boolea
 	return categories.some((category) => category.isActive);
 }
 
+// ---- Detecção de duplicidade (RF16) ----
+
+export const MIN_DUPLICATE_WINDOW_MONTHS = 1;
+
+export const MAX_DUPLICATE_WINDOW_MONTHS = 36;
+
+export function isValidDuplicateWindowMonths(value: unknown): value is number {
+	return (
+		typeof value === 'number' &&
+		Number.isInteger(value) &&
+		value >= MIN_DUPLICATE_WINDOW_MONTHS &&
+		value <= MAX_DUPLICATE_WINDOW_MONTHS
+	);
+}
+
 // ---- Status do ciclo de vida (Card 6 / amend v4) ----
 
 export const MAX_STATUSES = 50;

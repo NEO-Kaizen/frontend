@@ -68,7 +68,7 @@ const solicitante: SessionUser = {
 	name: 'Pessoa Fictícia',
 	email: 'pessoa@exemplo.invalid',
 	avatarUrl: null,
-	role: 'Solicitante',
+	profile: { id: '1', name: 'Solicitante', isRoot: false },
 	isRoot: false,
 	mustChangePassword: false,
 	permissions: [{ key: 'request:track', custody: 'own' }]
@@ -77,8 +77,14 @@ const solicitante: SessionUser = {
 const analista: SessionUser = {
 	...solicitante,
 	id: 'usuario-ficticio-2',
-	role: 'Analista',
+	profile: { id: '2', name: 'Analista', isRoot: false },
 	permissions: [{ key: 'queue:read', custody: 'assigned' }]
+};
+
+const visualizador: SessionUser = {
+	...solicitante,
+	id: 'usuario-ficticio-3',
+	profile: { id: '3', name: 'Visualizador', isRoot: false }
 };
 
 const emptyPage = { data: [], page: 1, pageSize: 5, total: 0, totalPages: 0 };
@@ -115,6 +121,14 @@ async function submitSearch(term: string) {
 	await fireEvent.input(searchInput(), { target: { value: term } });
 	await fireEvent.submit(screen.getByRole('search'));
 }
+
+describe('AppTopBar — identidade do Perfil', () => {
+	it('exibe o nome real do Perfil da sessão autenticada', () => {
+		renderTopBar(visualizador);
+
+		expect(screen.getByText('Visualizador')).toBeInTheDocument();
+	});
+});
 
 describe('AppTopBar — busca global', () => {
 	it.each([

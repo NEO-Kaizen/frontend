@@ -1,5 +1,8 @@
-import { loadPortalConfigStrict } from '$lib/config/portal-config.service';
-import { guardAny } from '$lib/services/access.service';
+import {
+	loadDuplicateDetectionStrict,
+	loadPortalConfigStrict
+} from '$lib/config/portal-config.service';
+import { guardAny, hasAny } from '$lib/services/access.service';
 import { PORTAL_ACCESS_KEYS } from '$lib/types/permission';
 import type { PageServerLoad } from './$types';
 
@@ -12,9 +15,23 @@ import type { PageServerLoad } from './$types';
 export const load: PageServerLoad = async ({ locals, url, fetch }) => {
 	guardAny(PORTAL_ACCESS_KEYS, locals.user, url.pathname);
 
-	const result = await loadPortalConfigStrict(fetch);
-	if (result.ok) {
-		return { portalConfig: result.data, portalConfigLoadError: null };
-	}
-	return { portalConfigLoadError: result.error };
+	// A configuração de duplicidade não faz parte da projeção pública. Só é
+	// buscada por quem tem a chave da seção; sem a chave, o card não aparece.
+	const canReadDuplicates = hasAny(['portal_setting:read', 'portal_setting:manage'], locals.user);
+
+	const [result, duplicateResult] = await Promise.all([
+		loadPortalConfigStrict(fetch),
+		canReadDuplicates ? loadDuplicateDetectionStrict(fetch) : Promise.resolve(null)
+	]);
+
+	const portalConfigResult = result.ok
+		? { portalConfig: result.data, portalConfigLoadError: null }
+		: { portalConfigLoadError: result.error };
+
+	return {
+		...portalConfigResult,
+		duplicateDetection: duplicateResult?.ok ? duplicateResult.data : null,
+		duplicateDetectionLoadError:
+			duplicateResult && !duplicateResult.ok ? duplicateResult.error : null
+	};
 };

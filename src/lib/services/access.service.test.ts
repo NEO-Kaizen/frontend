@@ -11,7 +11,7 @@ function user(permissions: Permission[], overrides: Partial<SessionUser> = {}): 
 		name: 'Pessoa Fictícia',
 		email: 'pessoa@exemplo.invalid',
 		avatarUrl: null,
-		role: 'Analista',
+		profile: { id: '2', name: 'Analista', isRoot: false },
 		isRoot: false,
 		mustChangePassword: false,
 		permissions,
@@ -41,7 +41,9 @@ describe('guard — matriz de permissões', () => {
 	});
 
 	it('bloqueia quem não tem queue:read e libera quem tem', () => {
-		const semFila = user([permission('request:track', 'own')], { role: 'Solicitante' });
+		const semFila = user([permission('request:track', 'own')], {
+			profile: { id: '1', name: 'Solicitante', isRoot: false }
+		});
 		const redirect = captureRedirect(() => guard('queue:read', semFila, '/fila'));
 
 		expect(redirect.status).toBe(303);
@@ -89,9 +91,13 @@ describe('guard — matriz de permissões', () => {
 
 	it('resolve a home conforme a permissão mais específica', () => {
 		expect(getHomePath(user([permission('queue:read', 'assigned')]))).toBe('/fila');
-		expect(getHomePath(user([permission('request:track', 'own')], { role: 'Solicitante' }))).toBe(
-			'/acompanhar'
-		);
+		expect(
+			getHomePath(
+				user([permission('request:track', 'own')], {
+					profile: { id: '1', name: 'Solicitante', isRoot: false }
+				})
+			)
+		).toBe('/acompanhar');
 		expect(getHomePath(null)).toBeNull();
 	});
 });
