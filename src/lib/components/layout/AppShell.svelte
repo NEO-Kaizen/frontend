@@ -4,6 +4,7 @@
 	import { tick, type Snippet } from 'svelte';
 
 	import Icon from '$lib/components/Icon.svelte';
+	import NotificationCenter from '$lib/components/NotificationCenter.svelte';
 
 	import AppSidebar from './AppSidebar.svelte';
 
@@ -22,6 +23,16 @@
 	let isSidebarOpen = $state(false);
 	let menuButton = $state<HTMLButtonElement | null>(null);
 
+	let isNotificationCenterOpen = $state(false);
+
+	function toggleNotificationCenter() {
+		isNotificationCenterOpen = !isNotificationCenterOpen;
+	}
+
+	function closeNotificationCenter() {
+		isNotificationCenterOpen = false;
+	}
+
 	function openSidebar() {
 		isSidebarOpen = true;
 	}
@@ -38,13 +49,28 @@
 			closeSidebar();
 		}
 	}
+
+	function handleResize() {
+		if (window.innerWidth > 1024 && isSidebarOpen) {
+			isSidebarOpen = false;
+		}
+	}
 </script>
 
-<svelte:window onkeydown={handleKeydown} />
+<svelte:window onkeydown={handleKeydown} onresize={handleResize} />
 
 <div class="app-shell" class:app-shell--no-sidebar={!showSidebar}>
 	{#if showSidebar}
-		<AppSidebar isOpen={isSidebarOpen} onClose={closeSidebar} />
+		<AppSidebar
+			isOpen={isSidebarOpen}
+			onClose={closeSidebar}
+			{isNotificationCenterOpen}
+			onToggleNotificationCenter={toggleNotificationCenter}
+		/>
+	{/if}
+
+	{#if isNotificationCenterOpen}
+		<NotificationCenter onClose={closeNotificationCenter} />
 	{/if}
 
 	<div class="app-shell__main" inert={isSidebarOpen}>
@@ -127,7 +153,7 @@
 
 	/* Reserva o espaço do trilho fixo da sidebar. A expansão por hover
 	   sobrepõe o conteúdo sem deslocá-lo. */
-	@media (min-width: 1025px) {
+	@media (hover: hover) and (min-width: 1025px) {
 		.app-shell:not(.app-shell--no-sidebar) {
 			padding-left: 76px;
 		}

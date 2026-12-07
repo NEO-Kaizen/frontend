@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
+	import { afterNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { onMount, tick } from 'svelte';
@@ -14,13 +14,22 @@
 	import { getThemeMode, toggleTheme } from '$lib/states/theme.svelte';
 	import type { IconName } from '$lib/types/icons';
 	import { resolveApiAssetUrl } from '$lib/utils/api-assets';
+	import { profileDisplayName } from '$lib/utils/profile-labels';
+	import { isProtocol } from '$lib/utils/validations';
 
 	interface Props {
 		isOpen?: boolean;
 		onClose?: () => void;
+		isNotificationCenterOpen?: boolean;
+		onToggleNotificationCenter?: () => void;
 	}
 
-	let { isOpen = false, onClose }: Props = $props();
+	let {
+		isOpen = false,
+		onClose,
+		isNotificationCenterOpen = false,
+		onToggleNotificationCenter
+	}: Props = $props();
 
 	let sidebarElement = $state<HTMLElement | null>(null);
 	let closeButton = $state<HTMLButtonElement | null>(null);
@@ -59,7 +68,15 @@
 			can('request:track', 'own', currentUser)
 	);
 	const userAvatarUrl = $derived(resolveApiAssetUrl(currentUser?.avatarUrl));
+	const profileLabel = $derived(currentUser ? profileDisplayName(currentUser.profile) : '');
 	const isSettingsPage = $derived(page.url.pathname.startsWith(SETTINGS_PATH));
+	const isOwnTrackingHome = $derived(
+		currentUser != null &&
+			!hasAny(QUEUE_SEARCH_KEYS, currentUser) &&
+			can('request:track', 'own', currentUser) &&
+			getHomePath(currentUser) === TRACKING_PATH &&
+			page.url.pathname === TRACKING_PATH
+	);
 
 	// `isMounted` evita divergência de hidratação: no SSR o modo é sempre o
 	// claro; no cliente o valor real vem do localStorage/sistema.
@@ -114,9 +131,35 @@
 	type SearchFeedback = {
 		message: string;
 		canRetry: boolean;
+		contextual?: boolean;
 	};
 
 	let searchError = $state<SearchFeedback | null>(null);
+	let searchContextGeneration = 0;
+	let previousSearchContext: string | null = null;
+
+	function invalidateContextualFeedback() {
+		searchContextGeneration += 1;
+
+		if (searchError?.contextual) {
+			searchError = null;
+		}
+	}
+
+	afterNavigate(({ from, to }) => {
+		if (from?.url.pathname !== to?.url.pathname) {
+			invalidateContextualFeedback();
+		}
+	});
+
+	$effect(() => {
+		const context = isOwnTrackingHome ? String(currentUser?.id) : null;
+
+		if (context !== previousSearchContext) {
+			previousSearchContext = context;
+			invalidateContextualFeedback();
+		}
+	});
 
 	let searchForm = $state<HTMLFormElement | null>(null);
 
@@ -153,12 +196,33 @@
 				return;
 			}
 
+			const ownTrackingSearch = isOwnTrackingHome && isProtocol(value);
+			const searchUserId = currentUser?.id;
+			const searchGeneration = searchContextGeneration;
 			const result = await searchRequests(value);
 
+			if (
+				ownTrackingSearch &&
+				(!isOwnTrackingHome ||
+					currentUser?.id !== searchUserId ||
+					searchGeneration !== searchContextGeneration)
+			) {
+				return;
+			}
+
 			if (!result.ok) {
+				const isOwnTrackingNotFound =
+					ownTrackingSearch &&
+					isOwnTrackingHome &&
+					currentUser?.id === searchUserId &&
+					result.error.status === 404;
+
 				searchError = {
-					message: result.error.message,
-					canRetry: result.error.retryable ?? false
+					message: isOwnTrackingNotFound
+						? 'Solicitação não localizada. Verifique o protocolo e o vínculo com sua conta.'
+						: result.error.message,
+					canRetry: isOwnTrackingNotFound ? false : (result.error.retryable ?? false),
+					contextual: isOwnTrackingNotFound
 				};
 				return;
 			}
@@ -398,7 +462,11 @@
 		<div class="sidebar__utilities">
 			{#if currentUser}
 				<div class="sidebar__notification">
-					<NotificationBell userId={currentUser.id} />
+					<NotificationBell
+						userId={currentUser.id}
+						isCenterOpen={isNotificationCenterOpen}
+						onToggle={onToggleNotificationCenter}
+					/>
 					<span class="sidebar__utility-label" aria-hidden="true">Notificações</span>
 				</div>
 			{/if}
@@ -420,13 +488,7 @@
 		</div>
 
 		{#if currentUser}
-			<a
-				class="sidebar__user"
-				href={PROFILE_PATH}
-				onclick={onClose}
-				aria-label="Abrir meus dados"
-				title="Meus dados"
-			>
+			<a class="sidebar__user" href={PROFILE_PATH} onclick={onClose} title="Meus dados">
 				<span class="sidebar__avatar">
 					{#if userAvatarUrl}
 						<img src={userAvatarUrl} alt={`Foto de perfil de ${currentUser.name}`} />
@@ -442,7 +504,7 @@
 				</span>
 				<span class="sidebar__user-text">
 					<span class="sidebar__user-name">{currentUser.name}</span>
-					<span class="sidebar__user-role">{currentUser.profile.name}</span>
+					<span class="sidebar__user-role">{profileLabel}</span>
 				</span>
 			</a>
 

@@ -1,6 +1,5 @@
 <script lang="ts">
 	import Icon from '$lib/components/Icon.svelte';
-	import NotificationCenter from '$lib/components/NotificationCenter.svelte';
 	import { notificationState } from '$lib/states/notification.svelte';
 	import { notifyInfo } from '$lib/utils/feedback';
 	import { onDestroy } from 'svelte';
@@ -8,11 +7,11 @@
 
 	interface Props {
 		userId: string | null;
+		isCenterOpen?: boolean;
+		onToggle?: () => void;
 	}
 
-	let { userId }: Props = $props();
-
-	let isCenterOpen = $state(false);
+	let { userId, isCenterOpen = false, onToggle }: Props = $props();
 
 	// Sino abre/fecha o Centro. Em erro, o clique também tenta recuperar o
 	// canal e o contador a partir do banco (o Centro tem retry próprio).
@@ -21,11 +20,7 @@
 			void notificationState.refresh();
 		}
 
-		isCenterOpen = !isCenterOpen;
-	}
-
-	function handleClose(): void {
-		isCenterOpen = false;
+		onToggle?.();
 	}
 
 	$effect(() => {
@@ -99,10 +94,6 @@
 		<span class="error-dot" aria-hidden="true"></span>
 	{/if}
 </button>
-
-{#if isCenterOpen}
-	<NotificationCenter onClose={handleClose} />
-{/if}
 
 <style>
 	.notification-bell {
