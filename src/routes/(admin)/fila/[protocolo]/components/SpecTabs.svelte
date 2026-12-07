@@ -12,6 +12,7 @@
 		canAccessCurrentResponsible,
 		canAccessResponsible
 	} from '$lib/utils/permission-checks';
+	import { canAccessConversation, canWriteConversation } from '$lib/services/access.service';
 	import { getInternalNotes } from '$lib/services/internal-note.service';
 	import {
 		buildCreatePendingItemsPayload,
@@ -40,6 +41,7 @@
 		focusConversationSection,
 		focusPendencyItem
 	} from '$lib/utils/conversation-navigation';
+	import { resolveConversationResponsibleId } from '$lib/utils/conversation-access';
 	import ConversationPanel from '$lib/components/conversation/ConversationPanel.svelte';
 	import InternalNotesSection from './InternalNotesSection.svelte';
 	import ConversationHistory from './conversation/ConversationHistory.svelte';
@@ -336,13 +338,20 @@
 	const canViewInternalNotesTab = $derived(
 		canAccessCurrentResponsible('internal_note:read', currentUser, assigneeId, mappingAssigneeId)
 	);
-	// A custódia da Conversa é a do Responsável pela triagem (o backend não
-	// aceita o do mapeamento para esta chave).
-	const canViewConversationTab = $derived(
-		canAccessResponsible('conversation:read', currentUser, assigneeId)
+	// A Conversa pertence ao Responsável da fase ativa. O histórico de
+	// Mapeamentos revela se há uma linha aberta; sem ela, a triagem continua.
+	const conversationResponsibleId = $derived(
+		resolveConversationResponsibleId({
+			triageAssigneeId: assigneeId,
+			initialMappingAssigneeId: mappingAssigneeId,
+			mappings
+		})
 	);
-	const canWriteConversation = $derived(
-		canAccessResponsible('conversation:write', currentUser, assigneeId)
+	const canViewConversationTab = $derived(
+		canAccessConversation(currentUser, conversationResponsibleId)
+	);
+	const canWriteConversationTab = $derived(
+		canWriteConversation(currentUser, conversationResponsibleId)
 	);
 
 	// A edição do mapeamento é exclusiva do designado do mapeamento.
@@ -419,7 +428,6 @@
 			const tab = specTabs.find((item) => item.id === 'historico');
 			if (tab) handleTabSelect(tab);
 			await tick();
-			await new Promise((resolve) => setTimeout(resolve, 150));
 			await focusPendencyItem(reference.targetId);
 			return;
 		}
@@ -428,13 +436,14 @@
 
 		if (!sectionId) return;
 
-		if (activeTab !== 'informacoes') {
-			const tab = specTabs.find((item) => item.id === 'informacoes');
+		const targetTabId = sectionId.startsWith('mapping-') ? 'mapeamento' : 'informacoes';
+
+		if (activeTab !== targetTabId) {
+			const tab = specTabs.find((item) => item.id === targetTabId);
 			if (tab) handleTabSelect(tab);
 		}
 
 		await tick();
-		await new Promise((resolve) => setTimeout(resolve, 150));
 		await focusConversationSection(sectionId);
 	}
 
@@ -940,8 +949,8 @@
 						mode="internal"
 						viewerId={currentUser?.id ?? ''}
 						isRequester={false}
-						canWrite={canWriteConversation}
-						canModerate={canWriteConversation}
+						canWrite={canWriteConversationTab}
+						canModerate={canWriteConversationTab}
 						enableRealtime={canViewConversationTab}
 						onReferenceClick={(reference) => void handleConversationReference(reference)}
 						onUnreadChange={(count) => (conversationUnread = count)}

@@ -47,6 +47,7 @@ export function conversationSectionForReference(
 export function adminConversationSectionForReference(
 	reference: ConversationReference
 ): string | null {
+	if (reference.targetId === 'request.meeting') return 'mapping-schedule';
 	if (reference.targetId.startsWith('request.')) return 'internal-request-summary';
 	if (reference.targetId.startsWith('requester.')) return 'section-requester';
 	if (reference.targetId.startsWith('demand.')) return 'section-demand';
@@ -62,7 +63,7 @@ export async function focusConversationSection(sectionId: string | null): Promis
 	requestOpenConversationSection(sectionId);
 	await tick();
 
-	const element = document.getElementById(sectionId);
+	const element = await waitForElement(`#${CSS.escape(sectionId)}`);
 	highlightConversationTarget(element);
 
 	return element !== null;

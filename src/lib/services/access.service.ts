@@ -7,7 +7,7 @@ import {
 	PORTAL_ACCESS_KEYS,
 	type PermissionKey
 } from '$lib/types/permission';
-import { has, hasAny } from '$lib/utils/permission-checks';
+import { canAccessResponsible, has, hasAny } from '$lib/utils/permission-checks';
 
 export { can, has, hasAny } from '$lib/utils/permission-checks';
 
@@ -163,4 +163,23 @@ export function resolveNotificationTarget(
 
 	const params = new URLSearchParams({ aba: tab });
 	return `${base}?${params.toString()}`;
+}
+
+/**
+ * A Conversa pertence ao Responsável da fase ativa (triagem ou mapeamento
+ * corrente). O chamador resolve o vínculo vigente e este helper aplica a
+ * custódia da chave, como o backend em `conversation:read/write`.
+ */
+export function canAccessConversation(
+	user: SessionUser | null | undefined,
+	responsibleId: string | null | undefined
+): boolean {
+	return canAccessResponsible('conversation:read', user, responsibleId);
+}
+
+export function canWriteConversation(
+	user: SessionUser | null | undefined,
+	responsibleId: string | null | undefined
+): boolean {
+	return canAccessResponsible('conversation:write', user, responsibleId);
 }

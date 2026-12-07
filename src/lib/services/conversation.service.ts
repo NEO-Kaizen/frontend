@@ -10,7 +10,6 @@ import {
 } from '$lib/api/conversation.api';
 import {
 	CONVERSATION_EDIT_WINDOW_MS,
-	CONVERSATION_MAX_ATTACHMENTS,
 	CONVERSATION_MAX_MESSAGE_LENGTH,
 	CONVERSATION_MAX_REFERENCES,
 	ConversationContractError,
@@ -27,6 +26,7 @@ import {
 } from '$lib/types/conversation';
 import type { RequesterIdentity } from '$lib/types/requester-tracking';
 import { ApiError, type Result } from '$lib/types/result';
+import { CONVERSATION_MAX_ATTACHMENTS } from '$lib/utils/conversation-files';
 
 interface ConversationTransportOptions {
 	identity?: RequesterIdentity | null;
@@ -432,28 +432,45 @@ export interface ComposerPolicy {
 	hasError: boolean;
 }
 
-export function canComposeMessage(policy: ComposerPolicy): boolean {
-	const { state } = policy;
+export interface ComposerState {
+	canSend: boolean;
+	disabledReason: string;
+}
 
-	if (policy.readOnly || policy.hasError || !state) return false;
-	if (state.awaitingResponsible || state.isTerminal) return false;
-	if (policy.isRequester) return policy.canReply && !state.responseLocked;
-	return policy.canWrite;
+export function resolveComposerState(policy: ComposerPolicy): ComposerState {
+	const { state } = policy;
+	let canSend = false;
+
+	if (!policy.readOnly && !policy.hasError && state) {
+		if (!state.awaitingResponsible && !state.isTerminal) {
+			canSend = policy.isRequester ? policy.canReply && !state.responseLocked : policy.canWrite;
+		}
+	}
+
+	let disabledReason = '';
+
+	if (policy.hasError) disabledReason = 'Não foi possível carregar a Conversa.';
+	else if (!state) disabledReason = 'Carregando a Conversa…';
+	else if (state.awaitingResponsible)
+		disabledReason = 'Aguardando designação do Responsável. Ninguém pode enviar Mensagens ainda.';
+	else if (state.isTerminal)
+		disabledReason = 'A solicitação foi encerrada. A Conversa está somente para leitura.';
+	else if (policy.isRequester && !policy.canReply)
+		disabledReason = 'Você não tem permissão para responder a esta Conversa.';
+	else if (policy.isRequester && state.responseLocked)
+		disabledReason = 'A resposta precisa ser liberada pelo Responsável para você escrever.';
+	else if (policy.readOnly)
+		disabledReason = 'A Conversa está disponível apenas para leitura nesta etapa.';
+	else if (!policy.isRequester && !policy.canWrite)
+		disabledReason = 'Você não tem permissão para enviar Mensagens nesta Conversa.';
+
+	return { canSend, disabledReason };
+}
+
+export function canComposeMessage(policy: ComposerPolicy): boolean {
+	return resolveComposerState(policy).canSend;
 }
 
 export function composerDisabledReason(policy: ComposerPolicy): string {
-	if (policy.hasError) return 'Não foi possível carregar a Conversa.';
-	if (!policy.state) return 'Carregando a Conversa…';
-	if (policy.state.awaitingResponsible)
-		return 'Aguardando designação do Responsável. Ninguém pode enviar Mensagens ainda.';
-	if (policy.state.isTerminal)
-		return 'A solicitação foi encerrada. A Conversa está somente para leitura.';
-	if (policy.isRequester && !policy.canReply)
-		return 'Você não tem permissão para responder a esta Conversa.';
-	if (policy.isRequester && policy.state.responseLocked)
-		return 'A resposta precisa ser liberada pelo Responsável para você escrever.';
-	if (policy.readOnly) return 'A Conversa está disponível apenas para leitura nesta etapa.';
-	if (!policy.isRequester && !policy.canWrite)
-		return 'Você não tem permissão para enviar Mensagens nesta Conversa.';
-	return '';
+	return resolveComposerState(policy).disabledReason;
 }

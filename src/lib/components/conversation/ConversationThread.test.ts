@@ -69,7 +69,7 @@ describe('ConversationThread', () => {
 		);
 	});
 
-	it('não expõe o nome de quem moderou no histórico do acompanhamento', () => {
+	it('mostra quem removeu a Mensagem no histórico do acompanhamento', () => {
 		render(ConversationThread, {
 			props: {
 				status: 'ready',
@@ -90,7 +90,32 @@ describe('ConversationThread', () => {
 		});
 
 		expect(screen.getByText(/Mensagem removida/)).toBeVisible();
-		expect(screen.queryByText(/Moderador Interno/)).not.toBeInTheDocument();
+		expect(screen.getByText(/Moderador Interno/)).toBeVisible();
+	});
+
+	it('não duplica o rótulo Indisponível em Referência removida', () => {
+		render(ConversationThread, {
+			props: {
+				status: 'ready',
+				error: null,
+				messages: [
+					message({
+						references: [
+							{
+								type: 'field',
+								targetId: 'demand.title',
+								name: 'Indisponível',
+								value: null,
+								available: false,
+								downloadUrl: null
+							}
+						]
+					})
+				]
+			}
+		});
+
+		expect(screen.getAllByText('Indisponível')).toHaveLength(1);
 	});
 
 	it('preserva a posição de leitura ao carregar Mensagens antigas', async () => {

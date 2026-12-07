@@ -13,17 +13,18 @@
 	import { notificationState } from '$lib/states/notification.svelte';
 	import { toastState } from '$lib/states/toast.svelte';
 	import {
-		CONVERSATION_ACCEPT_ATTRIBUTE,
-		CONVERSATION_MAX_ATTACHMENTS,
 		CONVERSATION_MAX_MESSAGE_LENGTH,
-		resolveConversationFileMime,
 		type ConversationMessage,
 		type ConversationReference
 	} from '$lib/types/conversation';
 	import {
-		canComposeMessage,
-		composerDisabledReason as resolveComposerDisabledReason,
+		CONVERSATION_ACCEPT_ATTRIBUTE,
+		CONVERSATION_MAX_ATTACHMENTS,
+		resolveConversationFileMime
+	} from '$lib/utils/conversation-files';
+	import {
 		downloadConversationAttachment,
+		resolveComposerState,
 		isMessageDeletable,
 		isMessageEditable,
 		formatConversationBytes,
@@ -34,6 +35,7 @@
 		type MessagePermissions
 	} from '$lib/services/conversation.service';
 	import { validateConversationAttachmentSelection } from '$lib/services/conversation-attachments';
+	import { triggerBlobDownload } from '$lib/utils/download-file';
 	import type { RequesterIdentity } from '$lib/types/requester-tracking';
 	import type { Result } from '$lib/types/result';
 
@@ -123,8 +125,9 @@
 	);
 	const editRemainingSlots = $derived(CONVERSATION_MAX_ATTACHMENTS - editRemainingAttachments);
 
-	const canSendMessage = $derived(canComposeMessage(composerPolicy));
-	const composerDisabledReason = $derived(resolveComposerDisabledReason(composerPolicy));
+	const composerState = $derived(resolveComposerState(composerPolicy));
+	const canSendMessage = $derived(composerState.canSend);
+	const composerDisabledReason = $derived(composerState.disabledReason);
 
 	function canEdit(message: ConversationMessage): boolean {
 		return !readOnly && canMarkRead && isMessageEditable(message, permissions);
@@ -373,12 +376,7 @@
 			return;
 		}
 
-		const url = URL.createObjectURL(result.data.blob);
-		const anchor = document.createElement('a');
-		anchor.href = url;
-		anchor.download = result.data.fileName;
-		anchor.click();
-		URL.revokeObjectURL(url);
+		triggerBlobDownload(result.data.blob, result.data.fileName);
 	}
 
 	function handleReferenceClick(reference: ConversationReference): void {

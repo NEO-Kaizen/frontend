@@ -3,16 +3,18 @@
 	import Icon from '$lib/components/Icon.svelte';
 	import { formatConversationBytes, type MessageDraft } from '$lib/services/conversation.service';
 	import {
-		CONVERSATION_ACCEPT_ATTRIBUTE,
-		CONVERSATION_FORMATS_LABEL,
-		CONVERSATION_MAX_ATTACHMENTS,
 		CONVERSATION_MAX_MESSAGE_LENGTH,
 		CONVERSATION_MAX_REFERENCES,
-		resolveConversationFileMime,
 		type ConversationMessage,
 		type ConversationReference,
 		type ConversationReferenceRequest
 	} from '$lib/types/conversation';
+	import {
+		CONVERSATION_ACCEPT_ATTRIBUTE,
+		CONVERSATION_FORMATS_LABEL,
+		CONVERSATION_MAX_ATTACHMENTS,
+		resolveConversationFileMime
+	} from '$lib/utils/conversation-files';
 	import {
 		findReference,
 		referenceKey,
@@ -243,6 +245,10 @@
 			rows="3"
 			oninput={handleInput}
 			onkeydown={handleKeydown}
+			role="combobox"
+			aria-haspopup="listbox"
+			aria-expanded={pickerOpen}
+			aria-controls={pickerOpen ? 'conversation-reference-list' : undefined}
 			aria-describedby={disabled && disabledReason ? 'conversation-composer-reason' : undefined}
 			aria-autocomplete="list"
 			aria-activedescendant={pickerOpen && filteredCatalog[highlightedIndex]

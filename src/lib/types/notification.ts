@@ -30,8 +30,8 @@ export interface NotificationPayload {
 	category?: string;
 	status?: string;
 	notice?: string;
-	/** Ponteiro do autor da Conversa; nunca contém o texto da Mensagem. */
-	author?: { id: string; name: string; kind: string };
+	/** Ponteiro do ator da Conversa; nunca contém o texto da Mensagem. */
+	actor?: { id: string; name: string; kind: string };
 }
 
 export interface NotificationItem {

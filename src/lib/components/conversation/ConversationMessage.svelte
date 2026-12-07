@@ -63,7 +63,7 @@
 	);
 	const formattedDate = $derived(formatDateTime(message.createdAt));
 	const deletedByLabel = $derived(
-		moderate && message.deletedBy && message.deletedBy.id !== message.author.id
+		message.deletedBy && message.deletedBy.id !== message.author.id
 			? ` por ${message.deletedBy.name}`
 			: ''
 	);
@@ -161,7 +161,7 @@
 										{reference.name}
 										{#if reference.available && reference.value}
 											<span class="reference-value">{reference.value}</span>
-										{:else if !reference.available}
+										{:else if !reference.available && reference.name !== 'Indisponível'}
 											<span class="reference-value">Indisponível</span>
 										{/if}
 									</span>

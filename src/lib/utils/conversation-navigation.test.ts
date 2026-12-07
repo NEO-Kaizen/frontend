@@ -45,6 +45,9 @@ describe('conversation-navigation', () => {
 		expect(adminConversationSectionForReference(reference('field', 'request.protocol'))).toBe(
 			'internal-request-summary'
 		);
+		expect(adminConversationSectionForReference(reference('field', 'request.meeting'))).toBe(
+			'mapping-schedule'
+		);
 		expect(adminConversationSectionForReference(reference('field', 'requester.area'))).toBe(
 			'section-requester'
 		);

@@ -1,7 +1,6 @@
 import { apiClient, apiFetch, requesterIdentityHeaders } from './client';
 import { MOCK_DOMAINS } from '$lib/mocks';
 import {
-	normalizeConversationFile,
 	type ConversationMessage,
 	type ConversationReadResponse,
 	type ConversationReferenceRequest,
@@ -10,6 +9,7 @@ import {
 	type CreateConversationMessageRequest,
 	type UpdateConversationMessageRequest
 } from '$lib/types/conversation';
+import { normalizeConversationFile } from '$lib/utils/conversation-files';
 import type { RequesterIdentity } from '$lib/types/requester-tracking';
 
 // Contrato completo da Conversa (RF21). A fatia #305 usa somente a leitura;

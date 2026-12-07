@@ -35,6 +35,14 @@ describe('ConversationStateBanner', () => {
 		expect(screen.getByText('Conversa somente para leitura')).toBeVisible();
 	});
 
+	it('explica a exceção de moderação no estado terminal', () => {
+		render(ConversationStateBanner, {
+			props: { state: TERMINAL, mode: 'internal', canManageMessages: true }
+		});
+
+		expect(screen.getByText(/remover Mensagens por moderação/)).toBeVisible();
+	});
+
 	it('mostra a janela de edição configurada quando a resposta está liberada', () => {
 		render(ConversationStateBanner, {
 			props: { state: UNLOCKED, mode: 'tracking', readOnly: false }

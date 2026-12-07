@@ -3,6 +3,7 @@ import {
 	buildNotificationStreamUrl,
 	fetchNotificationsPage,
 	fetchUnreadCount,
+	isConversationMessageNotification,
 	markAllAsRead,
 	markAsRead
 } from '$lib/services/notification.service';
@@ -93,14 +94,15 @@ class NotificationState {
 		this.stream = null;
 	}
 
-	// Badge da aba Conversa: não lidas conhecidas do protocolo na página atual
+	// Badge da aba Conversa: Mensagens não lidas do protocolo na página atual
 	// do Centro. O backend é a fonte da verdade; aqui é só o espelho do sino.
+	// Liberação/bloqueio da resposta não é Mensagem e não entra no contador.
 	unreadConversationCount(protocol: string): number {
 		return this.items.filter(
 			(item) =>
 				item.readAt === null &&
 				item.payload.protocol === protocol &&
-				item.type.startsWith('conversation_')
+				isConversationMessageNotification(item)
 		).length;
 	}
 
@@ -227,6 +229,9 @@ class NotificationState {
 
 		this.unreadCount = countResult.data;
 		this.trackItems(pageResult.data.items);
+		this.items = pageResult.data.items;
+		this.nextCursor = pageResult.data.nextCursor;
+		this.centerLoaded = true;
 
 		// A lista vem da mais recente para a mais antiga: o primeiro item é
 		// a âncora de reconexão (o servidor exclui a âncora do replay).

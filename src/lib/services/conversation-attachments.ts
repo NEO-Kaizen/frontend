@@ -5,7 +5,7 @@ import {
 	conversationAttachmentMaxBytes,
 	isConversationAttachmentAllowed,
 	resolveConversationFileMime
-} from '$lib/types/conversation';
+} from '$lib/utils/conversation-files';
 
 // O backend também valida extensão, MIME e assinatura. Aqui validamos o que o
 // navegador expõe antes do upload, para evitar uma ida à API com arquivo

@@ -15,6 +15,7 @@
 	import type { PendingBatch, PendingItem } from '$lib/types/pendency';
 	import type { RequesterIdentity } from '$lib/types/requester-tracking';
 	import { formatDate, formatDateTime } from '$lib/utils/dates';
+	import { triggerBlobDownload } from '$lib/utils/download-file';
 	import PendencyItemBlock from './PendencyItemBlock.svelte';
 
 	// Um card por `batchId` (contrato v0.5 §5): observação + campos do mesmo
@@ -134,12 +135,7 @@
 			return;
 		}
 
-		const url = URL.createObjectURL(result.data.blob);
-		const anchor = document.createElement('a');
-		anchor.href = url;
-		anchor.download = result.data.fileName;
-		anchor.click();
-		URL.revokeObjectURL(url);
+		triggerBlobDownload(result.data.blob, result.data.fileName);
 	}
 
 	function handleFilesSelected(event: Event): void {

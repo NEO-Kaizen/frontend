@@ -179,12 +179,16 @@ export class ConversationState {
 
 		const version = this.loadVersion;
 		this.isMarkingRead = true;
-		const result = await markConversationRead(this.protocol, lastMessage);
 
-		if (version === this.loadVersion) {
+		let result: Awaited<ReturnType<typeof markConversationRead>>;
+
+		try {
+			result = await markConversationRead(this.protocol, lastMessage);
+		} finally {
 			this.isMarkingRead = false;
-			if (result.ok) this.unread = result.data;
 		}
+
+		if (version === this.loadVersion && result.ok) this.unread = result.data;
 
 		return result;
 	}
@@ -197,14 +201,18 @@ export class ConversationState {
 		const version = this.loadVersion;
 		this.isSending = true;
 
-		const result = await sendConversationMessage(this.protocol, draft, {
-			identity: this.identity,
-			fetchImpl: this.fetchImpl
-		});
+		let result: Awaited<ReturnType<typeof sendConversationMessage>>;
+
+		try {
+			result = await sendConversationMessage(this.protocol, draft, {
+				identity: this.identity,
+				fetchImpl: this.fetchImpl
+			});
+		} finally {
+			this.isSending = false;
+		}
 
 		if (version !== this.loadVersion) return result;
-
-		this.isSending = false;
 
 		if (result.ok) {
 			this.applyMessage(result.data);
@@ -263,11 +271,16 @@ export class ConversationState {
 
 		const version = this.loadVersion;
 		this.isUpdatingResponse = true;
-		const result = await updateConversationResponse(this.protocol, unlocked);
+
+		let result: Awaited<ReturnType<typeof updateConversationResponse>>;
+
+		try {
+			result = await updateConversationResponse(this.protocol, unlocked);
+		} finally {
+			this.isUpdatingResponse = false;
+		}
 
 		if (version !== this.loadVersion) return result;
-
-		this.isUpdatingResponse = false;
 
 		if (result.ok) {
 			this.state = result.data;

@@ -29,8 +29,9 @@
 				tone: 'terminal',
 				icon: 'lock' as const,
 				title: 'Conversa somente para leitura',
-				description:
-					'A solicitação foi encerrada. O histórico continua disponível, mas não é possível enviar, editar ou excluir Mensagens.'
+				description: canManageMessages
+					? 'A solicitação foi encerrada. O histórico continua disponível e o Responsável ainda pode remover Mensagens por moderação.'
+					: 'A solicitação foi encerrada. O histórico continua disponível, mas não é possível enviar, editar ou excluir Mensagens.'
 			};
 		}
 

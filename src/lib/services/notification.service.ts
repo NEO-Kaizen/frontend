@@ -86,6 +86,15 @@ export function isConversationNotification(item: NotificationItem): boolean {
 	return CONVERSATION_NOTIFICATION_TYPES.has(item.payload.type);
 }
 
+const CONVERSATION_MESSAGE_NOTIFICATION_TYPES = new Set<string>([
+	'conversation_message_from_responsible',
+	'conversation_message_from_requester'
+]);
+
+export function isConversationMessageNotification(item: NotificationItem): boolean {
+	return CONVERSATION_MESSAGE_NOTIFICATION_TYPES.has(item.payload.type);
+}
+
 export function describeNotification(item: NotificationItem): string {
 	const payload = item.payload;
 
@@ -128,12 +137,12 @@ export function describeNotification(item: NotificationItem): string {
 		case 'conversation_locked':
 			return 'Resposta bloqueada na Conversa';
 		case 'conversation_message_from_responsible':
-			return payload.author?.name
-				? `Nova mensagem de ${payload.author.name}`
+			return payload.actor?.name
+				? `Nova mensagem de ${payload.actor.name}`
 				: 'Nova mensagem do Responsável';
 		case 'conversation_message_from_requester':
-			return payload.author?.name
-				? `Nova mensagem de ${payload.author.name}`
+			return payload.actor?.name
+				? `Nova mensagem de ${payload.actor.name}`
 				: 'Nova mensagem do Solicitante';
 		default:
 			return 'Atualização na solicitação';

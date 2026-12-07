@@ -1,7 +1,6 @@
 import { getMeMock } from './auth.mock';
 import { ApiError } from '$lib/types/result';
 import {
-	CONVERSATION_MAX_ATTACHMENTS,
 	CONVERSATION_MAX_MESSAGE_LENGTH,
 	CONVERSATION_MAX_REFERENCES,
 	type ConversationAttachment,
@@ -19,6 +18,7 @@ import {
 	type UpdateConversationMessageRequest
 } from '$lib/types/conversation';
 import type { RequesterIdentity } from '$lib/types/requester-tracking';
+import { CONVERSATION_MAX_ATTACHMENTS } from '$lib/utils/conversation-files';
 
 export interface GetConversationMockOptions {
 	identity?: RequesterIdentity | null;

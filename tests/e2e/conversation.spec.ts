@@ -4,6 +4,7 @@ import { API_URL, loginApi, loginOnPage, PROTOCOLS } from './support/rf20';
 const REQUESTER_EMAIL = 'fabio.solicitante@email.com';
 const RESPONSIBLE_EMAIL = 'roberta.analista@email.com';
 const MAPPING_RESPONSIBLE_EMAIL = 'bruno.analista@email.com';
+const MAPPING_RESPONSIBLE_PROFESSIONAL_ID = '650e8400-e29b-41d4-a716-446655440003';
 
 function credentials(email: string): { email: string; password: string } {
 	const password = process.env.E2E_PASSWORD;
@@ -66,6 +67,25 @@ async function withRequesterApi(
 }
 
 test.describe('RF21 — Conversa no acompanhamento', () => {
+	test.beforeAll(async () => {
+		const api = await loginApi(RESPONSIBLE_EMAIL);
+
+		try {
+			const response = await api.get(`/requests/${PROTOCOLS.requester}/conversation?limit=50`);
+
+			expect(response.ok()).toBeTruthy();
+
+			const data = (await response.json()) as { items: unknown[] };
+
+			expect(
+				data.items.length,
+				'Rode `npm run seed:run` no backend antes desta suíte: a Conversa do seed deve ter exatamente uma Mensagem.'
+			).toBe(1);
+		} finally {
+			await api.dispose();
+		}
+	});
+
 	test.beforeEach(async () => {
 		await withResponsibleApi(async (api) => {
 			const lock = await api.patch(`/requests/${PROTOCOLS.requester}/conversation/response`, {
@@ -526,13 +546,17 @@ test.describe('RF21 — Conversa no acompanhamento', () => {
 		const marker = `Notificação da Conversa #312 ${Date.now()}`;
 		await sendResponsibleMessage(marker);
 
+		const badge = page.getByRole('tab', { name: /Conversa/ }).locator('.tab-badge');
+		await expect(badge).toBeVisible();
+		await expect(badge).toHaveAttribute('aria-label', /mensagens não lidas/);
+
 		const bell = page.getByRole('button', { name: /Notificações:/ });
 		await expect(bell).not.toHaveAccessibleName(/nenhuma não lida/);
 		await bell.click();
 
 		const notification = page
 			.locator('.notification-card')
-			.filter({ hasText: /Nova mensagem/ })
+			.filter({ hasText: /Nova mensagem de Roberta Analista/ })
 			.first();
 		await expect(notification).toBeVisible();
 		await notification.click();
@@ -544,8 +568,9 @@ test.describe('RF21 — Conversa no acompanhamento', () => {
 		);
 		await expect(page.getByText(marker)).toBeVisible();
 
-		await sendResponsibleMessage(`Sem toast #312 ${Date.now()}`);
-		await page.waitForTimeout(1500);
+		const silentMarker = `Sem toast #312 ${Date.now()}`;
+		await sendResponsibleMessage(silentMarker);
+		await expect(page.getByText(silentMarker)).toBeVisible();
 		await expect(page.getByText(/Nova notificação:/)).toHaveCount(0);
 	});
 
@@ -682,5 +707,35 @@ test.describe('RF21 — Conversa no acompanhamento', () => {
 		});
 
 		await expect(page.getByText('Formato não permitido.', { exact: false })).toBeVisible();
+	});
+
+	// Último teste: cria um Mapeamento aberto e muda a custódia da Conversa.
+	test('#309 Responsável do Mapeamento aberto vê a Conversa e a triagem perde', async ({
+		page
+	}) => {
+		const admin = await loginApi('administrador_teste@email.com');
+
+		try {
+			const put = await admin.put(`/queue/requests/${PROTOCOLS.requester}/mapping`, {
+				data: {
+					completeMapping: false,
+					mappingAssigneeId: MAPPING_RESPONSIBLE_PROFESSIONAL_ID
+				}
+			});
+
+			expect(put.ok(), `PUT mapeamento: ${put.status()} ${await put.text()}`).toBeTruthy();
+		} finally {
+			await admin.dispose();
+		}
+
+		await loginOnPageAs(page, MAPPING_RESPONSIBLE_EMAIL);
+		await page.goto(`/fila/${PROTOCOLS.requester}`);
+		await waitForHydration(page);
+		await expect(page.getByRole('tab', { name: /Conversa/ })).toBeVisible();
+
+		await loginOnPageAs(page, RESPONSIBLE_EMAIL);
+		await page.goto(`/fila/${PROTOCOLS.requester}`);
+		await waitForHydration(page);
+		await expect(page.getByRole('tab', { name: /Conversa/ })).toHaveCount(0);
 	});
 });

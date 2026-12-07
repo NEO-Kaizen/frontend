@@ -15,6 +15,9 @@
 	let { userId }: Props = $props();
 
 	let isCenterOpen = $state(false);
+	// Cada chegada é tratada uma única vez. Sem isso, mudar a presença da
+	// Conversa reexecuta o efeito e repete um toast antigo que já foi suprimido.
+	let handledArrivalId = '';
 
 	// Sino abre/fecha o Centro. Em erro, o clique também tenta recuperar o
 	// canal e o contador a partir do banco (o Centro tem retry próprio).
@@ -47,17 +50,19 @@
 	$effect(() => {
 		const arrived = notificationState.lastArrived;
 
-		if (arrived) {
-			const { protocol, title } = arrived.payload;
-			const suppressConversationToast =
-				isConversationNotification(arrived) && conversationPresence.isOpenAndVisible(protocol);
+		if (!arrived || arrived.id === handledArrivalId) return;
 
-			if (suppressConversationToast) return;
+		handledArrivalId = arrived.id;
 
-			untrack(() => {
-				notifyInfo(`Nova notificação: ${protocol} — ${title}`);
-			});
-		}
+		const { protocol, title } = arrived.payload;
+		const suppressConversationToast =
+			isConversationNotification(arrived) && conversationPresence.isOpenAndVisible(protocol);
+
+		if (suppressConversationToast) return;
+
+		untrack(() => {
+			notifyInfo(`Nova notificação: ${protocol} — ${title}`);
+		});
 	});
 
 	const isLoading = $derived(

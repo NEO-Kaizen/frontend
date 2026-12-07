@@ -8,6 +8,7 @@
 		RequesterRequestDetails
 	} from '$lib/types/requester-tracking';
 	import { formatDate, formatDateTime } from '$lib/utils/dates';
+	import { triggerBlobDownload } from '$lib/utils/download-file';
 	import Field from '../../../../(admin)/fila/[protocolo]/components/solicitation-info/Field.svelte';
 	import ToggleSection from '../../../../(admin)/fila/[protocolo]/components/solicitation-info/ToggleSection.svelte';
 
@@ -51,12 +52,7 @@
 			return;
 		}
 
-		const url = URL.createObjectURL(result.data.blob);
-		const anchor = document.createElement('a');
-		anchor.href = url;
-		anchor.download = result.data.fileName;
-		anchor.click();
-		URL.revokeObjectURL(url);
+		triggerBlobDownload(result.data.blob, result.data.fileName);
 	}
 
 	function formatSchedule(preferences: string[] | null): string {
