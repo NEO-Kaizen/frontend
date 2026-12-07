@@ -14,7 +14,7 @@
 		isOpen?: boolean;
 		collapsed?: boolean;
 		onClose?: () => void;
-		onToggleCollapse?: () => void;
+		onToggleCollapse: () => void;
 	}
 
 	let { isOpen = false, collapsed = false, onClose, onToggleCollapse }: Props = $props();
@@ -156,6 +156,7 @@
 				class:active
 				href={item.href}
 				title={collapsed ? item.name : undefined}
+				aria-label={item.name}
 				aria-current={active ? 'page' : undefined}
 				onclick={onClose}
 			>
@@ -171,6 +172,7 @@
 				class="sidebar__item"
 				type="button"
 				title={collapsed ? 'Sair' : undefined}
+				aria-label="Sair"
 				disabled={isLoggingOut}
 				aria-busy={isLoggingOut}
 				onclick={handleLogout}

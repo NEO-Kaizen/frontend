@@ -1,4 +1,5 @@
 import type { InternalRequestDetail, YesNoDetail } from '$lib/types/request';
+import { categoryLabel } from '$lib/utils/category-labels';
 import type { PendingFieldRef } from '$lib/types/pendency';
 
 // Seção agrupada de campos selecionáveis (mesmos paths do modo de edição).
@@ -64,7 +65,7 @@ export function toFieldCandidateSections(
 		fields: [
 			toRef('demand.title', 'Título Resumido', demand.title),
 			toRef('demand.requestType', 'Tipo de Solicitação', demand.requestType),
-			toRef('demand.category', 'Categoria', demand.category),
+			toRef('demand.category', 'Categoria', categoryLabel(demand.category)),
 			toRef('demand.processName', 'Nome do Processo Atual', demand.processName),
 			toRef('demand.description', 'Descrição da necessidade', demand.description),
 			toRef('demand.problem', 'Problema ou oportunidade', demand.problem),

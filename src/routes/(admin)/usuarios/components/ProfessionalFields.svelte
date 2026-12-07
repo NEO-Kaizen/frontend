@@ -3,6 +3,7 @@
 	import TagInput from '$lib/components/TagInput.svelte';
 	import Textarea from '$lib/components/Textarea.svelte';
 	import type { PortalCategory } from '$lib/types/portal-config';
+	import { categoryLabel } from '$lib/utils/category-labels';
 	import { notifyError } from '$lib/utils/feedback';
 	import {
 		PROFILE_JOB_TITLE_MAX_LENGTH,
@@ -84,7 +85,7 @@
 						checked={attendedCategoryIds.includes(category.id)}
 						onchange={() => toggleCategory(category.id)}
 					/>
-					<span>{category.name}</span>
+					<span>{categoryLabel(category.name)}</span>
 				</label>
 			{/each}
 		</div>
