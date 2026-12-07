@@ -44,6 +44,18 @@ export function conversationSectionForReference(
 	return null;
 }
 
+export function adminConversationSectionForReference(
+	reference: ConversationReference
+): string | null {
+	if (reference.targetId.startsWith('request.')) return 'internal-request-summary';
+	if (reference.targetId.startsWith('requester.')) return 'section-requester';
+	if (reference.targetId.startsWith('demand.')) return 'section-demand';
+	if (reference.targetId.startsWith('operational.')) return 'section-operational';
+	if (reference.targetId.startsWith('complementary.')) return 'section-complementary';
+
+	return null;
+}
+
 export async function focusConversationSection(sectionId: string | null): Promise<boolean> {
 	if (!sectionId) return false;
 

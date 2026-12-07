@@ -30,9 +30,15 @@
 		TriageHistoryEntry
 	} from '$lib/types/internal-note';
 	import type { ListPendenciesResponse, PendingBatch } from '$lib/types/pendency';
+	import type { ConversationReference } from '$lib/types/conversation';
 	import type { InternalRequestDetail } from '$lib/types/request';
 	import type { Result } from '$lib/types/result';
 	import type { IconName } from '$lib/types/icons';
+	import {
+		adminConversationSectionForReference,
+		focusConversationSection,
+		focusPendencyItem
+	} from '$lib/utils/conversation-navigation';
 	import ConversationPanel from '$lib/components/conversation/ConversationPanel.svelte';
 	import InternalNotesSection from './InternalNotesSection.svelte';
 	import ConversationHistory from './conversation/ConversationHistory.svelte';
@@ -398,6 +404,30 @@
 			noScroll: true,
 			keepFocus: true
 		});
+	}
+
+	async function handleConversationReference(reference: ConversationReference): Promise<void> {
+		if (reference.type === 'pendency') {
+			const tab = specTabs.find((item) => item.id === 'historico');
+			if (tab) handleTabSelect(tab);
+			await tick();
+			await new Promise((resolve) => setTimeout(resolve, 150));
+			await focusPendencyItem(reference.targetId);
+			return;
+		}
+
+		const sectionId = adminConversationSectionForReference(reference);
+
+		if (!sectionId) return;
+
+		if (activeTab !== 'informacoes') {
+			const tab = specTabs.find((item) => item.id === 'informacoes');
+			if (tab) handleTabSelect(tab);
+		}
+
+		await tick();
+		await new Promise((resolve) => setTimeout(resolve, 150));
+		await focusConversationSection(sectionId);
 	}
 
 	function handleTabKeydown(event: KeyboardEvent, tab: SpecTabDefinition): void {
@@ -901,6 +931,8 @@
 						viewerId={currentUser?.id ?? ''}
 						isRequester={false}
 						canWrite={canWriteConversation}
+						canModerate={canWriteConversation}
+						onReferenceClick={(reference) => void handleConversationReference(reference)}
 					/>
 				{:else if activeTab === 'observacoes'}
 					<InternalNotesSection

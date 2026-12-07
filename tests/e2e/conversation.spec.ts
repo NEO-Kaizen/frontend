@@ -35,6 +35,20 @@ async function withResponsibleApi(
 	}
 }
 
+async function withRequesterApi(
+	callback: (api: import('@playwright/test').APIRequestContext) => Promise<void>
+): Promise<void> {
+	const api = await playwrightRequest.newContext({ baseURL: API_URL });
+
+	try {
+		const login = await api.post('/auth/login', { data: REQUESTER });
+		expect(login.ok()).toBeTruthy();
+		await callback(api);
+	} finally {
+		await api.dispose();
+	}
+}
+
 test.describe('RF21 — Conversa no acompanhamento', () => {
 	test.beforeEach(async () => {
 		await withResponsibleApi(async (api) => {
@@ -388,6 +402,102 @@ test.describe('RF21 — Conversa no acompanhamento', () => {
 		await waitForHydration(page);
 
 		await expect(page.getByRole('tab', { name: /Conversa/ })).toHaveCount(0);
+	});
+
+	test('#310 autor edita/exclui e o Responsável modera outra Mensagem', async ({ page }) => {
+		await loginAsResponsible(page);
+		await page.goto(`/fila/${PROTOCOL}`);
+		await waitForHydration(page);
+		await page.getByRole('tab', { name: /Conversa/ }).click();
+
+		const ownMarker = `Mensagem própria #310 ${Date.now()}`;
+		await page.getByLabel('Mensagem da Conversa').fill(ownMarker);
+		await page.getByRole('button', { name: 'Enviar' }).click();
+		await expect(page.getByText(ownMarker)).toBeVisible();
+
+		const ownMessage = page
+			.locator('[data-testid^="conversation-message-"]')
+			.filter({ hasText: ownMarker });
+		await ownMessage.getByRole('button', { name: /Editar Mensagem/ }).click();
+		const editedMarker = `${ownMarker} editada`;
+		await page.locator('#conversation-edit').fill(editedMarker);
+		await page.getByRole('button', { name: 'Salvar' }).click();
+		await expect(page.getByText(editedMarker)).toBeVisible();
+
+		const editedMessage = page
+			.locator('[data-testid^="conversation-message-"]')
+			.filter({ hasText: editedMarker });
+		await editedMessage.getByRole('button', { name: /Excluir Mensagem/ }).click();
+		await page.getByRole('button', { name: 'Remover', exact: true }).click();
+		await expect(page.getByText(editedMarker)).toHaveCount(0);
+
+		await withResponsibleApi(async (api) => {
+			await api.patch(`/requests/${PROTOCOL}/conversation/response`, {
+				data: { unlocked: true }
+			});
+		});
+
+		const requesterMarker = `Mensagem do Solicitante #310 ${Date.now()}`;
+		await withRequesterApi(async (api) => {
+			const created = await api.post(`/requests/${PROTOCOL}/conversation/messages`, {
+				data: { content: requesterMarker }
+			});
+			expect(created.status()).toBe(201);
+		});
+
+		await page.reload();
+		await waitForHydration(page);
+		await page.getByRole('tab', { name: /Conversa/ }).click();
+
+		const requesterMessage = page
+			.locator('[data-testid^="conversation-message-"]')
+			.filter({ hasText: requesterMarker });
+		await requesterMessage.getByRole('button', { name: /Moderar Mensagem/ }).click();
+		await page.getByRole('button', { name: 'Remover', exact: true }).click();
+		await expect(page.getByText(requesterMarker)).toHaveCount(0);
+		await expect(page.getByText('Mensagem removida', { exact: false }).last()).toBeVisible();
+	});
+
+	test('#311 anexos e Referências funcionam no detalhe interno', async ({ page }) => {
+		await loginAsResponsible(page);
+		await page.goto(`/fila/${PROTOCOL}`);
+		await waitForHydration(page);
+		await page.getByRole('tab', { name: /Conversa/ }).click();
+
+		const fileName = `interno-${Date.now()}.pdf`;
+		await page.getByTestId('conversation-file-input').setInputFiles({
+			name: fileName,
+			mimeType: 'application/pdf',
+			buffer: Buffer.from('%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n')
+		});
+		await page.getByLabel('Mensagem da Conversa').fill(`Anexo interno ${fileName}`);
+		await page.getByRole('button', { name: 'Enviar' }).click();
+
+		const attachmentMessage = page
+			.locator('[data-testid^="conversation-message-"]')
+			.filter({ hasText: fileName });
+		await expect(attachmentMessage).toBeVisible();
+
+		const downloadPromise = page.waitForEvent('download');
+		await attachmentMessage.getByRole('button', { name: new RegExp(`Baixar ${fileName}`) }).click();
+		const download = await downloadPromise;
+		expect(download.suggestedFilename()).toBe(fileName);
+
+		const marker = `Referência interna ${Date.now()}`;
+		await page.getByLabel('Mensagem da Conversa').fill(`${marker} #Categoria`);
+		await page.getByRole('option', { name: /Categoria/ }).click();
+		await page.getByRole('button', { name: 'Enviar' }).click();
+
+		const referenceMessage = page
+			.locator('[data-testid^="conversation-message-"]')
+			.filter({ hasText: marker });
+		await referenceMessage.getByRole('button', { name: /Categoria/ }).click();
+
+		await expect(page.getByRole('tab', { name: /Informações/ })).toHaveAttribute(
+			'aria-selected',
+			'true'
+		);
+		await expect(page.locator('#section-demand')).toHaveClass(/conversation-highlight/);
 	});
 
 	test('#307 rejeita formato fora da allowlist antes do upload', async ({ page }) => {
