@@ -73,7 +73,7 @@
 	{#snippet titleAddon()}
 		<InfoTip
 			label="Como funciona a detecção de duplicidade"
-			text="A detecção compara os textos das Solicitações para avisar quando há características em comum. Desligar a flag esvazia o índice e faz os alertas responderem vazios."
+			text="A detecção compara os textos das Solicitações para avisar quando há possíveis duplicidades. Desligar a flag esvazia o índice e faz os alertas responderem vazios."
 		/>
 	{/snippet}
 
@@ -108,8 +108,7 @@
 			<span class="toggle-text">
 				<span class="toggle-title">Ativar detecção de duplicidade</span>
 				<span class="toggle-description">
-					Exibe o Alerta de duplicidade ao solicitante quando há Solicitações com características em
-					comum.
+					Exibe o Alerta de duplicidade ao solicitante quando há Solicitações parecidas.
 				</span>
 			</span>
 		</label>
