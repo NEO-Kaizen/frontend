@@ -9,7 +9,9 @@
 		uploadPendingItemAttachmentAsRequester,
 		validatePendingAttachmentSelection
 	} from '$lib/services/pendency.service';
+	import { downloadConversationAttachment } from '$lib/services/conversation.service';
 	import { toastState } from '$lib/states/toast.svelte';
+	import type { InternalAttachment } from '$lib/types/request';
 	import type { PendingBatch, PendingItem } from '$lib/types/pendency';
 	import type { RequesterIdentity } from '$lib/types/requester-tracking';
 	import { formatDate, formatDateTime } from '$lib/utils/dates';
@@ -118,6 +120,26 @@
 		if (bytes < 1024) return `${bytes} B`;
 		if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
 		return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+	}
+
+	async function downloadAttachment(attachment: InternalAttachment): Promise<void> {
+		const result = await downloadConversationAttachment(
+			protocol,
+			attachment.downloadUrl ?? '',
+			identity
+		);
+
+		if (!result.ok) {
+			toastState.add(result.error.message, 'error');
+			return;
+		}
+
+		const url = URL.createObjectURL(result.data.blob);
+		const anchor = document.createElement('a');
+		anchor.href = url;
+		anchor.download = result.data.fileName;
+		anchor.click();
+		URL.revokeObjectURL(url);
 	}
 
 	function handleFilesSelected(event: Event): void {
@@ -329,14 +351,14 @@
 										{entry.attachment.mimeType} • {formatBytes(entry.attachment.sizeBytes)}
 									</span>
 									{#if entry.attachment.canDownload && entry.attachment.downloadUrl}
-										<a
-											href={entry.attachment.downloadUrl}
-											target="_blank"
-											rel="external noopener noreferrer"
+										<button
+											type="button"
 											class="attachment-link"
+											onclick={() => void downloadAttachment(entry.attachment)}
+											aria-label={`Baixar ${entry.attachment.fileName}`}
 										>
-											Visualizar
-										</a>
+											Baixar
+										</button>
 									{/if}
 								</li>
 							{/each}

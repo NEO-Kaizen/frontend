@@ -7,6 +7,7 @@
 	import ConversationComposer from './ConversationComposer.svelte';
 	import ConversationStateBanner from './ConversationStateBanner.svelte';
 	import ConversationThread from './ConversationThread.svelte';
+	import ConversationTypingIndicator from './ConversationTypingIndicator.svelte';
 	import { ConversationState } from '$lib/states/conversation.svelte';
 	import { conversationPresence } from '$lib/states/conversation-presence.svelte';
 	import { notificationState } from '$lib/states/notification.svelte';
@@ -48,6 +49,8 @@
 		canReply?: boolean;
 		canModerate?: boolean;
 		canMarkRead?: boolean;
+		enableRealtime?: boolean;
+		enablePolling?: boolean;
 		onUnreadChange?: (count: number) => void;
 		onReferenceClick?: (reference: ConversationReference) => void;
 	}
@@ -63,6 +66,8 @@
 		canReply = false,
 		canModerate = false,
 		canMarkRead = true,
+		enableRealtime = false,
+		enablePolling = false,
 		onUnreadChange,
 		onReferenceClick
 	}: Props = $props();
@@ -123,11 +128,16 @@
 	const composerDisabledReason = $derived(resolveComposerDisabledReason(composerPolicy));
 
 	function canEdit(message: ConversationMessage): boolean {
-		return !readOnly && isMessageEditable(message, permissions);
+		return !readOnly && canMarkRead && isMessageEditable(message, permissions);
 	}
 
 	function canDelete(message: ConversationMessage): boolean {
-		return !readOnly && isMessageDeletable(message, permissions);
+		return (
+			!readOnly &&
+			canMarkRead &&
+			isMessageDeletable(message, permissions) &&
+			(message.author.id === viewerId || canModerate)
+		);
 	}
 
 	function isModeration(message: ConversationMessage): boolean {
@@ -150,6 +160,9 @@
 		}
 
 		onUnreadChange?.(conversation.unread.count);
+
+		if (enableRealtime) conversation.connectRealtime();
+		if (enablePolling) conversation.startPolling();
 	}
 
 	$effect(() => {
@@ -158,7 +171,13 @@
 		if (key === initializedKey) return;
 
 		initializedKey = key;
-		conversation.initialize({ protocol, identity, canMarkRead });
+		conversation.initialize({
+			protocol,
+			identity,
+			canMarkRead,
+			enableRealtime,
+			enablePolling
+		});
 		untrack(() => {
 			void load();
 		});
@@ -186,6 +205,7 @@
 
 	onDestroy(() => {
 		conversationPresence.setOpen(protocol, false);
+		conversation.disconnectRealtime();
 	});
 
 	$effect(() => {
@@ -372,7 +392,11 @@
 	}
 </script>
 
-<section class="conversation-panel" aria-labelledby={titleId}>
+<section
+	class="conversation-panel"
+	aria-labelledby={titleId}
+	data-realtime={conversation.connectionStatus}
+>
 	<header class="panel-header">
 		<div>
 			<h2 id={titleId}>Conversa</h2>
@@ -386,6 +410,10 @@
 	</header>
 
 	<p class="sr-only" aria-live="polite">{announcement}</p>
+
+	{#if conversation.typingAuthor && conversation.typingAuthor.id !== viewerId}
+		<ConversationTypingIndicator author={conversation.typingAuthor} />
+	{/if}
 
 	{#if conversation.state}
 		<div class="state-row">
@@ -551,6 +579,7 @@
 			isSending={conversation.isSending}
 			catalog={conversation.catalog}
 			onSend={handleSend}
+			onTyping={() => conversation.notifyTyping()}
 		/>
 	{/if}
 

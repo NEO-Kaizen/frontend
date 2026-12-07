@@ -1,8 +1,17 @@
 import { expect, test } from '@playwright/test';
 import { API_URL, loginApi, loginOnPage, PROTOCOLS } from './support/rf20';
 
+const REQUESTER_EMAIL = 'fabio.solicitante@email.com';
 const RESPONSIBLE_EMAIL = 'roberta.analista@email.com';
 const MAPPING_RESPONSIBLE_EMAIL = 'bruno.analista@email.com';
+
+function credentials(email: string): { email: string; password: string } {
+	const password = process.env.E2E_PASSWORD;
+
+	if (!password) throw new Error('Defina E2E_PASSWORD.');
+
+	return { email, password };
+}
 
 async function loginOnPageAs(page: import('@playwright/test').Page, email: string): Promise<void> {
 	const password = process.env.E2E_PASSWORD;
@@ -538,6 +547,120 @@ test.describe('RF21 — Conversa no acompanhamento', () => {
 		await sendResponsibleMessage(`Sem toast #312 ${Date.now()}`);
 		await page.waitForTimeout(1500);
 		await expect(page.getByText(/Nova notificação:/)).toHaveCount(0);
+	});
+
+	test('#313 entrega Mensagens, recibo de leitura e digitando em tempo real', async ({
+		browser
+	}) => {
+		await withResponsibleApi(async (api) => {
+			await api.patch(`/requests/${PROTOCOLS.requester}/conversation/response`, {
+				data: { unlocked: true }
+			});
+		});
+
+		const requesterContext = await browser.newContext();
+		const responsibleContext = await browser.newContext();
+		const requesterPage = await requesterContext.newPage();
+		const responsiblePage = await responsibleContext.newPage();
+
+		try {
+			await requesterContext.request.post(`${API_URL}/auth/login`, {
+				data: credentials(REQUESTER_EMAIL)
+			});
+			await responsibleContext.request.post(`${API_URL}/auth/login`, {
+				data: credentials(RESPONSIBLE_EMAIL)
+			});
+
+			await requesterPage.goto(`/acompanhar/${PROTOCOLS.requester}`);
+			await requesterPage.getByRole('tab', { name: /Conversa/ }).click();
+			await expect(requesterPage.locator('[data-realtime="open"]').first()).toBeVisible({
+				timeout: 15_000
+			});
+
+			await responsiblePage.goto(`/fila/${PROTOCOLS.requester}`);
+			await waitForHydration(responsiblePage);
+			await responsiblePage.getByRole('tab', { name: /Conversa/ }).click();
+			await expect(responsiblePage.locator('[data-realtime="open"]').first()).toBeVisible({
+				timeout: 15_000
+			});
+
+			const requesterMarker = `Tempo real solicitante #313 ${Date.now()}`;
+			await requesterPage.getByLabel('Mensagem da Conversa').fill(requesterMarker);
+			await requesterPage.getByRole('button', { name: 'Enviar' }).click();
+			await expect(responsiblePage.getByText(requesterMarker)).toBeVisible({ timeout: 10_000 });
+
+			const responsibleMarker = `Tempo real responsável #313 ${Date.now()}`;
+			await responsiblePage.getByLabel('Mensagem da Conversa').fill(responsibleMarker);
+			await responsiblePage.getByRole('button', { name: 'Enviar' }).click();
+			await expect(requesterPage.getByText(responsibleMarker)).toBeVisible({ timeout: 10_000 });
+
+			await expect(responsiblePage.getByText('Lida', { exact: true }).last()).toBeVisible({
+				timeout: 10_000
+			});
+
+			await requesterPage.getByLabel('Mensagem da Conversa').fill('digitando agora');
+			await expect(responsiblePage.getByText(/está digitando/)).toBeVisible({
+				timeout: 10_000
+			});
+		} finally {
+			await requesterContext.close();
+			await responsibleContext.close();
+		}
+	});
+
+	test('#314 anônimo lê, responde, baixa anexos e recebe por polling', async ({ browser }) => {
+		await withResponsibleApi(async (api) => {
+			await api.patch(`/requests/${PROTOCOLS.requester}/conversation/response`, {
+				data: { unlocked: true }
+			});
+		});
+
+		const context = await browser.newContext();
+		const page = await context.newPage();
+
+		try {
+			await page.goto(`/acompanhar/${PROTOCOLS.requester}`);
+			await page.getByLabel('Nome completo').fill('Maria Silva');
+			await page.getByLabel('E-mail corporativo').fill('maria.silva@empresa.com');
+			await page.getByRole('button', { name: 'Validar e acompanhar' }).click();
+
+			await page.getByRole('button', { name: /ANEXOS/ }).click();
+			const originalDownload = page.waitForEvent('download');
+			await page.getByRole('button', { name: 'Baixar fluxo_atual.pdf' }).click();
+			expect((await originalDownload).suggestedFilename()).toBe('fluxo_atual.pdf');
+
+			await page.getByRole('tab', { name: /Conversa/ }).click();
+			const composer = page.getByLabel('Mensagem da Conversa');
+			await expect(composer).toBeEnabled({ timeout: 10_000 });
+
+			const anonymousMarker = `Mensagem anônima #314 ${Date.now()}`;
+			await composer.fill(anonymousMarker);
+			await page.getByRole('button', { name: 'Enviar' }).click();
+			await expect(page.getByText(anonymousMarker)).toBeVisible();
+			await expect(page.getByRole('button', { name: /Editar Mensagem/ })).toHaveCount(0);
+
+			const fileName = `anonimo-${Date.now()}.pdf`;
+			await page.getByTestId('conversation-file-input').setInputFiles({
+				name: fileName,
+				mimeType: 'application/pdf',
+				buffer: Buffer.from('%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n')
+			});
+			await page.getByLabel('Mensagem da Conversa').fill(`Anexo anônimo ${fileName}`);
+			await page.getByRole('button', { name: 'Enviar' }).click();
+
+			const attachmentMessage = page
+				.locator('[data-testid^="conversation-message-"]')
+				.filter({ hasText: fileName });
+			const attachmentDownload = page.waitForEvent('download');
+			await attachmentMessage.getByRole('button', { name: `Baixar ${fileName}` }).click();
+			expect((await attachmentDownload).suggestedFilename()).toBe(fileName);
+
+			const polledMarker = `Polling anônimo #314 ${Date.now()}`;
+			await sendResponsibleMessage(polledMarker);
+			await expect(page.getByText(polledMarker)).toBeVisible({ timeout: 10_000 });
+		} finally {
+			await context.close();
+		}
 	});
 
 	test('#307 rejeita formato fora da allowlist antes do upload', async ({ page }) => {

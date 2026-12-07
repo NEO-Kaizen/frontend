@@ -75,6 +75,7 @@
 	let notFound = $state(false);
 	let identity = $state<RequesterIdentity | null>(null);
 	let unreadCount = $state(0);
+	let conversationUnread = $state(0);
 	let relatedItems = $state<DuplicateAlertItem[]>([]);
 	let relatedRequestVersion = 0;
 	let isRefreshingDetails = $state(false);
@@ -357,7 +358,6 @@
 	}
 
 	function selectTab(tab: TrackingTabId): void {
-		if (tab === 'conversa' && !viaSession) return;
 		activeTab = tab;
 	}
 
@@ -375,9 +375,7 @@
 	}
 
 	function handleTabKeydown(event: KeyboardEvent, tab: TrackingTabId): void {
-		const tabs: TrackingTabId[] = viaSession
-			? ['solicitacao', 'pendencias', 'conversa']
-			: ['solicitacao', 'pendencias'];
+		const tabs: TrackingTabId[] = ['solicitacao', 'pendencias', 'conversa'];
 		const currentIndex = tabs.indexOf(tab);
 
 		if (currentIndex < 0) return;
@@ -418,10 +416,8 @@
 			detailsError = null;
 			detailsErrorStatus = undefined;
 			unreadCount = 0;
-			activeTab =
-				page.url.searchParams.get('aba') === 'conversa' && current.viaSession
-					? 'conversa'
-					: 'solicitacao';
+			conversationUnread = 0;
+			activeTab = page.url.searchParams.get('aba') === 'conversa' ? 'conversa' : 'solicitacao';
 			identity = current.viaSession ? null : loadRequesterIdentity(current.protocol);
 			const mustValidate = !current.viaSession && !identity;
 			accessState = mustValidate ? 'validation-required' : 'checking';
@@ -433,7 +429,7 @@
 	// Navegação vinda de uma notificação da Conversa (`?aba=conversa`) sem
 	// remontar a página; a URL não é a fonte de verdade das abas depois disso.
 	$effect(() => {
-		if (page.url.searchParams.get('aba') === 'conversa' && viaSession) {
+		if (page.url.searchParams.get('aba') === 'conversa') {
 			activeTab = 'conversa';
 		}
 	});
@@ -625,27 +621,30 @@
 					</span>
 				{/if}
 			</button>
-			{#if viaSession}
-				<button
-					type="button"
-					role="tab"
-					id="tracking-tab-conversa"
-					aria-selected={activeTab === 'conversa'}
-					aria-controls="tracking-panel"
-					class={['tab-item', { active: activeTab === 'conversa' }]}
-					tabindex={activeTab === 'conversa' ? 0 : -1}
-					onclick={() => selectTab('conversa')}
-					onkeydown={(event) => handleTabKeydown(event, 'conversa')}
-				>
-					<Icon iconName="chat" iconSize="sm" />
-					<span>Conversa</span>
-				</button>
-			{/if}
+			<button
+				type="button"
+				role="tab"
+				id="tracking-tab-conversa"
+				aria-selected={activeTab === 'conversa'}
+				aria-controls="tracking-panel"
+				class={['tab-item', { active: activeTab === 'conversa' }]}
+				tabindex={activeTab === 'conversa' ? 0 : -1}
+				onclick={() => selectTab('conversa')}
+				onkeydown={(event) => handleTabKeydown(event, 'conversa')}
+			>
+				<Icon iconName="chat" iconSize="sm" />
+				<span>Conversa</span>
+				{#if conversationUnread > 0}
+					<span class="tab-badge" aria-label={`${conversationUnread} mensagens não lidas`}>
+						{conversationUnread}
+					</span>
+				{/if}
+			</button>
 		</div>
 
 		<div id="tracking-panel" role="tabpanel" aria-labelledby={tabLabelId}>
 			{#if activeTab === 'solicitacao'}
-				<RequesterDetails {details} mode={detailsMode} />
+				<RequesterDetails {details} mode={detailsMode} identity={viaSession ? null : identity} />
 				<RelatedTrackingRequests relatedRequests={relatedItems} />
 			{:else if activeTab === 'pendencias'}
 				<RequesterPendencies
@@ -666,12 +665,17 @@
 					{protocol}
 					mode="tracking"
 					identity={viaSession ? null : identity}
-					viewerId={user?.id ?? ''}
+					viewerId={user?.id ?? 'anonymous'}
 					isRequester={true}
 					canWrite={false}
-					canReply={has('conversation:reply', user)}
+					canReply={viaSession ? has('conversation:reply', user) : Boolean(identity)}
 					canModerate={false}
-					canMarkRead={false}
+					canMarkRead={viaSession}
+					enableRealtime={viaSession}
+					enablePolling={!viaSession}
+					onUnreadChange={(count) => {
+						if (isCurrentView(current)) conversationUnread = count;
+					}}
 					onReferenceClick={handleConversationReference}
 				/>
 			{/if}

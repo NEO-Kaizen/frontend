@@ -280,6 +280,10 @@ function isMessage(value: unknown): value is ConversationMessage {
 	);
 }
 
+export function isConversationMessage(value: unknown): value is ConversationMessage {
+	return isMessage(value);
+}
+
 function isState(value: unknown): value is ConversationState {
 	if (!isRecord(value)) return false;
 

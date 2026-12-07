@@ -183,7 +183,15 @@ function toPublicDetailsFromFixture(
 			operationalImpact: fixture.operational.operationalImpact,
 			perceivedCriticality: fixture.operational.perceivedCriticality,
 			desiredDeadline: fixture.operational.desiredDeadline
-		}
+		},
+		attachments: fixture.attachments.map((attachment, index) => ({
+			id: `mock-attachment-${index + 1}`,
+			fileName: attachment.fileName,
+			mimeType: attachment.mimeType,
+			sizeBytes: attachment.sizeBytes,
+			downloadUrl: attachment.downloadUrl ?? '#',
+			canDownload: attachment.canDownload
+		}))
 	};
 }
 

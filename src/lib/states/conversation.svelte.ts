@@ -1,4 +1,10 @@
+import { browser } from '$app/environment';
 import { SvelteMap } from 'svelte/reactivity';
+import {
+	createConversationStream,
+	type ConversationStreamHandle
+} from '$lib/services/conversation-stream.service';
+import type { ConversationServerEvent } from '$lib/types/conversation-ws';
 import {
 	deleteConversationMessage,
 	editConversationMessage,
@@ -22,12 +28,20 @@ import type { RequesterIdentity } from '$lib/types/requester-tracking';
 import type { Result } from '$lib/types/result';
 
 export type ConversationStatus = 'idle' | 'loading' | 'ready' | 'error';
+export type ConversationConnectionStatus = 'idle' | 'connecting' | 'open' | 'error' | 'closed';
 
 export interface ConversationInitializeOptions {
 	protocol: string;
 	identity?: RequesterIdentity | null;
 	fetchImpl?: typeof fetch;
 	canMarkRead?: boolean;
+	enableRealtime?: boolean;
+	enablePolling?: boolean;
+}
+
+export interface ConversationTypingAuthor {
+	id: string;
+	name: string;
 }
 
 function emptyUnread(): ConversationUnread {
@@ -39,6 +53,8 @@ export class ConversationState {
 	identity = $state<RequesterIdentity | null>(null);
 	fetchImpl: typeof fetch | undefined;
 	canMarkRead = true;
+	enableRealtime = false;
+	enablePolling = false;
 
 	status = $state<ConversationStatus>('idle');
 	error = $state<string | null>(null);
@@ -54,8 +70,16 @@ export class ConversationState {
 	isSending = $state(false);
 	isUpdatingResponse = $state(false);
 	isMarkingRead = $state(false);
+	connectionStatus = $state<ConversationConnectionStatus>('idle');
+	typingAuthor = $state<ConversationTypingAuthor | null>(null);
 
 	private loadVersion = 0;
+	private stream: ConversationStreamHandle | null = null;
+	private typingTimer: number | null = null;
+	private lastTypingSentAt = 0;
+	private pollTimer: number | null = null;
+	private pollInFlight = false;
+	private pollVisibilityHandler: (() => void) | null = null;
 
 	initialize(options: ConversationInitializeOptions): void {
 		this.reset();
@@ -63,9 +87,12 @@ export class ConversationState {
 		this.identity = options.identity ?? null;
 		this.fetchImpl = options.fetchImpl;
 		this.canMarkRead = options.canMarkRead ?? true;
+		this.enableRealtime = options.enableRealtime ?? false;
+		this.enablePolling = options.enablePolling ?? false;
 	}
 
 	reset(): void {
+		this.disconnectRealtime();
 		this.loadVersion += 1;
 		this.status = 'idle';
 		this.error = null;
@@ -246,6 +273,133 @@ export class ConversationState {
 		}
 
 		return result;
+	}
+
+	connectRealtime(): void {
+		if (!browser || !this.enableRealtime || this.stream) return;
+
+		this.connectionStatus = 'connecting';
+		this.stream = createConversationStream({
+			protocol: this.protocol,
+			onOpen: () => {
+				this.connectionStatus = 'open';
+				void this.refresh().then(() => this.markRead());
+			},
+			onEvent: (event) => this.handleStreamEvent(event),
+			onError: () => {
+				this.connectionStatus = 'error';
+			},
+			onClose: (code) => {
+				this.stream = null;
+				this.connectionStatus = code === 4401 ? 'closed' : 'error';
+			}
+		});
+	}
+
+	disconnectRealtime(): void {
+		if (this.typingTimer !== null) {
+			window.clearTimeout(this.typingTimer);
+			this.typingTimer = null;
+		}
+		this.stopPolling();
+		this.typingAuthor = null;
+		this.stream?.close();
+		this.stream = null;
+		this.connectionStatus = 'idle';
+	}
+
+	startPolling(): void {
+		if (!browser || !this.enablePolling || this.pollTimer !== null) return;
+
+		const poll = () => {
+			if (document.visibilityState !== 'visible' || this.pollInFlight) return;
+
+			this.pollInFlight = true;
+			void this.load({ after: this.pollCursor, limit: 50 }).finally(() => {
+				this.pollInFlight = false;
+			});
+		};
+
+		this.pollVisibilityHandler = () => {
+			if (document.visibilityState === 'visible') poll();
+		};
+		document.addEventListener('visibilitychange', this.pollVisibilityHandler);
+		this.pollTimer = window.setInterval(poll, 2000);
+		poll();
+	}
+
+	stopPolling(): void {
+		if (this.pollTimer !== null) {
+			window.clearInterval(this.pollTimer);
+			this.pollTimer = null;
+		}
+		if (this.pollVisibilityHandler) {
+			document.removeEventListener('visibilitychange', this.pollVisibilityHandler);
+			this.pollVisibilityHandler = null;
+		}
+		this.pollInFlight = false;
+	}
+
+	notifyTyping(): void {
+		if (!this.stream) return;
+
+		const now = Date.now();
+
+		if (now - this.lastTypingSentAt < 2000) return;
+
+		this.lastTypingSentAt = now;
+		this.stream.sendTyping();
+	}
+
+	private handleStreamEvent(event: ConversationServerEvent): void {
+		if (event.type === 'message.created') {
+			this.applyMessage(event.message);
+			if (this.canMarkRead) void this.markRead(event.message.id);
+			return;
+		}
+
+		if (event.type === 'message.updated' || event.type === 'message.deleted') {
+			this.applyMessage(event.message);
+			return;
+		}
+
+		if (event.type === 'response.unlocked' || event.type === 'response.locked') {
+			this.state = event.state;
+			if (event.message) this.applyMessage(event.message);
+			return;
+		}
+
+		if (event.type === 'message.delivered' || event.type === 'message.read') {
+			this.applyReceipts(
+				event.messageIds.map((messageId) => ({
+					messageId,
+					deliveredAt: event.type === 'message.delivered' ? event.at : null,
+					readAt: event.type === 'message.read' ? event.at : null
+				}))
+			);
+			return;
+		}
+
+		if (event.type === 'typing') {
+			this.typingAuthor = { id: event.author.id, name: event.author.name };
+			if (this.typingTimer !== null) window.clearTimeout(this.typingTimer);
+			this.typingTimer = window.setTimeout(() => {
+				this.typingAuthor = null;
+				this.typingTimer = null;
+			}, 3000);
+			return;
+		}
+
+		if (event.type === 'error') {
+			if (event.code === 'request_not_found' || event.code === 'session_revoked') {
+				this.disconnectRealtime();
+				this.connectionStatus = 'closed';
+			}
+		}
+	}
+
+	applyIncomingMessage(message: ConversationMessage): void {
+		this.applyMessage(message);
 	}
 
 	applyReceipts(receipts: ConversationReceipt[]): void {

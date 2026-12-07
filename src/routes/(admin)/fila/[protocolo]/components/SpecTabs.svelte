@@ -938,6 +938,7 @@
 						isRequester={false}
 						canWrite={canWriteConversation}
 						canModerate={canWriteConversation}
+						enableRealtime={canViewConversationTab}
 						onReferenceClick={(reference) => void handleConversationReference(reference)}
 						onUnreadChange={(count) => (conversationUnread = count)}
 					/>
