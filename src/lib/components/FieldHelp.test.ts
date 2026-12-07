@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/svelte';
 import { describe, expect, it } from 'vitest';
-import { SOLICITATION_HELP } from '$lib/constants/solicitation-help';
+import { SOLICITATION_HELP, type FieldHelp } from '$lib/constants/solicitation-help';
 import Input from './Input.svelte';
 import Select from './Select.svelte';
 import Textarea from './Textarea.svelte';
@@ -42,7 +42,7 @@ describe('textos de apoio e tooltips (RF05)', () => {
 		expect(trigger).toHaveAttribute('aria-describedby', tooltip.id);
 	});
 
-	it('Textarea exibe apoio sem alterar a descrição acessível do campo', () => {
+	it('Textarea exibe apoio e o associa à descrição acessível', () => {
 		render(Textarea, {
 			props: { label: 'Descrição', support: 'Descreva o contexto e o resultado.' }
 		});
@@ -74,18 +74,16 @@ describe('textos de apoio e tooltips (RF05)', () => {
 
 describe('SOLICITATION_HELP', () => {
 	it('não contém textos de apoio ou tooltip vazios', () => {
-		const steps = Object.values(SOLICITATION_HELP) as unknown as Array<
-			Record<string, { support?: string; info?: string }>
-		>;
+		const helpEntries: FieldHelp[] = Object.values(SOLICITATION_HELP).flatMap((step) =>
+			Object.values(step)
+		);
 
-		for (const step of steps) {
-			for (const help of Object.values(step)) {
-				const texts = [help.support, help.info].filter((text): text is string => Boolean(text));
+		for (const help of helpEntries) {
+			const texts = [help.support, help.info].filter((text): text is string => Boolean(text));
 
-				expect(texts.length).toBeGreaterThan(0);
-				for (const text of texts) {
-					expect(text.trim()).not.toBe('');
-				}
+			expect(texts.length).toBeGreaterThan(0);
+			for (const text of texts) {
+				expect(text.trim()).not.toBe('');
 			}
 		}
 	});

@@ -120,7 +120,7 @@
 
 	.support-text {
 		margin: 0;
-		color: var(--gray);
+		color: var(--text-support);
 		font: var(--paragrafo);
 		font-size: 13px;
 		line-height: 1.4;

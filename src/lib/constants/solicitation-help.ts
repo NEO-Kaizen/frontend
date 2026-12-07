@@ -18,9 +18,21 @@ export interface FieldHelp {
 
 export const SOLICITATION_HELP = {
 	identification: {
+		fullName: {
+			support: 'Informe seu nome completo, como consta no cadastro.'
+		},
 		corporateEmail: {
 			support: 'Use seu e-mail corporativo. Ex.: nome.sobrenome@empresa.com',
 			info: 'Usamos este e-mail para contato e para localizar suas solicitações em "Acompanhar".'
+		},
+		area: {
+			support: 'Informe a área em que você atua hoje.'
+		},
+		department: {
+			support: 'Opcional. Subárea ou departamento específico.'
+		},
+		manager: {
+			support: 'Nome do seu gestor direto, responsável pela demanda.'
 		},
 		additionalContact: {
 			support: 'Opcional. Ramal, celular ou e-mail alternativo.'

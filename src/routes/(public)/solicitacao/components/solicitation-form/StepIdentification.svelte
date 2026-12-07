@@ -86,6 +86,7 @@
 	<div class="fields-grid">
 		<Input
 			label="Nome completo"
+			{...SOLICITATION_HELP.identification.fullName}
 			placeholder="Ex: João da Silva"
 			required
 			bind:value={data.fullName}
@@ -108,6 +109,7 @@
 
 		<Input
 			label="Área do solicitante"
+			{...SOLICITATION_HELP.identification.area}
 			placeholder="Selecione a área"
 			required
 			bind:value={data.area}
@@ -119,6 +121,7 @@
 		{#if departmentOptions && departmentOptions.length > 0}
 			<Select
 				label="Departamento"
+				{...SOLICITATION_HELP.identification.department}
 				placeholder="Selecione o departamento"
 				options={departmentOptions}
 				bind:value={data.department}
@@ -129,6 +132,7 @@
 		{:else}
 			<Input
 				label="Departamento"
+				{...SOLICITATION_HELP.identification.department}
 				placeholder="Ex: Gestão de Contas"
 				bind:value={data.department}
 				error={errors.department}
@@ -139,6 +143,7 @@
 
 		<Input
 			label="Gestor responsável"
+			{...SOLICITATION_HELP.identification.manager}
 			placeholder="Nome do responsável direto"
 			required
 			bind:value={data.manager}

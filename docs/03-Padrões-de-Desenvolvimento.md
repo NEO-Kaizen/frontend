@@ -166,6 +166,8 @@ Campos de formulário podem orientar o preenchimento com dois recursos informati
 
 Esses recursos estão disponíveis em `Input`, `Textarea` e `Select`, e o texto é ligado ao campo por `aria-describedby` (combinado com a mensagem de erro quando existir). O conteúdo padrão dos formulários de solicitação fica centralizado em `src/lib/constants/solicitation-help.ts`, para facilitar a futura migração ao `PortalConfig` e a edição pelo administrador.
 
+Critério de aplicação: os textos cobrem os campos obrigatórios e os de formato/interpretação ambígua (e-mail, categoria, prazos, volumetria). Campos opcionais simples podem ficar sem ajuda para não poluir o formulário; o texto de apoio usa o token `--text-support`, com contraste AA nos temas claro e escuro.
+
 ---
 
 ## 7.5 Estados
