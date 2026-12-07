@@ -1,5 +1,27 @@
 import { expect, test } from '@playwright/test';
-import { loginApi, loginOnPage, PROTOCOLS } from './support/rf20';
+import { API_URL, loginApi, loginOnPage, PROTOCOLS } from './support/rf20';
+
+const RESPONSIBLE_EMAIL = 'roberta.analista@email.com';
+const MAPPING_RESPONSIBLE_EMAIL = 'bruno.analista@email.com';
+
+async function loginOnPageAs(
+	page: import('@playwright/test').Page,
+	email: string
+): Promise<void> {
+	const password = process.env.E2E_PASSWORD;
+
+	if (!password) throw new Error('Defina E2E_PASSWORD.');
+
+	const response = await page.request.post(`${API_URL}/auth/login`, {
+		data: { email, password }
+	});
+
+	expect(response.ok()).toBeTruthy();
+}
+
+async function waitForHydration(page: import('@playwright/test').Page): Promise<void> {
+	await page.waitForSelector('[data-testid="spec-tabs"][data-hydrated="true"]');
+}
 
 async function withResponsibleApi(
 	callback: (api: import('@playwright/test').APIRequestContext) => Promise<void>
@@ -326,6 +348,46 @@ test.describe('RF21 — Conversa no acompanhamento', () => {
 		const download = await downloadPromise;
 
 		expect(download.suggestedFilename()).toBe('fluxo_atual.pdf');
+	});
+
+	test('#309 detalhe interno lê a Conversa, envia e libera/bloqueia a resposta', async ({
+		page
+	}) => {
+		await loginOnPageAs(page, RESPONSIBLE_EMAIL);
+		await page.goto(`/fila/${PROTOCOLS.requester}`);
+		await waitForHydration(page);
+
+		const conversationTab = page.getByRole('tab', { name: /Conversa/ });
+		await expect(conversationTab).toBeVisible();
+		await conversationTab.click();
+		await expect(page).toHaveURL(/aba=conversa/);
+
+		await expect(page.getByRole('heading', { name: 'Conversa', exact: true })).toBeVisible();
+		await expect(page.getByTestId('conversation-state-banner')).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Liberar resposta' })).toBeVisible();
+
+		const marker = `Mensagem interna E2E #309 ${Date.now()}`;
+		await page.getByLabel('Mensagem da Conversa').fill(marker);
+		await page.getByRole('button', { name: 'Enviar' }).click();
+		await expect(page.getByText(marker)).toBeVisible();
+		await expect(page.getByText('Roberta Analista').first()).toBeVisible();
+		await expect(page.locator('[data-testid^="conversation-message-"] time').first()).toBeVisible();
+
+		await page.getByRole('button', { name: 'Liberar resposta' }).click();
+		await expect(page.getByRole('button', { name: 'Bloquear resposta' })).toBeVisible();
+		await expect(page.getByTestId('conversation-state-banner')).toContainText('liberada');
+
+		await page.getByRole('button', { name: 'Bloquear resposta' }).click();
+		await expect(page.getByRole('button', { name: 'Liberar resposta' })).toBeVisible();
+		await expect(page.getByTestId('conversation-state-banner')).toContainText('bloqueada');
+	});
+
+	test('#309 esconde a aba para quem não tem custódia da Conversa', async ({ page }) => {
+		await loginOnPageAs(page, MAPPING_RESPONSIBLE_EMAIL);
+		await page.goto(`/fila/${PROTOCOLS.requester}`);
+		await waitForHydration(page);
+
+		await expect(page.getByRole('tab', { name: /Conversa/ })).toHaveCount(0);
 	});
 
 	test('#307 rejeita formato fora da allowlist antes do upload', async ({ page }) => {

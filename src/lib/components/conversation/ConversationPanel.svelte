@@ -3,6 +3,7 @@
 	import { untrack } from 'svelte';
 	import Button from '$lib/components/Button.svelte';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
+	import Icon from '$lib/components/Icon.svelte';
 	import ConversationComposer from './ConversationComposer.svelte';
 	import ConversationStateBanner from './ConversationStateBanner.svelte';
 	import ConversationThread from './ConversationThread.svelte';
@@ -202,6 +203,20 @@
 		return result;
 	}
 
+	async function toggleResponse(): Promise<void> {
+		if (!conversation.state || conversation.isUpdatingResponse) return;
+
+		const shouldUnlock = conversation.state.responseLocked;
+		const result = await conversation.setResponse(shouldUnlock);
+
+		if (!result.ok) {
+			toastState.add(result.error.message, 'error');
+			return;
+		}
+
+		announcement = shouldUnlock ? 'Resposta liberada.' : 'Resposta bloqueada.';
+	}
+
 	function startEdit(message: ConversationMessage): void {
 		editingMessage = message;
 		editContent = message.content ?? '';
@@ -345,7 +360,24 @@
 	<p class="sr-only" aria-live="polite">{announcement}</p>
 
 	{#if conversation.state}
-		<ConversationStateBanner state={conversation.state} {mode} {readOnly} />
+		<div class="state-row">
+			<div class="state-banner-slot">
+				<ConversationStateBanner state={conversation.state} {mode} {readOnly} />
+			</div>
+			{#if mode === 'internal' && canWrite && !conversation.state.awaitingResponsible && !conversation.state.isTerminal}
+				<Button
+					variant={conversation.state.responseLocked ? 'primary' : 'outline-neutral'}
+					loading={conversation.isUpdatingResponse}
+					disabled={conversation.isUpdatingResponse}
+					onclick={() => void toggleResponse()}
+				>
+					<Icon iconName={conversation.state.responseLocked ? 'lockOpen' : 'lock'} iconSize="sm" />
+					<span>
+						{conversation.state.responseLocked ? 'Liberar resposta' : 'Bloquear resposta'}
+					</span>
+				</Button>
+			{/if}
+		</div>
 	{/if}
 
 	<ConversationThread
@@ -540,6 +572,18 @@
 		font-family: var(--font-inter);
 		font-size: 12px;
 		color: var(--gray);
+	}
+
+	.state-row {
+		display: flex;
+		align-items: flex-start;
+		gap: var(--spacing-sm);
+		flex-wrap: wrap;
+	}
+
+	.state-banner-slot {
+		flex: 1;
+		min-width: min(240px, 100%);
 	}
 
 	.unread-pill {
