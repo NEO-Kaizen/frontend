@@ -440,6 +440,23 @@ mocks      → types e utils
 Pode ser importado por componentes, pages e hooks, mas não deve ser alterado à mão:
 a fonte das mensagens é `messages/{locale}.json`.
 
+### 13.1 Escopo do piloto de i18n (etapa 1)
+
+A etapa 1 traduz apenas a camada de layout compartilhado: `AppSidebar`,
+`AppTopBar` e `NavigationProgress`, usando as mensagens de `layout.*`.
+
+Ficam explicitamente fora do piloto nesta etapa, mantendo o texto em pt-BR:
+
+- feedback de busca e mensagens de erro devolvidas por `services`/API
+  (`result.error.message`);
+- rótulos dinâmicos de perfil (`profileLabel`, incluindo `ROOT_PROFILE_LABEL` e
+  `UNNAMED_PROFILE_LABEL`);
+- `NotificationBell`/`NotificationCenter` e demais componentes filhos do topbar;
+- dados dinâmicos vindos do backend (status, categorias, nomes).
+
+O caminho de erro do topbar segue exibindo a mensagem do serviço; traduzir esse
+contrato exige uma camada de códigos de erro e fica para uma etapa seguinte.
+
 ---
 
 ## 14. Organização por funcionalidade

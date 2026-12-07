@@ -306,7 +306,9 @@
 			<a
 				class="topbar__profile"
 				href={PROFILE_PATH}
-				aria-label={m['layout.topbar.openProfile']()}
+				aria-label={m['layout.topbar.openProfile']({
+					name: currentUser?.name ?? m['layout.topbar.defaultUser']()
+				})}
 				title={m['layout.topbar.profile']()}
 			>
 				<span class="topbar__profile-text">
