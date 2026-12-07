@@ -180,6 +180,8 @@ export class ConversationState {
 		if (result.ok) {
 			this.applyMessage(result.data);
 			void this.markRead(result.data.id);
+		} else if (result.error.status === 409) {
+			await this.refresh();
 		}
 
 		return result;
@@ -199,7 +201,13 @@ export class ConversationState {
 			{ identity: this.identity, fetchImpl: this.fetchImpl }
 		);
 
-		if (version === this.loadVersion && result.ok) this.applyMessage(result.data);
+		if (version === this.loadVersion) {
+			if (result.ok) {
+				this.applyMessage(result.data);
+			} else if (result.error.status === 409) {
+				await this.refresh();
+			}
+		}
 
 		return result;
 	}
@@ -208,7 +216,13 @@ export class ConversationState {
 		const version = this.loadVersion;
 		const result = await deleteConversationMessage(this.protocol, messageId);
 
-		if (version === this.loadVersion && result.ok) this.applyMessage(result.data);
+		if (version === this.loadVersion) {
+			if (result.ok) {
+				this.applyMessage(result.data);
+			} else if (result.error.status === 409) {
+				await this.refresh();
+			}
+		}
 
 		return result;
 	}

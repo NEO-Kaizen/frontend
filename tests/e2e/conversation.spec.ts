@@ -1,7 +1,28 @@
 import { expect, test } from '@playwright/test';
-import { loginOnPage, PROTOCOLS } from './support/rf20';
+import { loginApi, loginOnPage, PROTOCOLS } from './support/rf20';
+
+async function withResponsibleApi(
+	callback: (api: import('@playwright/test').APIRequestContext) => Promise<void>
+): Promise<void> {
+	const api = await loginApi('roberta.analista@email.com');
+
+	try {
+		await callback(api);
+	} finally {
+		await api.dispose();
+	}
+}
 
 test.describe('RF21 — Conversa no acompanhamento', () => {
+	test.beforeEach(async () => {
+		await withResponsibleApi(async (api) => {
+			const lock = await api.patch(`/requests/${PROTOCOLS.requester}/conversation/response`, {
+				data: { unlocked: false }
+			});
+			expect(lock.ok()).toBeTruthy();
+		});
+	});
+
 	test('#305 lê o histórico, mostra o estado bloqueado e desabilita o compositor', async ({
 		page
 	}) => {
@@ -26,7 +47,7 @@ test.describe('RF21 — Conversa no acompanhamento', () => {
 				exact: false
 			})
 		).toBeVisible();
-		await expect(page.getByText('Roberta Analista', { exact: true })).toBeVisible();
+		await expect(page.getByText('Roberta Analista', { exact: true }).first()).toBeVisible();
 
 		const messages = page.locator('[data-testid^="conversation-message-"]');
 		await expect(messages).not.toHaveCount(0);
@@ -109,5 +130,56 @@ test.describe('RF21 — Conversa no acompanhamento', () => {
 				exact: false
 			})
 		).toBeVisible();
+	});
+
+	test('#306 responde, edita e exclui a própria Mensagem quando a resposta está liberada', async ({
+		page
+	}) => {
+		await withResponsibleApi(async (api) => {
+			const unlock = await api.patch(`/requests/${PROTOCOLS.requester}/conversation/response`, {
+				data: { unlocked: true }
+			});
+			expect(unlock.ok()).toBeTruthy();
+		});
+
+		await loginOnPage(page, 'requester');
+		await page.goto(`/acompanhar/${PROTOCOLS.requester}`);
+		await page.getByRole('tab', { name: /Conversa/ }).click();
+
+		await expect(page.getByTestId('conversation-state-banner')).toContainText('liberada');
+
+		const marker = Date.now();
+		const original = `Mensagem de teste E2E #306 ${marker}`;
+		const edited = `Mensagem editada E2E #306 ${marker}`;
+
+		const composer = page.getByLabel('Mensagem da Conversa');
+		await expect(composer).toBeEnabled();
+		await composer.fill(original);
+		await page.getByRole('button', { name: 'Enviar' }).click();
+
+		await expect(page.getByText(original)).toBeVisible();
+
+		const sentMessage = page
+			.locator('[data-testid^="conversation-message-"]')
+			.filter({ hasText: original });
+		await sentMessage.getByRole('button', { name: /Editar Mensagem/ }).click();
+		await page.locator('#conversation-edit').fill(edited);
+		await page.getByRole('button', { name: 'Salvar' }).click();
+
+		const editedMessage = page
+			.locator('[data-testid^="conversation-message-"]')
+			.filter({ hasText: edited });
+		await expect(editedMessage).toBeVisible();
+		await expect(editedMessage.getByText('editada', { exact: true })).toBeVisible();
+		await expect(page.getByText(original)).toHaveCount(0);
+
+		const messageId = await editedMessage.getAttribute('data-message-id');
+		expect(messageId).toBeTruthy();
+
+		await editedMessage.getByRole('button', { name: /Excluir Mensagem/ }).click();
+		await page.getByRole('button', { name: 'Remover', exact: true }).click();
+
+		await expect(page.getByTestId(`conversation-deleted-${messageId}`)).toBeVisible();
+		await expect(page.getByText(edited)).toHaveCount(0);
 	});
 });

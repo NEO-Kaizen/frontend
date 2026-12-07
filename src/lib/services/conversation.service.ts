@@ -55,6 +55,7 @@ export interface MessageValidation {
 export interface MessagePermissions {
 	actorId: string;
 	isRequester: boolean;
+	canReply: boolean;
 	canWrite: boolean;
 	canModerate: boolean;
 	responseLocked: boolean;
@@ -310,7 +311,8 @@ function canModifyOwnMessage(
 	permissions: MessagePermissions
 ): boolean {
 	if (isSystemMessage(message) || isDeletedMessage(message) || permissions.isTerminal) return false;
-	if (permissions.isRequester && permissions.responseLocked) return false;
+	if (permissions.isRequester && (!permissions.canReply || permissions.responseLocked))
+		return false;
 	if (!permissions.isRequester && !permissions.canWrite) return false;
 	if (message.author.id !== permissions.actorId) return false;
 
@@ -420,6 +422,8 @@ export function composerDisabledReason(policy: ComposerPolicy): string {
 		return 'Aguardando designação do Responsável. Ninguém pode enviar Mensagens ainda.';
 	if (policy.state.isTerminal)
 		return 'A solicitação foi encerrada. A Conversa está somente para leitura.';
+	if (policy.isRequester && !policy.canReply)
+		return 'Você não tem permissão para responder a esta Conversa.';
 	if (policy.isRequester && policy.state.responseLocked)
 		return 'A resposta precisa ser liberada pelo Responsável para você escrever.';
 	if (policy.readOnly) return 'A Conversa está disponível apenas para leitura nesta etapa.';

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { browser } from '$app/environment';
 	import { untrack } from 'svelte';
 	import Button from '$lib/components/Button.svelte';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
@@ -68,14 +69,18 @@
 	let isSavingEdit = $state(false);
 	let deleteTarget = $state<ConversationMessage | null>(null);
 	let isDeleting = $state(false);
+	// Reavalia a janela de 15 minutos mesmo sem interação do usuário.
+	let now = $state(Date.now());
 
 	const permissions = $derived<MessagePermissions>({
 		actorId: viewerId,
 		isRequester,
+		canReply,
 		canWrite,
 		canModerate,
 		responseLocked: conversation.state?.responseLocked ?? true,
-		isTerminal: conversation.state?.isTerminal ?? false
+		isTerminal: conversation.state?.isTerminal ?? false,
+		now
 	});
 
 	const composerPolicy = $derived({
@@ -128,6 +133,29 @@
 
 	$effect(() => {
 		onUnreadChange?.(conversation.unread.count);
+	});
+
+	$effect(() => {
+		if (!browser) return;
+
+		const timer = window.setInterval(() => {
+			now = Date.now();
+		}, 30_000);
+		const refresh = () => {
+			if (conversation.status === 'ready') void load();
+		};
+		const onVisibility = () => {
+			if (document.visibilityState === 'visible') refresh();
+		};
+
+		window.addEventListener('focus', refresh);
+		document.addEventListener('visibilitychange', onVisibility);
+
+		return () => {
+			window.clearInterval(timer);
+			window.removeEventListener('focus', refresh);
+			document.removeEventListener('visibilitychange', onVisibility);
+		};
 	});
 
 	$effect(() => {

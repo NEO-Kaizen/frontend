@@ -29,6 +29,7 @@
 		TrackingDetailsResponse
 	} from '$lib/types/requester-tracking';
 	import { formatDate, formatDateTime } from '$lib/utils/dates';
+	import { has } from '$lib/utils/permission-checks';
 	import { isClosingStatus, statusThemeVars } from '$lib/utils/status';
 	import type { PageProps } from './$types';
 	import PublicValidationForm from './components/PublicValidationForm.svelte';
@@ -636,9 +637,8 @@
 					identity={viaSession ? null : identity}
 					viewerId={user?.id ?? ''}
 					isRequester={true}
-					readOnly={true}
 					canWrite={false}
-					canReply={false}
+					canReply={has('conversation:reply', user)}
 					canModerate={false}
 					canMarkRead={false}
 				/>

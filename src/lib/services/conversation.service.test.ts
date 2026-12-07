@@ -38,6 +38,7 @@ function permissions(overrides: Partial<MessagePermissions> = {}): MessagePermis
 	return {
 		actorId: '7',
 		isRequester: false,
+		canReply: true,
 		canWrite: true,
 		canModerate: false,
 		responseLocked: false,
@@ -109,6 +110,12 @@ describe('conversation.service', () => {
 		expect(
 			isMessageEditable(message({ createdAt: '2026-12-06T11:00:00.000Z' }), permissions())
 		).toBe(false);
+		expect(
+			isMessageEditable(
+				message(),
+				permissions({ isRequester: true, canReply: false, canWrite: false })
+			)
+		).toBe(false);
 	});
 
 	it('não edita nem exclui marcador de sistema, tombstone ou terminal', () => {
@@ -121,6 +128,7 @@ describe('conversation.service', () => {
 		const deleted = message({ deletedAt: '2026-12-06T12:00:00.000Z' });
 		expect(isMessageDeletable(deleted, permissions({ canModerate: true }))).toBe(false);
 
+		expect(isMessageEditable(message(), permissions({ isTerminal: true }))).toBe(false);
 		expect(isMessageDeletable(message(), permissions({ isTerminal: true }))).toBe(false);
 		expect(
 			isMessageDeletable(message(), permissions({ isTerminal: true, canModerate: true }))
@@ -143,7 +151,7 @@ describe('conversation.service', () => {
 		const policy = composerPolicy({ isRequester: true, canReply: true });
 
 		expect(composerDisabledReason(policy)).toContain('liberada pelo Responsável');
-		expect(composerDisabledReason(composerPolicy({ readOnly: true }))).toContain(
+		expect(composerDisabledReason(composerPolicy({ readOnly: true, canReply: true }))).toContain(
 			'liberada pelo Responsável'
 		);
 		expect(
@@ -162,6 +170,34 @@ describe('conversation.service', () => {
 				})
 			)
 		).toContain('encerrada');
+	});
+
+	it('habilita o compositor só quando a resposta está liberada e a conversa aceita escrita', () => {
+		const unlocked = { responseLocked: false, awaitingResponsible: false, isTerminal: false };
+
+		expect(canComposeMessage(composerPolicy({ canReply: true, state: unlocked }))).toBe(true);
+		expect(canComposeMessage(composerPolicy({ canReply: true }))).toBe(false);
+		expect(
+			canComposeMessage(
+				composerPolicy({ canReply: true, state: { ...unlocked, isTerminal: true } })
+			)
+		).toBe(false);
+		expect(
+			canComposeMessage(
+				composerPolicy({ canReply: true, state: { ...unlocked, awaitingResponsible: true } })
+			)
+		).toBe(false);
+		expect(canComposeMessage(composerPolicy({ canReply: true, state: unlocked, readOnly: true }))).toBe(
+			false
+		);
+		expect(composerDisabledReason(composerPolicy({ canReply: true }))).toContain(
+			'liberada pelo Responsável'
+		);
+		expect(
+			composerDisabledReason(
+				composerPolicy({ canReply: true, state: { ...unlocked, isTerminal: true } })
+			)
+		).toContain('somente para leitura');
 	});
 
 	it('desabilita o compositor e prioriza o erro de carregamento', () => {
