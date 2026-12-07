@@ -46,6 +46,7 @@ export function createDuplicateAlertFlow({
 	let latestCheckId = 0;
 	let isChecking = $state(false);
 	let isDialogOpen = $state(false);
+	let recheckOnNextAdvance = false;
 	let pendingDestination = $state<PendingDestination | null>(null);
 
 	const currentDemandKey = $derived(JSON.stringify(getDemand()));
@@ -93,14 +94,21 @@ export function createDuplicateAlertFlow({
 	// não repetir a consulta, enquanto erro/resposta inválida pode tentar de novo.
 	async function resolveAdvanceDecision(): Promise<DemandAdvanceDecision> {
 		const existingAlert = activeAlert;
+		const shouldRecheck = recheckOnNextAdvance;
+		recheckOnNextAdvance = false;
+
 		const isFreshAlert =
-			existingAlert !== null && now() - lastCheckedAt < DUPLICATE_ALERT_RECHECK_MS;
+			existingAlert !== null &&
+			!shouldRecheck &&
+			now() - lastCheckedAt < DUPLICATE_ALERT_RECHECK_MS;
 		const outcome = isFreshAlert ? existingAlert : await requestCheck(getDemand());
 
 		if (!outcome) return 'blocked';
 
 		if (outcome.action === 'block') {
-			rememberOutcome(outcome);
+			// Reusar um alerta fresco não pode renovar o TTL: só a resposta nova
+			// do servidor atualiza o instante da checagem.
+			if (!isFreshAlert) rememberOutcome(outcome);
 			isDialogOpen = true;
 			return 'blocked';
 		}
@@ -113,7 +121,7 @@ export function createDuplicateAlertFlow({
 			return 'blocked';
 		}
 
-		if (outcome.shouldMemoize) {
+		if (outcome.shouldMemoize && !isFreshAlert) {
 			rememberOutcome(outcome);
 		}
 
@@ -129,6 +137,9 @@ export function createDuplicateAlertFlow({
 	}
 
 	function review(): void {
+		// Ao revisar, o índice pode ter mudado; o próximo avanço reconsulta para
+		// não reapresentar a mesma lista incompleta.
+		if (activeAlert?.action === 'block') recheckOnNextAdvance = true;
 		isDialogOpen = false;
 	}
 
@@ -143,6 +154,7 @@ export function createDuplicateAlertFlow({
 		duplicateAlert = null;
 		duplicateCheckKey = '';
 		lastCheckedAt = 0;
+		recheckOnNextAdvance = false;
 		isChecking = false;
 		isDialogOpen = false;
 		pendingDestination = null;

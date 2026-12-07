@@ -42,8 +42,8 @@ function resolveButton() {
 	return screen.getByRole('button', { name: 'resolve' });
 }
 
-function passRecheckWindow(): void {
-	vi.setSystemTime(new Date(NOW.getTime() + DUPLICATE_ALERT_RECHECK_MS));
+function moveClock(elapsedMs: number): void {
+	vi.setSystemTime(new Date(NOW.getTime() + elapsedMs));
 }
 
 describe('createDuplicateAlertFlow', () => {
@@ -115,9 +115,6 @@ describe('createDuplicateAlertFlow', () => {
 		await fireEvent.click(resolveButton());
 		await waitFor(() => expect(screen.getByTestId('high')).toHaveTextContent('1'));
 
-		await fireEvent.click(screen.getByRole('button', { name: 'review' }));
-		expect(screen.getByTestId('dialog')).toHaveTextContent('no');
-
 		await fireEvent.click(resolveButton());
 		await waitFor(() => expect(screen.getByTestId('decision')).toHaveTextContent('blocked'));
 		expect(screen.getByTestId('dialog')).toHaveTextContent('yes');
@@ -125,7 +122,28 @@ describe('createDuplicateAlertFlow', () => {
 		expect(service.checkDemandDuplicates).toHaveBeenCalledTimes(1);
 	});
 
-	it('revalida o alerta após o TTL e mostra os itens atualizados', async () => {
+	it('não renova o TTL ao reusar o alerta e reconsulta quando a checagem original vence', async () => {
+		service.checkDemandDuplicates.mockResolvedValueOnce(high).mockResolvedValue(updatedHigh);
+		render(DuplicateAlertFlowHarness);
+
+		await fireEvent.click(resolveButton());
+		await waitFor(() => expect(screen.getByTestId('high')).toHaveTextContent('1'));
+
+		moveClock(10_000);
+		await fireEvent.click(resolveButton());
+		await waitFor(() => expect(screen.getByTestId('decision')).toHaveTextContent('blocked'));
+		expect(screen.getByTestId('high')).toHaveTextContent('1');
+		expect(service.checkDemandDuplicates).toHaveBeenCalledTimes(1);
+
+		moveClock(DUPLICATE_ALERT_RECHECK_MS + 1_000);
+		await fireEvent.click(resolveButton());
+
+		await waitFor(() => expect(service.checkDemandDuplicates).toHaveBeenCalledTimes(2));
+		await waitFor(() => expect(screen.getByTestId('high')).toHaveTextContent('2'));
+		expect(screen.getByTestId('decision')).toHaveTextContent('blocked');
+	});
+
+	it('reconsulta ao revisar e avançar imediatamente, sem esperar o TTL', async () => {
 		service.checkDemandDuplicates.mockResolvedValueOnce(high).mockResolvedValue(updatedHigh);
 		render(DuplicateAlertFlowHarness);
 
@@ -133,7 +151,8 @@ describe('createDuplicateAlertFlow', () => {
 		await waitFor(() => expect(screen.getByTestId('high')).toHaveTextContent('1'));
 
 		await fireEvent.click(screen.getByRole('button', { name: 'review' }));
-		passRecheckWindow();
+		expect(screen.getByTestId('dialog')).toHaveTextContent('no');
+
 		await fireEvent.click(resolveButton());
 
 		await waitFor(() => expect(service.checkDemandDuplicates).toHaveBeenCalledTimes(2));
@@ -149,7 +168,7 @@ describe('createDuplicateAlertFlow', () => {
 		await fireEvent.click(resolveButton());
 		await waitFor(() => expect(screen.getByTestId('high')).toHaveTextContent('1'));
 
-		passRecheckWindow();
+		moveClock(DUPLICATE_ALERT_RECHECK_MS);
 		await fireEvent.click(resolveButton());
 
 		await waitFor(() => expect(service.checkDemandDuplicates).toHaveBeenCalledTimes(2));
@@ -167,7 +186,7 @@ describe('createDuplicateAlertFlow', () => {
 		await fireEvent.click(resolveButton());
 		await waitFor(() => expect(service.checkDemandDuplicates).toHaveBeenCalledTimes(1));
 
-		passRecheckWindow();
+		moveClock(DUPLICATE_ALERT_RECHECK_MS);
 		await fireEvent.click(resolveButton());
 
 		await waitFor(() => expect(service.checkDemandDuplicates).toHaveBeenCalledTimes(2));
