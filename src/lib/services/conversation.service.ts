@@ -86,11 +86,14 @@ function mapConversationError(error: unknown, fallback: string): Result<never> {
 							? 'Você não tem permissão para acessar esta Conversa.'
 							: error.status === 404
 								? 'Conversa não encontrada.'
-								: error.status === 409
-									? 'A Conversa mudou. Atualize a página antes de tentar novamente.'
-									: error.status === 429
-										? 'Muitas tentativas. Aguarde alguns minutos antes de tentar novamente.'
-										: fallback
+								: error.status === 400
+									? error.message ||
+										'Mensagem ou anexo inválido. Confira os dados e tente novamente.'
+									: error.status === 409
+										? 'A Conversa mudou. Atualize a página antes de tentar novamente.'
+										: error.status === 429
+											? 'Muitas tentativas. Aguarde alguns minutos antes de tentar novamente.'
+											: fallback
 			}
 		};
 	}
@@ -232,9 +235,18 @@ export async function downloadConversationAttachment(
 			fetchImpl
 		);
 		const disposition = response.headers.get('Content-Disposition') ?? '';
-		const fileName =
-			/disposition\s*=\s*"?attachment"?\s*;\s*filename="?([^";]+)"?/i.exec(disposition)?.[1] ??
-			'anexo';
+		const utf8Name = /filename\*\s*=\s*(?:UTF-8'')?([^;]+)/i.exec(disposition)?.[1];
+		const plainName = /filename\s*=\s*"?([^";]+)"?/i.exec(disposition)?.[1];
+		const encodedName = (utf8Name ?? plainName)?.trim();
+
+		let fileName = 'anexo';
+		if (encodedName) {
+			try {
+				fileName = decodeURIComponent(encodedName);
+			} catch {
+				fileName = encodedName;
+			}
+		}
 		const blob = await response.blob();
 
 		return { ok: true, data: { blob, fileName } };

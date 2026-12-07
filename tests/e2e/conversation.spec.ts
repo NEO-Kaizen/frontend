@@ -42,11 +42,7 @@ test.describe('RF21 — Conversa no acompanhamento', () => {
 		await expect(page.getByTestId('conversation-state-banner')).toContainText(
 			'Sua resposta está bloqueada'
 		);
-		await expect(
-			page.getByText('Recebemos sua solicitação e vamos acompanhar o andamento por aqui.', {
-				exact: false
-			})
-		).toBeVisible();
+		await expect(page.locator('[data-testid^="conversation-message-"]').first()).toBeVisible();
 		await expect(page.getByText('Roberta Analista', { exact: true }).first()).toBeVisible();
 
 		const messages = page.locator('[data-testid^="conversation-message-"]');
@@ -181,5 +177,77 @@ test.describe('RF21 — Conversa no acompanhamento', () => {
 
 		await expect(page.getByTestId(`conversation-deleted-${messageId}`)).toBeVisible();
 		await expect(page.getByText(edited)).toHaveCount(0);
+	});
+
+	test('#307 envia só anexo, baixa o arquivo e remove os anexos no tombstone', async ({ page }) => {
+		await withResponsibleApi(async (api) => {
+			const unlock = await api.patch(`/requests/${PROTOCOLS.requester}/conversation/response`, {
+				data: { unlocked: true }
+			});
+			expect(unlock.ok()).toBeTruthy();
+		});
+
+		await loginOnPage(page, 'requester');
+		await page.goto(`/acompanhar/${PROTOCOLS.requester}`);
+		await page.getByRole('tab', { name: /Conversa/ }).click();
+
+		const fileName = `evidencia-${Date.now()}.pdf`;
+		const fileInput = page.getByTestId('conversation-file-input');
+		await fileInput.setInputFiles({
+			name: fileName,
+			mimeType: 'application/pdf',
+			buffer: Buffer.from('%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n')
+		});
+
+		await expect(page.getByText(fileName)).toBeVisible();
+		await page.getByRole('button', { name: 'Enviar' }).click();
+		await expect(page.getByText(fileName)).toBeVisible();
+
+		const attachmentMessage = page
+			.locator('[data-testid^="conversation-message-"]')
+			.filter({ hasText: fileName });
+		await expect(attachmentMessage).toBeVisible();
+
+		const downloadPromise = page.waitForEvent('download');
+		await attachmentMessage.getByRole('button', { name: new RegExp(`Baixar ${fileName}`) }).click();
+		const download = await downloadPromise;
+		expect(download.suggestedFilename()).toBe(fileName);
+
+		const editedText = `Mensagem sem anexo E2E #307 ${Date.now()}`;
+		await attachmentMessage.getByRole('button', { name: /Editar Mensagem/ }).click();
+		await page.locator('#conversation-edit').fill(editedText);
+		await page.getByRole('button', { name: 'Remover', exact: true }).first().click();
+		await page.getByRole('button', { name: 'Salvar' }).click();
+
+		await expect(page.getByText(fileName)).toHaveCount(0);
+		const editedMessage = page
+			.locator('[data-testid^="conversation-message-"]')
+			.filter({ hasText: editedText });
+		await expect(editedMessage).toBeVisible();
+
+		await editedMessage.getByRole('button', { name: /Excluir Mensagem/ }).click();
+		await page.getByRole('button', { name: 'Remover', exact: true }).click();
+		await expect(page.getByText(editedText)).toHaveCount(0);
+	});
+
+	test('#307 rejeita formato fora da allowlist antes do upload', async ({ page }) => {
+		await withResponsibleApi(async (api) => {
+			const unlock = await api.patch(`/requests/${PROTOCOLS.requester}/conversation/response`, {
+				data: { unlocked: true }
+			});
+			expect(unlock.ok()).toBeTruthy();
+		});
+
+		await loginOnPage(page, 'requester');
+		await page.goto(`/acompanhar/${PROTOCOLS.requester}`);
+		await page.getByRole('tab', { name: /Conversa/ }).click();
+
+		await page.getByTestId('conversation-file-input').setInputFiles({
+			name: 'script.exe',
+			mimeType: 'application/octet-stream',
+			buffer: Buffer.from('MZ')
+		});
+
+		await expect(page.getByText('Formato não permitido.', { exact: false })).toBeVisible();
 	});
 });

@@ -180,6 +180,7 @@
 										type="button"
 										class="attachment-chip"
 										onclick={() => onAttachmentClick?.(attachment)}
+										aria-label={`Baixar ${attachment.fileName}`}
 										title={`Baixar ${attachment.fileName}`}
 									>
 										<Icon iconName="download" iconSize="sm" />
@@ -189,7 +190,10 @@
 										</span>
 									</button>
 								{:else}
-									<span class="attachment-chip attachment-chip--static">
+									<span
+										class="attachment-chip attachment-chip--static"
+										aria-disabled={!attachment.canDownload}
+									>
 										<Icon iconName="description" iconSize="sm" />
 										<span>{attachment.fileName}</span>
 										<span class="attachment-size" title={attachment.mimeType}>

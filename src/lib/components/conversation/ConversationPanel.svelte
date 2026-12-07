@@ -9,7 +9,11 @@
 	import { ConversationState } from '$lib/states/conversation.svelte';
 	import { toastState } from '$lib/states/toast.svelte';
 	import {
+		CONVERSATION_ACCEPT_ATTRIBUTE,
+		CONVERSATION_MAX_ATTACHMENTS,
 		CONVERSATION_MAX_MESSAGE_LENGTH,
+		resolveConversationFileMime,
+		type ConversationAttachment,
 		type ConversationMessage,
 		type ConversationReference
 	} from '$lib/types/conversation';
@@ -19,11 +23,13 @@
 		downloadConversationAttachment,
 		isMessageDeletable,
 		isMessageEditable,
+		formatConversationBytes,
 		isMessageModeratable,
 		toReferenceRequest,
 		type MessageDraft,
 		type MessagePermissions
 	} from '$lib/services/conversation.service';
+	import { validateConversationAttachmentSelection } from '$lib/services/conversation-attachments';
 	import type { RequesterIdentity } from '$lib/types/requester-tracking';
 	import type { Result } from '$lib/types/result';
 
@@ -66,6 +72,10 @@
 	let editingMessage = $state<ConversationMessage | null>(null);
 	let editContent = $state('');
 	let editError = $state<string | null>(null);
+	let editAttachments = $state<File[]>([]);
+	let editRemovedIds = $state<string[]>([]);
+	let editSelectionErrors = $state<{ fileName: string; message: string }[]>([]);
+	let editFileInput = $state<HTMLInputElement | null>(null);
 	let isSavingEdit = $state(false);
 	let deleteTarget = $state<ConversationMessage | null>(null);
 	let isDeleting = $state(false);
@@ -91,6 +101,19 @@
 		readOnly,
 		hasError: conversation.status === 'error'
 	});
+
+	const editRemainingExistingAttachments = $derived(
+		editingMessage?.attachments.filter((attachment) => !editRemovedIds.includes(attachment.id)) ??
+			[]
+	);
+	const editRemainingAttachments = $derived(
+		editRemainingExistingAttachments.length + editAttachments.length
+	);
+	const editRemainingBytes = $derived(
+		editRemainingExistingAttachments.reduce((sum, attachment) => sum + attachment.sizeBytes, 0) +
+			editAttachments.reduce((sum, file) => sum + file.size, 0)
+	);
+	const editRemainingSlots = $derived(CONVERSATION_MAX_ATTACHMENTS - editRemainingAttachments);
 
 	const canSendMessage = $derived(canComposeMessage(composerPolicy));
 	const composerDisabledReason = $derived(resolveComposerDisabledReason(composerPolicy));
@@ -170,8 +193,7 @@
 		lastNewestId = newestId;
 	});
 
-	async function handleSend(content: string): Promise<Result<ConversationMessage>> {
-		const draft: MessageDraft = { content, references: [], attachments: [] };
+	async function handleSend(draft: MessageDraft): Promise<Result<ConversationMessage>> {
 		const result = await conversation.sendMessage(draft);
 
 		if (result.ok) announcement = 'Mensagem enviada.';
@@ -182,6 +204,9 @@
 	function startEdit(message: ConversationMessage): void {
 		editingMessage = message;
 		editContent = message.content ?? '';
+		editAttachments = [];
+		editRemovedIds = [];
+		editSelectionErrors = [];
 		editError = null;
 	}
 
@@ -189,13 +214,45 @@
 		if (isSavingEdit) return;
 		editingMessage = null;
 		editContent = '';
+		editAttachments = [];
+		editRemovedIds = [];
+		editSelectionErrors = [];
 		editError = null;
+	}
+
+	function addEditFiles(event: Event): void {
+		const input = event.currentTarget as HTMLInputElement;
+		const files = Array.from(input.files ?? []);
+
+		if (files.length > 0) {
+			const result = validateConversationAttachmentSelection(files, {
+				existingCount: editRemainingAttachments,
+				existingBytes: editRemainingBytes
+			});
+			editAttachments = [...editAttachments, ...result.valid];
+			editSelectionErrors = result.rejected.map((entry) => ({
+				fileName: entry.file.name,
+				message: entry.message
+			}));
+		}
+
+		input.value = '';
+	}
+
+	function removeNewEditAttachment(index: number): void {
+		editAttachments = editAttachments.filter((_, currentIndex) => currentIndex !== index);
+	}
+
+	function removeExistingEditAttachment(attachmentId: string): void {
+		editRemovedIds = editRemovedIds.includes(attachmentId)
+			? editRemovedIds.filter((id) => id !== attachmentId)
+			: [...editRemovedIds, attachmentId];
 	}
 
 	async function saveEdit(): Promise<void> {
 		if (!editingMessage || isSavingEdit) return;
 
-		if (editContent.trim().length === 0 && editingMessage.attachments.length === 0) {
+		if (editContent.trim().length === 0 && editRemainingAttachments === 0) {
 			editError = 'A Mensagem não pode ficar vazia.';
 			return;
 		}
@@ -206,9 +263,9 @@
 		const draft: MessageDraft = {
 			content: editContent,
 			references: editingMessage.references.map(toReferenceRequest),
-			attachments: []
+			attachments: editAttachments
 		};
-		const result = await conversation.editMessage(editingMessage.id, draft);
+		const result = await conversation.editMessage(editingMessage.id, draft, editRemovedIds);
 
 		isSavingEdit = false;
 
@@ -219,6 +276,9 @@
 
 		editingMessage = null;
 		editContent = '';
+		editAttachments = [];
+		editRemovedIds = [];
+		editSelectionErrors = [];
 		announcement = 'Mensagem editada.';
 	}
 
@@ -320,6 +380,79 @@
 				bind:value={editContent}
 				maxlength={CONVERSATION_MAX_MESSAGE_LENGTH}
 				rows="3"></textarea>
+
+			{#if editingMessage.attachments.length > 0}
+				<ul class="edit-attachments" aria-label="Anexos atuais">
+					{#each editingMessage.attachments as attachment (attachment.id)}
+						{@const removed = editRemovedIds.includes(attachment.id)}
+						<li class:removed>
+							<span class="file-name">{attachment.fileName}</span>
+							<span class="file-meta">{formatConversationBytes(attachment.sizeBytes)}</span>
+							<button
+								type="button"
+								class="edit-attachment-action"
+								onclick={() => removeExistingEditAttachment(attachment.id)}
+							>
+								{removed ? 'Restaurar' : 'Remover'}
+							</button>
+						</li>
+					{/each}
+				</ul>
+			{/if}
+
+			{#if editAttachments.length > 0}
+				<ul class="edit-attachments" aria-label="Novos anexos">
+					{#each editAttachments as file, index (file.name + file.size + file.type)}
+						<li>
+							<span class="file-name">{file.name}</span>
+							<span class="file-meta"
+								>{formatConversationBytes(file.size)} · {resolveConversationFileMime(file)}</span
+							>
+							<button
+								type="button"
+								class="edit-attachment-action"
+								onclick={() => removeNewEditAttachment(index)}
+							>
+								Remover
+							</button>
+						</li>
+					{/each}
+				</ul>
+			{/if}
+
+			{#if editSelectionErrors.length > 0}
+				<ul class="edit-selection-errors" role="alert">
+					{#each editSelectionErrors as error (error.fileName + error.message)}
+						<li>{error.fileName}: {error.message}</li>
+					{/each}
+				</ul>
+			{/if}
+
+			<div class="edit-attachment-tools">
+				<button
+					type="button"
+					class="edit-attach-button"
+					disabled={editRemainingSlots <= 0}
+					onclick={() => editFileInput?.click()}
+				>
+					Anexar
+				</button>
+				<input
+					bind:this={editFileInput}
+					type="file"
+					multiple
+					accept={CONVERSATION_ACCEPT_ATTRIBUTE}
+					onchange={addEditFiles}
+					class="file-input"
+					data-testid="conversation-edit-file-input"
+					aria-label="Adicionar anexos à Mensagem"
+				/>
+				<span class="file-meta">
+					{editRemainingAttachments}/{CONVERSATION_MAX_ATTACHMENTS} ·
+					{formatConversationBytes(editRemainingBytes)}
+				</span>
+			</div>
+
 			<div class="edit-actions">
 				<Button variant="outline-neutral" disabled={isSavingEdit} onclick={cancelEdit}>
 					Cancelar
@@ -432,6 +565,85 @@
 		display: flex;
 		justify-content: flex-end;
 		gap: var(--spacing-sm);
+	}
+
+	.edit-attachments {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+		list-style: none;
+		margin: 0;
+		padding: 0;
+	}
+
+	.edit-attachments li {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		padding: 5px 8px;
+		background: var(--surface);
+		border: 1px solid var(--border-color);
+		border-radius: var(--radius-sm);
+		font-family: var(--font-inter);
+		font-size: 12px;
+	}
+
+	.edit-attachments li.removed {
+		opacity: 0.55;
+		text-decoration: line-through;
+	}
+
+	.edit-attachment-action,
+	.edit-attach-button {
+		border: 1px solid var(--border-color);
+		border-radius: var(--radius-sm);
+		background: var(--white);
+		color: var(--secondary-color);
+		font-family: var(--font-inter);
+		font-size: 12px;
+		font-weight: 600;
+		padding: 2px 7px;
+		cursor: pointer;
+	}
+
+	.edit-attachment-action {
+		margin-left: auto;
+	}
+
+	.edit-attach-button:disabled {
+		opacity: 0.6;
+		cursor: not-allowed;
+	}
+
+	.edit-attachment-tools {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+
+	.file-input {
+		display: none;
+	}
+
+	.file-name {
+		font-weight: 600;
+		color: var(--black);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.file-meta {
+		color: var(--gray);
+		font-size: 11px;
+	}
+
+	.edit-selection-errors {
+		margin: 0;
+		padding-left: 18px;
+		color: var(--status-red);
+		font-family: var(--font-inter);
+		font-size: 12px;
 	}
 
 	.edit-error,

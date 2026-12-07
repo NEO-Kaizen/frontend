@@ -1,13 +1,14 @@
 import { apiClient, apiFetch, requesterIdentityHeaders } from './client';
 import { MOCK_DOMAINS } from '$lib/mocks';
-import type {
-	ConversationMessage,
-	ConversationReadResponse,
-	ConversationReferenceRequest,
-	ConversationResponse,
-	ConversationStateResponse,
-	CreateConversationMessageRequest,
-	UpdateConversationMessageRequest
+import {
+	normalizeConversationFile,
+	type ConversationMessage,
+	type ConversationReadResponse,
+	type ConversationReferenceRequest,
+	type ConversationResponse,
+	type ConversationStateResponse,
+	type CreateConversationMessageRequest,
+	type UpdateConversationMessageRequest
 } from '$lib/types/conversation';
 import type { RequesterIdentity } from '$lib/types/requester-tracking';
 
@@ -102,7 +103,8 @@ function buildMessageFormData(
 
 	if (content.length > 0) formData.append('content', content);
 	if (references.length > 0) formData.append('references', JSON.stringify(references));
-	for (const file of attachments) formData.append('attachments', file, file.name);
+	for (const file of attachments)
+		formData.append('attachments', normalizeConversationFile(file), file.name);
 
 	return formData;
 }
@@ -172,7 +174,8 @@ export async function updateConversationMessage(
 			formData.append('references', JSON.stringify(payload.references));
 		if (payload.removeAttachmentIds !== undefined)
 			formData.append('removeAttachmentIds', JSON.stringify(payload.removeAttachmentIds));
-		for (const file of attachments) formData.append('attachments', file, file.name);
+		for (const file of attachments)
+			formData.append('attachments', normalizeConversationFile(file), file.name);
 
 		return apiClient(path, { method: 'PATCH', body: formData }, fetchImpl);
 	}
