@@ -78,4 +78,32 @@ describe('NotificationState — badge da Conversa', () => {
 		expect(notificationState.nextCursor).toBe('cursor-1');
 		expect(notificationState.unreadConversationCount('MAAT-8K3P-9X2M')).toBe(1);
 	});
+
+	it('refresh preserva páginas antigas do Centro e o cursor', async () => {
+		service.fetchUnreadCount.mockResolvedValue({ ok: true, data: 2 });
+		service.fetchNotificationsPage
+			.mockResolvedValueOnce({
+				ok: true,
+				data: {
+					items: [
+						item({ id: '1', createdAt: '2026-12-07T12:00:00.000Z' }),
+						item({ id: '2', createdAt: '2026-12-07T11:00:00.000Z' })
+					],
+					nextCursor: 'cursor-1'
+				}
+			})
+			.mockResolvedValueOnce({
+				ok: true,
+				data: {
+					items: [item({ id: '3', createdAt: '2026-12-07T13:00:00.000Z' })],
+					nextCursor: 'cursor-2'
+				}
+			});
+
+		await notificationState.initialize('user-1');
+		await notificationState.refresh();
+
+		expect(notificationState.items.map((entry) => entry.id)).toEqual(['3', '1', '2']);
+		expect(notificationState.nextCursor).toBe('cursor-1');
+	});
 });

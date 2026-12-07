@@ -90,6 +90,17 @@ describe('resolveConversationResponsibleId', () => {
 		).toBe('mapping');
 	});
 
+	it('não infere Mapeamento quando o histórico não está disponível', () => {
+		expect(
+			resolveConversationResponsibleId({
+				triageAssigneeId: 'triage',
+				initialMappingAssigneeId: 'mapping',
+				mappings: [],
+				mappingsAvailable: false
+			})
+		).toBe('triage');
+	});
+
 	it('usa o Mapeamento criado depois da reabertura', () => {
 		const beforeReopen = mapping(6, 'old');
 		beforeReopen.occurredAt = '2026-12-01T12:00:00.000Z';

@@ -352,6 +352,7 @@
 			triageAssigneeId: assigneeId,
 			initialMappingAssigneeId: mappingAssigneeId,
 			mappings,
+			mappingsAvailable: internalNotes !== null,
 			lastReopenedAt
 		})
 	);

@@ -1,4 +1,5 @@
 import { browser } from '$app/environment';
+import { SvelteMap } from 'svelte/reactivity';
 import {
 	buildNotificationStreamUrl,
 	fetchNotificationsPage,
@@ -229,9 +230,23 @@ class NotificationState {
 
 		this.unreadCount = countResult.data;
 		this.trackItems(pageResult.data.items);
-		this.items = pageResult.data.items;
-		this.nextCursor = pageResult.data.nextCursor;
-		this.centerLoaded = true;
+
+		if (this.centerLoaded) {
+			// `refresh()` pode rodar com o Centro aberto e páginas antigas já
+			// carregadas: mescla a primeira página sem perder o cursor nem o
+			// restante da lista.
+			const byId = new SvelteMap(this.items.map((item) => [item.id, item]));
+
+			for (const item of pageResult.data.items) byId.set(item.id, item);
+
+			this.items = [...byId.values()]
+				.sort((left, right) => right.createdAt.localeCompare(left.createdAt))
+				.slice(0, MAX_CENTER_ITEMS);
+		} else {
+			this.items = pageResult.data.items;
+			this.nextCursor = pageResult.data.nextCursor;
+			this.centerLoaded = true;
+		}
 
 		// A lista vem da mais recente para a mais antiga: o primeiro item é
 		// a âncora de reconexão (o servidor exclui a âncora do replay).

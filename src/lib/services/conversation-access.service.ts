@@ -4,6 +4,8 @@ export interface ConversationResponsibleInput {
 	triageAssigneeId?: string | null;
 	initialMappingAssigneeId?: string | null;
 	mappings: readonly MappingHistoryEntry[];
+	/** `false` quando o histórico de Mapeamentos não está disponível. */
+	mappingsAvailable?: boolean;
 	/** `requests.last_reopened_at`: Mapeamentos anteriores não autorizam. */
 	lastReopenedAt?: string | null;
 }
@@ -18,6 +20,13 @@ export interface ConversationResponsibleInput {
 export function resolveConversationResponsibleId(
 	input: ConversationResponsibleInput
 ): string | null {
+	// Sem o histórico de Mapeamentos não há como distinguir “sem Mapeamento”
+	// de “Mapeamento aberto”. Nesse caso, só a triagem é inferível com
+	// segurança; leitores `all` continuam cobertos pela chave.
+	if (input.mappingsAvailable === false) {
+		return input.triageAssigneeId ?? null;
+	}
+
 	const lastReopenedAt = input.lastReopenedAt;
 	const mappings = lastReopenedAt
 		? input.mappings.filter((entry) => entry.occurredAt >= lastReopenedAt)
