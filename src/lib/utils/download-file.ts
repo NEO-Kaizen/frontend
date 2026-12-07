@@ -4,6 +4,11 @@ export function triggerBlobDownload(blob: Blob, fileName: string): void {
 
 	anchor.href = url;
 	anchor.download = fileName;
+	anchor.hidden = true;
+	document.body.append(anchor);
 	anchor.click();
-	URL.revokeObjectURL(url);
+	anchor.remove();
+
+	// Mantém a URL válida até o navegador efetivamente iniciar o download.
+	window.setTimeout(() => URL.revokeObjectURL(url), 0);
 }

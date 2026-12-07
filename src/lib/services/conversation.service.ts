@@ -26,7 +26,7 @@ import {
 } from '$lib/types/conversation';
 import type { RequesterIdentity } from '$lib/types/requester-tracking';
 import { ApiError, type Result } from '$lib/types/result';
-import { CONVERSATION_MAX_ATTACHMENTS } from '$lib/utils/conversation-files';
+import { CONVERSATION_MAX_ATTACHMENTS } from '$lib/constants/conversation-files';
 
 interface ConversationTransportOptions {
 	identity?: RequesterIdentity | null;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MappingHistoryEntry } from '$lib/types/internal-note';
-import { resolveConversationResponsibleId } from './conversation-access';
+import { resolveConversationResponsibleId } from './conversation-access.service';
 
 function mapping(
 	targetStatus: number | null,
@@ -74,5 +74,35 @@ describe('resolveConversationResponsibleId', () => {
 				mappings: [mapping(null, null)]
 			})
 		).toBe('triage');
+	});
+
+	it('ignora Mapeamentos anteriores à última reabertura', () => {
+		const beforeReopen = mapping(null, 'old');
+		beforeReopen.occurredAt = '2026-12-01T12:00:00.000Z';
+
+		expect(
+			resolveConversationResponsibleId({
+				triageAssigneeId: 'triage',
+				initialMappingAssigneeId: 'mapping',
+				mappings: [beforeReopen],
+				lastReopenedAt: '2026-12-05T12:00:00.000Z'
+			})
+		).toBe('mapping');
+	});
+
+	it('usa o Mapeamento criado depois da reabertura', () => {
+		const beforeReopen = mapping(6, 'old');
+		beforeReopen.occurredAt = '2026-12-01T12:00:00.000Z';
+		const afterReopen = mapping(null, 'current');
+		afterReopen.occurredAt = '2026-12-06T12:00:00.000Z';
+
+		expect(
+			resolveConversationResponsibleId({
+				triageAssigneeId: 'triage',
+				initialMappingAssigneeId: 'mapping',
+				mappings: [beforeReopen, afterReopen],
+				lastReopenedAt: '2026-12-05T12:00:00.000Z'
+			})
+		).toBe('current');
 	});
 });

@@ -336,6 +336,7 @@ test.describe('RF21 — Conversa no acompanhamento', () => {
 			'aria-selected',
 			'true'
 		);
+		await expect(page.locator('#tracking-demand-trigger')).toHaveAttribute('aria-expanded', 'true');
 		await expect(page.locator('#tracking-demand')).toHaveClass(/conversation-highlight/);
 	});
 
@@ -533,6 +534,7 @@ test.describe('RF21 — Conversa no acompanhamento', () => {
 			'aria-selected',
 			'true'
 		);
+		await expect(page.locator('#section-demand-trigger')).toHaveAttribute('aria-expanded', 'true');
 		await expect(page.locator('#section-demand')).toHaveClass(/conversation-highlight/);
 	});
 

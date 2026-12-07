@@ -64,9 +64,20 @@ export async function focusConversationSection(sectionId: string | null): Promis
 	await tick();
 
 	const element = await waitForElement(`#${CSS.escape(sectionId)}`);
+
+	if (!element) return false;
+
+	// O evento acima só alcança listeners já montados. Quando a aba acabou de
+	// ser trocada, o ToggleSection pode montar depois; abrir pelo trigger
+	// garante a seção expandida sem depender de um atraso arbitrário.
+	const trigger = element.querySelector<HTMLButtonElement>('.toggle-trigger');
+
+	if (trigger?.getAttribute('aria-expanded') !== 'true') trigger?.click();
+
+	await tick();
 	highlightConversationTarget(element);
 
-	return element !== null;
+	return true;
 }
 
 function waitForElement(selector: string, timeoutMs = 5000): Promise<HTMLElement | null> {

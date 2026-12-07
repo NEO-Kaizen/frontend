@@ -19,9 +19,9 @@
 	} from '$lib/types/conversation';
 	import {
 		CONVERSATION_ACCEPT_ATTRIBUTE,
-		CONVERSATION_MAX_ATTACHMENTS,
-		resolveConversationFileMime
-	} from '$lib/utils/conversation-files';
+		CONVERSATION_MAX_ATTACHMENTS
+	} from '$lib/constants/conversation-files';
+	import { resolveConversationFileMime } from '$lib/utils/conversation-file';
 	import {
 		downloadConversationAttachment,
 		resolveComposerState,
@@ -50,6 +50,7 @@
 		canReply?: boolean;
 		canModerate?: boolean;
 		canMarkRead?: boolean;
+		canManageMessages?: boolean;
 		enableRealtime?: boolean;
 		enablePolling?: boolean;
 		onUnreadChange?: (count: number) => void;
@@ -67,6 +68,7 @@
 		canReply = false,
 		canModerate = false,
 		canMarkRead = true,
+		canManageMessages = true,
 		enableRealtime = false,
 		enablePolling = false,
 		onUnreadChange,
@@ -130,13 +132,13 @@
 	const composerDisabledReason = $derived(composerState.disabledReason);
 
 	function canEdit(message: ConversationMessage): boolean {
-		return !readOnly && canMarkRead && isMessageEditable(message, permissions);
+		return !readOnly && canManageMessages && isMessageEditable(message, permissions);
 	}
 
 	function canDelete(message: ConversationMessage): boolean {
 		return (
 			!readOnly &&
-			canMarkRead &&
+			canManageMessages &&
 			isMessageDeletable(message, permissions) &&
 			(message.author.id === viewerId || canModerate)
 		);
@@ -415,12 +417,7 @@
 	{#if conversation.state}
 		<div class="state-row">
 			<div class="state-banner-slot">
-				<ConversationStateBanner
-					state={conversation.state}
-					{mode}
-					{readOnly}
-					canManageMessages={canMarkRead}
-				/>
+				<ConversationStateBanner state={conversation.state} {mode} {readOnly} {canManageMessages} />
 			</div>
 			{#if mode === 'internal' && canWrite && !conversation.state.awaitingResponsible && !conversation.state.isTerminal}
 				<Button

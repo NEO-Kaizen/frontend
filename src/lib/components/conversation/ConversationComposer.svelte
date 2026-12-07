@@ -12,9 +12,9 @@
 	import {
 		CONVERSATION_ACCEPT_ATTRIBUTE,
 		CONVERSATION_FORMATS_LABEL,
-		CONVERSATION_MAX_ATTACHMENTS,
-		resolveConversationFileMime
-	} from '$lib/utils/conversation-files';
+		CONVERSATION_MAX_ATTACHMENTS
+	} from '$lib/constants/conversation-files';
+	import { resolveConversationFileMime } from '$lib/utils/conversation-file';
 	import {
 		findReference,
 		referenceKey,

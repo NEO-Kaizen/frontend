@@ -1,11 +1,46 @@
 import {
+	CONVERSATION_DOCUMENT_MAX_BYTES,
+	CONVERSATION_DOCUMENT_MIME_TYPES,
+	CONVERSATION_EXTENSION_MIME,
 	CONVERSATION_FORMATS_LABEL,
+	CONVERSATION_IMAGE_MAX_BYTES,
+	CONVERSATION_IMAGE_MIME_TYPES,
 	CONVERSATION_MAX_ATTACHMENTS,
-	CONVERSATION_MESSAGE_MAX_BYTES,
-	conversationAttachmentMaxBytes,
-	isConversationAttachmentAllowed,
-	resolveConversationFileMime
-} from '$lib/utils/conversation-files';
+	CONVERSATION_MESSAGE_MAX_BYTES
+} from '$lib/constants/conversation-files';
+import { resolveConversationFileMime } from '$lib/utils/conversation-file';
+
+export function isConversationImage(mimeType: string): boolean {
+	return (CONVERSATION_IMAGE_MIME_TYPES as readonly string[]).includes(mimeType);
+}
+
+export function isConversationDocument(mimeType: string): boolean {
+	return (CONVERSATION_DOCUMENT_MIME_TYPES as readonly string[]).includes(mimeType);
+}
+
+export function isConversationAttachmentAllowed(mimeType: string, fileName: string): boolean {
+	const extension = fileName.split('.').pop()?.toLowerCase() ?? '';
+	const extensionMime = CONVERSATION_EXTENSION_MIME[extension];
+
+	if (!extensionMime) return false;
+	if (mimeType && mimeType !== extensionMime) {
+		const aliases: Record<string, readonly string[]> = {
+			'image/jpeg': ['image/jpg'],
+			'application/rtf': ['text/rtf'],
+			'text/csv': ['application/csv']
+		};
+
+		if (!aliases[extensionMime]?.includes(mimeType)) return false;
+	}
+
+	return isConversationImage(extensionMime) || isConversationDocument(extensionMime);
+}
+
+export function conversationAttachmentMaxBytes(mimeType: string): number {
+	return isConversationImage(mimeType)
+		? CONVERSATION_IMAGE_MAX_BYTES
+		: CONVERSATION_DOCUMENT_MAX_BYTES;
+}
 
 // O backend também valida extensão, MIME e assinatura. Aqui validamos o que o
 // navegador expõe antes do upload, para evitar uma ida à API com arquivo

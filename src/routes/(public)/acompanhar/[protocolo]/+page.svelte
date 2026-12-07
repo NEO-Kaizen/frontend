@@ -675,6 +675,7 @@
 					canReply={viaSession ? has('conversation:reply', user) : Boolean(identity)}
 					canModerate={false}
 					canMarkRead={viaSession}
+					canManageMessages={viaSession}
 					enableRealtime={viaSession}
 					enablePolling={!viaSession}
 					onUnreadChange={(count) => {

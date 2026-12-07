@@ -41,7 +41,7 @@
 		focusConversationSection,
 		focusPendencyItem
 	} from '$lib/utils/conversation-navigation';
-	import { resolveConversationResponsibleId } from '$lib/utils/conversation-access';
+	import { resolveConversationResponsibleId } from '$lib/services/conversation-access.service';
 	import ConversationPanel from '$lib/components/conversation/ConversationPanel.svelte';
 	import InternalNotesSection from './InternalNotesSection.svelte';
 	import ConversationHistory from './conversation/ConversationHistory.svelte';
@@ -166,6 +166,13 @@
 	// `invalidateAll` (ex.: ao finalizar uma triagem) sem refetch próprio.
 	const triages: TriageHistoryEntry[] = $derived(internalNotes?.triages ?? []);
 	const mappings: MappingHistoryEntry[] = $derived(internalNotes?.mappings ?? []);
+	const lastReopenedAt = $derived.by(() => {
+		for (const item of internalNotes?.items ?? []) {
+			if (item.type === 'event' && item.action === 'request.reopen') return item.occurredAt;
+		}
+
+		return null;
+	});
 	let internalNotesLoadError = $state<string | null>(initialInternalNotesState.loadError);
 
 	function getInitialInternalNotesRetryable(): boolean {
@@ -344,7 +351,8 @@
 		resolveConversationResponsibleId({
 			triageAssigneeId: assigneeId,
 			initialMappingAssigneeId: mappingAssigneeId,
-			mappings
+			mappings,
+			lastReopenedAt
 		})
 	);
 	const canViewConversationTab = $derived(
@@ -352,6 +360,9 @@
 	);
 	const canWriteConversationTab = $derived(
 		canWriteConversation(currentUser, conversationResponsibleId)
+	);
+	const isCurrentConversationResponsible = $derived(
+		Boolean(currentUser && currentUser.id === conversationResponsibleId)
 	);
 
 	// A edição do mapeamento é exclusiva do designado do mapeamento.
@@ -951,6 +962,8 @@
 						isRequester={false}
 						canWrite={canWriteConversationTab}
 						canModerate={canWriteConversationTab}
+						canMarkRead={isCurrentConversationResponsible}
+						canManageMessages={canWriteConversationTab}
 						enableRealtime={canViewConversationTab}
 						onReferenceClick={(reference) => void handleConversationReference(reference)}
 						onUnreadChange={(count) => (conversationUnread = count)}

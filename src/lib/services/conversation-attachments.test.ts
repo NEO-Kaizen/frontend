@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resolveConversationFileMime } from '$lib/utils/conversation-files';
+import { resolveConversationFileMime } from '$lib/utils/conversation-file';
 import {
 	validateConversationAttachmentFile,
 	validateConversationAttachmentSelection

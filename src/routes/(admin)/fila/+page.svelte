@@ -12,6 +12,7 @@
 	import { exportQueueCsv } from '$lib/services/report.service';
 	import { has } from '$lib/services/access.service';
 	import { notifyError } from '$lib/utils/feedback';
+	import { triggerBlobDownload } from '$lib/utils/download-file';
 	import {
 		ALL_FILTER,
 		DEFAULT_SORT_BY,
@@ -294,19 +295,6 @@
 		return filters;
 	}
 
-	function startDownload(blob: Blob, filename: string): void {
-		const objectUrl = URL.createObjectURL(blob);
-		const anchor = document.createElement('a');
-		anchor.href = objectUrl;
-		anchor.download = filename;
-		anchor.hidden = true;
-		document.body.append(anchor);
-		anchor.click();
-		anchor.remove();
-		// Mantém a URL válida até o navegador efetivamente iniciar o download.
-		setTimeout(() => URL.revokeObjectURL(objectUrl), 0);
-	}
-
 	async function handleExport(): Promise<void> {
 		if (isExporting || isFetching || !canExport || !hasExportableRows) return;
 
@@ -319,7 +307,7 @@
 			return;
 		}
 
-		startDownload(result.data.blob, result.data.filename);
+		triggerBlobDownload(result.data.blob, result.data.filename);
 	}
 </script>
 

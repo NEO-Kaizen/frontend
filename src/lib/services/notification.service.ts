@@ -75,21 +75,19 @@ export function buildNotificationStreamUrl(lastEventId: string | null): string {
 // payload (type, protocol, title + condicionais por evento). Vive no service
 // (não em `utils/`): é vocabulário de domínio do RF20. Nunca consome scores,
 // notas internas ou campos de triagem.
-const CONVERSATION_NOTIFICATION_TYPES = new Set<string>([
-	'conversation_unlocked',
-	'conversation_locked',
+const CONVERSATION_MESSAGE_NOTIFICATION_TYPES = new Set<string>([
 	'conversation_message_from_responsible',
 	'conversation_message_from_requester'
+]);
+const CONVERSATION_NOTIFICATION_TYPES = new Set<string>([
+	...CONVERSATION_MESSAGE_NOTIFICATION_TYPES,
+	'conversation_unlocked',
+	'conversation_locked'
 ]);
 
 export function isConversationNotification(item: NotificationItem): boolean {
 	return CONVERSATION_NOTIFICATION_TYPES.has(item.payload.type);
 }
-
-const CONVERSATION_MESSAGE_NOTIFICATION_TYPES = new Set<string>([
-	'conversation_message_from_responsible',
-	'conversation_message_from_requester'
-]);
 
 export function isConversationMessageNotification(item: NotificationItem): boolean {
 	return CONVERSATION_MESSAGE_NOTIFICATION_TYPES.has(item.payload.type);
