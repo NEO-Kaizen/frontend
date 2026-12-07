@@ -17,6 +17,7 @@
 		saveDraftToSession
 	} from '$lib/services/triage-draft.service';
 	import { triageExitOptions } from '$lib/utils/status';
+	import { categoryLabel } from '$lib/utils/category-labels';
 	import { YES_NO_OPTIONS } from '$lib/types/request';
 	import type { InternalRequestDetail } from '$lib/types/request';
 	import type { TriageAssessment } from '$lib/types/triage';
@@ -46,7 +47,7 @@
 	const categoryOptions = $derived(
 		portalCategories
 			.filter((category) => category.isActive)
-			.map((category) => ({ value: category.name, label: category.name }))
+			.map((category) => ({ value: category.name, label: categoryLabel(category.name) }))
 	);
 	const validationContext = $derived<TriageValidationContext>({
 		statuses: portalStatuses,
@@ -414,7 +415,7 @@
 					<div class="category-change-group">
 						<div class="category-old" aria-label="Categoria antiga">
 							<span class="field-label">Categoria Antiga</span>
-							<span class="field-value">{solicitation.demand.category}</span>
+							<span class="field-value">{categoryLabel(solicitation.demand.category)}</span>
 						</div>
 						<span class="category-arrow" aria-hidden="true">→</span>
 						<div class="category-new">

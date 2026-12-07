@@ -9,6 +9,7 @@
 	import { getThemeMode } from '$lib/states/theme.svelte';
 	import type { DashboardPriorityMetric, DashboardStatusTone } from '$lib/types/dashboard';
 	import type { MetricItem } from '$lib/types/metrics';
+	import { categoryLabel } from '$lib/utils/category-labels';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -225,7 +226,7 @@
 		const selectedCategory = dashboard?.filterOptions.categories.find(
 			(option) => String(option.id) === data.filters.categoryId
 		);
-		if (selectedCategory) filters.push(`Categoria: ${selectedCategory.name}`);
+		if (selectedCategory) filters.push(`Categoria: ${categoryLabel(selectedCategory.name)}`);
 
 		if (data.filters.priorityId === 'unassigned') {
 			filters.push('Prioridade: Não priorizada');
@@ -255,14 +256,14 @@
 </script>
 
 <svelte:head>
-	<title>Dashboard Gerencial - MAAT</title>
+	<title>Painel Gerencial - MAAT</title>
 </svelte:head>
 
 <div class="content-container dashboard-page">
 	<header class="page-heading">
 		<div>
 			<p class="eyebrow">Visão gerencial</p>
-			<h1>Dashboard de solicitações</h1>
+			<h1>Painel de solicitações</h1>
 			<p>Acompanhe volume, situação e distribuição das demandas registradas no MAAT.</p>
 		</div>
 	</header>
@@ -315,7 +316,7 @@
 				<option value="">Todas as categorias</option>
 				{#each dashboard?.filterOptions.categories ?? [] as option (option.id)}
 					<option value={option.id} selected={data.filters.categoryId === String(option.id)}>
-						{option.name}
+						{categoryLabel(option.name)}
 					</option>
 				{/each}
 			</select>
@@ -366,7 +367,7 @@
 
 		{#if !data.result.ok}
 			<section class="state-card error" role="alert">
-				<h2>Não foi possível carregar o dashboard</h2>
+				<h2>Não foi possível carregar o painel</h2>
 				<p>{data.result.error.message}</p>
 				<Button variant="outline" onclick={() => invalidateAll()}>Tentar novamente</Button>
 			</section>
@@ -424,7 +425,7 @@
 							type="bar"
 							horizontal
 							height={Math.max(340, categoriesByVolume.length * 36)}
-							labels={categoriesByVolume.map((metric) => metric.name)}
+							labels={categoriesByVolume.map((metric) => categoryLabel(metric.name))}
 							values={categoriesByVolume.map((metric) => metric.count)}
 							colors={repeatPalette(categoryColors, categoriesByVolume.length)}
 							textColor={activePalette.textSecondary}

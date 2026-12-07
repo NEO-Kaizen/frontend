@@ -17,7 +17,7 @@ export async function loadDashboard(
 					message:
 						error.status === 400
 							? error.message
-							: 'Não foi possível carregar os indicadores do dashboard.'
+							: 'Não foi possível carregar os indicadores do painel.'
 				}
 			};
 		}

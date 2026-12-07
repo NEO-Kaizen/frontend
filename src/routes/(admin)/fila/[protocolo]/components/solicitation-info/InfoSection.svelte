@@ -7,6 +7,7 @@
 		IMPACT_OPTIONS,
 		REQUEST_TYPE_OPTIONS
 	} from '$lib/types/request';
+	import { categoryLabel } from '$lib/utils/category-labels';
 	import { formatDate, formatDateTime } from '$lib/utils/dates';
 	import Field from './Field.svelte';
 	import ToggleSection from './ToggleSection.svelte';
@@ -42,7 +43,7 @@
 	const categoryOptions = $derived(
 		page.data.portalConfig.categories
 			.filter((category) => category.isActive)
-			.map((category) => ({ value: category.name, label: category.name }))
+			.map((category) => ({ value: category.name, label: categoryLabel(category.name) }))
 	);
 
 	function formatYesNoDetail(value: YesNoDetail | undefined): string {
@@ -175,7 +176,7 @@
 			/>
 			<Field
 				label="Categoria"
-				value={solicitation.demand.category}
+				value={categoryLabel(solicitation.demand.category)}
 				{isEditMode}
 				kind="select"
 				options={categoryOptions}

@@ -6,6 +6,7 @@
 		RequesterAttachment,
 		RequesterRequestDetails
 	} from '$lib/types/requester-tracking';
+	import { categoryLabel } from '$lib/utils/category-labels';
 	import Field from '../../../../(admin)/fila/[protocolo]/components/solicitation-info/Field.svelte';
 	import ToggleSection from '../../../../(admin)/fila/[protocolo]/components/solicitation-info/ToggleSection.svelte';
 
@@ -71,7 +72,7 @@
 	<ToggleSection id="tracking-demand" title="DETALHES DA DEMANDA" open={true}>
 		<div class="grid">
 			<Field label="Título Resumido" value={details.demand.title} />
-			<Field label="Categoria" value={details.demand.category} />
+			<Field label="Categoria" value={categoryLabel(details.demand.category)} />
 			<Field label="Nome do Processo Atual" value={details.demand.processName} />
 			<Field label="Tipo de Solicitação" value={details.demand.requestType} />
 		</div>
