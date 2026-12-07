@@ -84,6 +84,10 @@ const MOCK_USERS: MockUser[] = [
 ];
 
 const SESSION_COOKIE_NAME = 'session_id';
+const MOCK_IDLE_TIMEOUT_SECONDS = 1800;
+const MOCK_WARNING_BEFORE_SECONDS = 60;
+
+const lastActivityByUser = new Map<string, number>();
 
 // Espelha POST /auth/login: o payload traz `profile` (com `isRoot`), não
 // `role`; a sessão só é montada depois de `sanitizeSessionUser`.
@@ -96,38 +100,79 @@ export function loginMock(credentials: LoginCredentials): Promise<unknown> {
 	}
 
 	setMockSessionCookie(user.id);
+	lastActivityByUser.set(user.id, Date.now());
 	return Promise.resolve(toSessionPayload(user));
 }
 
 export function logoutMock(): Promise<null> {
+	const userId = readSessionCookie();
+	if (userId) lastActivityByUser.delete(userId);
 	clearMockSessionCookie();
 	return Promise.resolve(null);
 }
 
 export function getMeMock(sessionId?: string): Promise<SessionUser> {
-	const user = findSessionUser(sessionId);
+	const lookup = readSessionLookup(sessionId);
 
-	if (!user) {
-		return Promise.reject(new ApiError(401, 'Sessão expirada ou inválida.'));
+	if (lookup.expired) {
+		return Promise.reject(new ApiError(401, 'Sessão expirada por inatividade.', 'session_expired'));
 	}
 
-	return Promise.resolve(toSessionUser(user));
+	if (!lookup.user) {
+		return Promise.reject(new ApiError(401, 'Sessão expirada ou inválida.', 'unauthenticated'));
+	}
+
+	return Promise.resolve(toSessionUser(lookup.user));
 }
 
 // Espelha o payload real de GET /auth/me (usado pela camada de API).
 export function getMeResponseMock(sessionId?: string): Promise<unknown> {
-	const user = findSessionUser(sessionId);
+	const lookup = readSessionLookup(sessionId);
 
-	if (!user) {
-		return Promise.reject(new ApiError(401, 'Sessão expirada ou inválida.'));
+	if (lookup.expired) {
+		return Promise.reject(new ApiError(401, 'Sessão expirada por inatividade.', 'session_expired'));
 	}
 
-	return Promise.resolve(toSessionPayload(user));
+	if (!lookup.user) {
+		return Promise.reject(new ApiError(401, 'Sessão expirada ou inválida.', 'unauthenticated'));
+	}
+
+	return Promise.resolve(toSessionPayload(lookup.user));
 }
 
-function findSessionUser(sessionId?: string): MockUser | undefined {
+export function touchSessionMock(): Promise<unknown> {
+	const lookup = readSessionLookup();
+
+	if (lookup.expired) {
+		return Promise.reject(new ApiError(401, 'Sessão expirada por inatividade.', 'session_expired'));
+	}
+
+	if (!lookup.user) {
+		return Promise.reject(new ApiError(401, 'Sessão expirada ou inválida.', 'unauthenticated'));
+	}
+
+	lastActivityByUser.set(lookup.user.id, Date.now());
+	return Promise.resolve({ session: buildMockSession(lookup.user.id) });
+}
+
+function readSessionLookup(sessionId?: string): { user?: MockUser; expired: boolean } {
 	const userId = sessionId ?? readSessionCookie();
-	return userId ? MOCK_USERS.find((candidate) => candidate.id === userId) : undefined;
+	if (!userId) return { expired: false };
+
+	const user = MOCK_USERS.find((candidate) => candidate.id === userId);
+	if (!user) return { expired: false };
+
+	const lastActivity = lastActivityByUser.get(userId);
+	const expired =
+		lastActivity !== undefined && Date.now() > lastActivity + MOCK_IDLE_TIMEOUT_SECONDS * 1000;
+
+	if (expired) {
+		lastActivityByUser.delete(userId);
+		clearMockSessionCookie();
+		return { expired: true };
+	}
+
+	return { user, expired: false };
 }
 
 export function changePasswordMock(payload: ChangePasswordPayload): Promise<void> {
@@ -149,6 +194,7 @@ export function changePasswordMock(payload: ChangePasswordPayload): Promise<void
 	user.password = payload.newPassword;
 	user.mustChangePassword = false;
 	setMockSessionCookie(user.id);
+	lastActivityByUser.set(user.id, Date.now());
 	return Promise.resolve();
 }
 
@@ -173,7 +219,8 @@ function toSessionUser(user: MockUser): SessionUser {
 	return {
 		...toSessionIdentity(user),
 		isRoot: user.profile.isRoot,
-		permissions: structuredClone(user.permissions)
+		permissions: structuredClone(user.permissions),
+		session: buildMockSession(user.id)
 	};
 }
 
@@ -181,7 +228,20 @@ function toSessionUser(user: MockUser): SessionUser {
 function toSessionPayload(user: MockUser) {
 	return {
 		...toSessionIdentity(user),
-		permissions: structuredClone(user.permissions)
+		permissions: structuredClone(user.permissions),
+		session: buildMockSession(user.id)
+	};
+}
+
+function buildMockSession(userId: string) {
+	const serverTime = Date.now();
+	const lastActivity = lastActivityByUser.get(userId) ?? serverTime;
+
+	return {
+		idleTimeoutSeconds: MOCK_IDLE_TIMEOUT_SECONDS,
+		warningBeforeSeconds: MOCK_WARNING_BEFORE_SECONDS,
+		expiresAt: new Date(lastActivity + MOCK_IDLE_TIMEOUT_SECONDS * 1000).toISOString(),
+		serverTime: new Date(serverTime).toISOString()
 	};
 }
 

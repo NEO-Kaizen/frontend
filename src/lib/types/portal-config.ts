@@ -55,6 +55,9 @@ export interface PortalCategory {
 	name: string;
 	description: string;
 	isActive: boolean;
+	// Allowlist do corpus do Alerta de duplicidade (RF16). Obrigatório no PATCH
+	// do backend; Categoria nova nasce desligada.
+	isPubliclyListable: boolean;
 }
 
 // Visibilidade de um status do ciclo de vida — v4 usa `isPublic: boolean`
@@ -159,6 +162,9 @@ export interface PortalStatus {
 	isRestricted: boolean;
 	tone: StatusTone;
 	isActive: boolean;
+	// Allowlist do corpus do Alerta de duplicidade (RF16). Obrigatório no PATCH
+	// do backend; os Status 16 (ligado) e 17 (desligado) são imutáveis.
+	isDuplicateCorpusEligible: boolean;
 	// RF13: Status conta como período pausado (aguardando informação), não
 	// como tempo ativo. Na leitura, ausente vira `false`. No PATCH é opcional
 	// (ver `PortalStatusPayload`). Status `isCore` não podem alterá-lo
@@ -192,6 +198,14 @@ export type PrioritizationCriterion = (typeof PRIORITIZATION_CRITERIA)[number];
 // allowlist; cada peso é um número inteiro entre 1 e 10. O cálculo da
 // prioridade em si é escopo do backend (os pesos são entrada da fórmula).
 export type PrioritizationWeights = Record<PrioritizationCriterion, number>;
+
+// Configuração administrativa da detecção de duplicidade (RF16). Não faz parte
+// da projeção pública de `GET /portal-config`; é lida e salva em endpoints
+// dedicados (`GET`/`PATCH /portal-config/duplicates`).
+export interface DuplicateDetectionSettings {
+	enabled: boolean;
+	completedWindowMonths: number;
+}
 
 export interface PortalConfig {
 	platformName: string;

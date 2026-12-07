@@ -1,0 +1,69 @@
+# Testes E2E
+
+## Suítes
+
+- `npm run test:e2e` — roda a suíte RF16 (#271) e depois as demais suítes.
+- `npm run test:e2e:rf16` — roda somente a suíte RF16, com mock de API próprio.
+- `npm run test:e2e:rf23` — roda somente a suíte RF23 (#346/#347), com mock de
+  API e relógio controlado, sem backend.
+- `npm run test:e2e:ui` — UI mode das demais suítes.
+- `npm run test:e2e:rf16:ui` — UI mode da suíte RF16.
+
+## RF16 (#271)
+
+A suíte `tests/e2e/tracking-duplicates.spec.ts` precisa de um `/auth/me` no
+server load do SvelteKit. Para não exigir backend e não disputar a porta dele,
+o teste sobe um mock HTTP em `E2E_MOCK_API_URL` (padrão
+`http://localhost:43171`) e o Playwright inicia o app com `PUBLIC_API_URL`
+apontando para essa origem.
+
+Variáveis:
+
+- `E2E_MOCK_API_URL` — origem do mock de API do RF16; padrão
+  `http://localhost:43171`. Precisa ser `localhost`/`127.0.0.1`, com porta
+  explícita e livre.
+- `E2E_FRONTEND_PORT` — porta do app; padrão `5173`.
+
+O app sobe no mesmo host de `E2E_MOCK_API_URL` (por exemplo, `127.0.0.1`), para
+que o cookie de sessão do fluxo autenticado continue same-site. A porta do mock
+e a do app continuam independentes.
+
+## RF23 (#346/#347)
+
+A suíte `tests/e2e/session-idle.spec.ts` usa mock HTTP próprio (padrão
+`http://localhost:43172`) e `page.clock` pausado, cobrindo aviso/continuar,
+expiração com `reason=idle` e `returnTo`, e sincronização entre duas abas.
+Não depende de backend nem de seed.
+
+Variáveis:
+
+- `E2E_RF23_API_PORT` — porta do mock de API; padrão `43172`.
+- `E2E_RF23_FRONTEND_PORT` — porta do app; padrão `5199` (evita a porta 5173
+  usada pelas demais suítes).
+
+A suíte roda pelo `playwright.rf23.config.ts` e está explicitamente listada no
+`testIgnore` do `playwright.config.ts` principal (junto com a suíte RF16), para
+que `npm run test:e2e` não a colete com as portas/API erradas. O job `e2e-rf23`
+do CI instala o Chromium e executa `npm run test:e2e:rf23`.
+
+As demais suítes usam `E2E_API_URL` (padrão `http://localhost:3000`), que pode
+apontar para o backend real. A suíte RF16 é excluída do `playwright.config.ts`
+principal e executada pelo `playwright.rf16.config.ts`.
+
+## Decisões do RF16
+
+- **Alta bloqueante:** ao concluir a Demanda com confiança alta, o modal
+  “Possível duplicidade” abre com até 3 itens e as ações “Revisar minha
+  solicitação” e “Criar mesmo assim”. A checagem roda uma vez; `none`, erro e
+  `medium` inesperado avançam sem bloco.
+- **Acompanhamento:** a seção “Possíveis duplicidades” só renderiza com
+  confiança alta, mostra até 3 itens e inicia aberta em `<details>/<summary>`.
+  Ela fica oculta em `none`, `medium`, erro e lista vazia, sem toast.
+- **Salto pelo stepper:** um salto para as etapas 3/4 a partir da etapa 1 passa
+  pela Demanda para validar o bloco e rodar a checagem; o destino é preservado
+  enquanto o alerta daquela Demanda estiver ativo.
+- **Mocks:** `MOCKS_ENABLED` fica `false` (default documentado em
+  `docs/02-Arquitetura-Frontend.md`). As suítes RF16 usam route mocks do
+  Playwright; o cenário padrão dos mocks de desenvolvimento é `none`. Para
+  desenvolver com mocks de API, ligue o toggle localmente e não commite a
+  mudança.

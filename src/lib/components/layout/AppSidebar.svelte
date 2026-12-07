@@ -8,10 +8,9 @@
 	import NotificationBell from '$lib/components/NotificationBell.svelte';
 	import { can, getHomePath, has, hasAny } from '$lib/services/access.service';
 	import { PORTAL_ACCESS_KEYS, QUEUE_SEARCH_KEYS } from '$lib/types/permission';
-	import { logout } from '$lib/services/auth.service';
 	import { searchRequests } from '$lib/services/request.service';
-	import { clearDraft } from '$lib/services/solicitation-draft.service';
 	import { getThemeMode, toggleTheme } from '$lib/states/theme.svelte';
+	import { sessionIdleState } from '$lib/states/session-idle.svelte';
 	import type { IconName } from '$lib/types/icons';
 	import { resolveApiAssetUrl } from '$lib/utils/api-assets';
 	import { profileDisplayName } from '$lib/utils/profile-labels';
@@ -259,9 +258,9 @@
 		isLoggingOut = true;
 
 		try {
-			clearDraft(currentUser?.id ?? null);
-			await logout();
-			await goto(LOGIN_PATH, { invalidateAll: true });
+			// Fluxo único de logout: o estado de sessão limpa rascunho, fecha o
+			// SSE, propaga para as outras abas e aguarda a API antes de navegar.
+			await sessionIdleState.logoutNow();
 		} finally {
 			isLoggingOut = false;
 		}

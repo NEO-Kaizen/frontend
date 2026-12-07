@@ -6,6 +6,7 @@ import type {
 	AssetKey,
 	AssetsSection,
 	CategoriesSection,
+	DuplicateDetectionSettings,
 	IdentitySection,
 	PortalAssetsPatch,
 	PortalConfig,
@@ -130,4 +131,28 @@ export async function updatePrioritizationWeights(
 	}
 
 	return patchSection<PrioritizationWeightsSection>('prioritization-weights', payload);
+}
+
+// Leitura administrativa da detecção de duplicidade (RF16). Não faz parte da
+// projeção pública de `GET /portal-config`; exige `portal_setting:read`.
+export async function fetchDuplicateDetection(
+	fetchImpl?: typeof fetch
+): Promise<DuplicateDetectionSettings> {
+	if (import.meta.env.DEV && MOCK_DOMAINS && MOCK_DOMAINS.portalConfig) {
+		const { fetchDuplicateDetectionMock } = await import('$lib/mocks/portal-config.mock');
+		return fetchDuplicateDetectionMock();
+	}
+
+	return apiClient<DuplicateDetectionSettings>(`${PORTAL_CONFIG_PATH}/duplicates`, {}, fetchImpl);
+}
+
+export async function updateDuplicateDetection(
+	payload: DuplicateDetectionSettings
+): Promise<DuplicateDetectionSettings> {
+	if (import.meta.env.DEV && MOCK_DOMAINS && MOCK_DOMAINS.portalConfig) {
+		const { updateDuplicateDetectionMock } = await import('$lib/mocks/portal-config.mock');
+		return updateDuplicateDetectionMock(payload);
+	}
+
+	return patchSection<DuplicateDetectionSettings>('duplicates', payload);
 }
