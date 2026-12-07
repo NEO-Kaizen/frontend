@@ -42,6 +42,19 @@ describe('DuplicateDetectionCard', () => {
 		}));
 	});
 
+	it('descreve a detecção com a linguagem de possíveis duplicidades', () => {
+		render(DuplicateDetectionCard, {
+			props: {
+				initial: { enabled: true, completedWindowMonths: 6 },
+				loadError: null
+			}
+		});
+
+		expect(screen.getByText(/possíveis duplicidades/)).toBeInTheDocument();
+		expect(screen.getByText(/Solicitações parecidas/)).toBeInTheDocument();
+		expect(screen.queryByText(/características em comum/)).not.toBeInTheDocument();
+	});
+
 	it('salva a flag desligada somente após confirmação', async () => {
 		render(DuplicateDetectionCard, {
 			props: {
