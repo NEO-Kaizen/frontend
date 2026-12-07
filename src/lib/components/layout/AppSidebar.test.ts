@@ -3,6 +3,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SessionUser } from '$lib/types/auth';
 import AppSidebar from './AppSidebar.svelte';
 
+// A sidebar pode alcançar o cliente HTTP (ex.: sessão por inatividade no
+// homolog), que lê a env pública. Isola o teste dessa dependência de runtime.
+vi.mock('$env/dynamic/public', () => ({
+	env: { PUBLIC_API_URL: 'http://localhost:3000' }
+}));
+
 const mocks = vi.hoisted(() => ({
 	page: {
 		data: {
