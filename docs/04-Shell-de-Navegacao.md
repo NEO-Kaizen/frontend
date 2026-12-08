@@ -1,10 +1,12 @@
-# Shell de Navegação (Sidebar + Top Bar)
+# Shell de Navegação (Sidebar)
 
 ## 1. Objetivo
 
-Este documento registra a substituição do antigo `Header` por uma barra lateral fixa
-(`AppSidebar`) e uma barra superior (`AppTopBar`), conforme a referência de UX/UI do
-portal (protótipo `prototipo uiux.png`).
+Este documento registra a arquitetura atual do shell de navegação do MAAT, na
+qual o `AppShell` compõe `AppSidebar` + conteúdo + botão de menu mobile. A antiga
+barra superior foi substituída por uma **barra lateral única** (`AppSidebar`) que
+concentra navegação e ações globais, conforme a referência de UX/UI do portal
+(`docs/referencia-sidebar`).
 
 A mudança vale para **todas as rotas**, com uma única exceção: a tela de login não
 exibe a barra lateral.
@@ -13,15 +15,14 @@ exibe a barra lateral.
 
 ## 2. O que mudou
 
-| Antes                                                | Depois                                                        |
-| ---------------------------------------------------- | ------------------------------------------------------------- |
-| Um `Header` horizontal com logo, busca, ações e menu | `AppShell` compondo `AppSidebar` + `AppTopBar` + conteúdo     |
-| Navegação em barra horizontal abaixo do topo         | Navegação vertical na barra lateral                           |
-| `Header` renderizado em cada grupo de rotas          | `AppShell` renderizado uma vez no layout raiz                 |
-| `src/lib/components/Header.svelte`                   | Removido (sem uso após a migração)                            |
-| Layout centralizado com padding no `.app-root`       | Layout full-bleed; centralização fica no `.content-container` |
-
-A tela de login (`/login`) mantém o top bar, mas **sem a barra lateral**.
+| Antes                                                       | Depois                                                                     |
+| ----------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `Header` horizontal com logo, busca, ações e menu           | `AppSidebar` vertical com navegação e ações globais                        |
+| Top bar separado para busca, ações e perfil                 | `AppShell` compondo `AppSidebar` + conteúdo + botão de menu mobile         |
+| Busca, notificações, tema e perfil no top bar               | Busca, notificações, tema, perfil e logout na barra lateral                |
+| `Header` renderizado em cada grupo de rotas                 | `AppShell` renderizado uma vez no layout raiz                              |
+| `src/lib/components/Header.svelte`                          | Removido (sem uso após a migração)                                         |
+| Layout centralizado com padding no `.app-root`              | Layout full-bleed; centralização fica no `.content-container`              |
 
 ---
 
@@ -30,21 +31,23 @@ A tela de login (`/login`) mantém o top bar, mas **sem a barra lateral**.
 ```text
 src/routes/+layout.svelte
 └── AppShell
-    ├── AppSidebar   (oculto em /login)
-    ├── AppTopBar
-    └── conteúdo da rota (children)
-        ├── (public)/+layout.svelte → página + Footer
-        ├── (app)/+layout.svelte    → página
-        └── (admin)/+layout.svelte  → página + Footer
+    ├── AppSidebar          (oculto em /login)
+    ├── NotificationCenter  (irmão da área principal, quando aberto)
+    └── app-shell__main
+        ├── botão de menu (mobile)
+        └── conteúdo da rota (children)
+            ├── (public)/+layout.svelte → página + Footer
+            ├── (app)/+layout.svelte    → página
+            └── (admin)/+layout.svelte  → página + Footer
 ```
 
 ### Componentes
 
-| Componente   | Arquivo                                       | Responsabilidade                                                              |
-| ------------ | --------------------------------------------- | ----------------------------------------------------------------------------- |
-| `AppShell`   | `src/lib/components/layout/AppShell.svelte`   | Compõe a estrutura, controla o menu mobile e a exceção do login               |
-| `AppSidebar` | `src/lib/components/layout/AppSidebar.svelte` | Logo, navegação por permissões, item ativo, logout e comportamento off-canvas |
-| `AppTopBar`  | `src/lib/components/layout/AppTopBar.svelte`  | Busca, ações, toggle de tema, perfil/“Acessar”                                |
+| Componente           | Arquivo                                            | Responsabilidade                                                                                       |
+| -------------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `AppShell`           | `src/lib/components/layout/AppShell.svelte`        | Compõe a sidebar, o conteúdo, o botão de menu mobile e o `NotificationCenter`; controla a exceção do login |
+| `AppSidebar`         | `src/lib/components/layout/AppSidebar.svelte`      | Navegação por permissões, busca, notificações, tema, perfil e logout; comportamento off-canvas         |
+| `NotificationCenter` | `src/lib/components/NotificationCenter.svelte`     | Painel de notificações renderizado pelo `AppShell` como irmão da área principal/sidebar                |
 
 O shell fica no layout raiz para garantir a mesma estrutura em todas as rotas e
 evitar duplicação nos grupos `(public)`, `(app)` e `(admin)`.
@@ -55,63 +58,93 @@ evitar duplicação nos grupos `(public)`, `(app)` e `(admin)`.
 
 ### 4.1 Barra lateral
 
-Itens exibidos conforme as chaves efetivas da sessão (`has`/`hasAny`):
+A `AppSidebar` concentra a navegação e as ações globais. A CTA **Nova Solicitação**
+aparece como ação destacada, separada dos itens de navegação.
 
-| Item                | Chave exigida                      | Destino              |
-| ------------------- | ---------------------------------- | -------------------- |
-| Portal              | — (somente visitante)              | `/`                  |
-| Nova Solicitação    | `request:create`                   | `/solicitacao`       |
-| Acompanhamento      | `request:track`                    | `/acompanhar`        |
-| Fila Centralizada   | `queue:read`                       | `/fila`              |
-| Dashboard Gerencial | `reports:read`                     | `/dashboard`         |
-| Histórico de Logs   | `audit:read`                       | `/historico-de-logs` |
-| Gerenciar Usuários  | `user:read` ou `profile:read`      | `/usuarios`          |
-| Configurações       | qualquer chave de acesso ao portal | `/configuracoes`     |
-| Sair                | Usuários autenticados              | Encerra a sessão     |
+| Item / Ação         | Regra                                              | Destino / Efeito      |
+| ------------------- | -------------------------------------------------- | --------------------- |
+| Portal              | — (somente visitante)                              | `/`                   |
+| Nova Solicitação    | visitante ou `request:create`                      | `/solicitacao`        |
+| Acompanhamento      | `request:track`                                    | `/acompanhar`         |
+| Fila Centralizada   | `queue:read`                                       | `/fila`               |
+| Dashboard           | `reports:read`                                     | `/dashboard`          |
+| Histórico de Logs   | `audit:read`                                       | `/historico-de-logs`  |
+| Gerenciar Usuários  | `user:read` ou `profile:read`                      | `/usuarios`           |
+| Configurações       | `PORTAL_ACCESS_KEYS` (qualquer chave de acesso)    | `/configuracoes`      |
+| Sair                | Usuários autenticados                              | Encerra a sessão      |
 
 Observações:
 
-- Os itens `Dashboard Gerencial`, `Gerenciar Usuários` e `Configurações` não aparecem
-  no protótipo, mas foram mantidos para não remover acesso existente.
+- Os itens `Dashboard`, `Gerenciar Usuários` e `Configurações` não aparecem no
+  protótipo, mas foram mantidos para não remover acesso existente.
 - O item ativo usa `aria-current="page"` e destaque visual. Usuário autenticado
   volta para a home calculada por `getHomePath()` (fila, dashboard, usuários,
   logs, configurações, acompanhamento) pelo logo da marca; o item `Portal` fica
   restrito a visitantes para não duplicar o item ativo.
-- O logout limpa o rascunho de solicitação, encerra a sessão e redireciona para `/login`.
+- A seção de rodapé agrupa as ações globais:
+  - **Notificações** (usuários autenticados) via `NotificationBell`; o painel
+    `NotificationCenter` é controlado pelo `AppShell`;
+  - **Tema claro/escuro** (oculto na tela de configurações);
+  - **Perfil** com nome, perfil e avatar, com link para `/perfil`;
+  - **Sair**, que limpa o rascunho de solicitação, encerra a sessão e redireciona
+    para `/login`.
+- Visitantes veem o botão **Acesso Administrativo** apontando para `/login`.
+- Os rótulos dos controles permanecem no DOM quando recolhidos, preservando o nome
+  acessível dos links e botões.
 
-### 4.2 Barra superior
+### 4.2 Busca
 
-- Busca:
-  - com `queue:read` → navega para `/fila?search=...`;
-  - sem fila, mas com `request:track` → consulta a API e abre o protocolo ou a tela de
-    acompanhamento;
-  - sem nenhuma das duas chaves (e autenticado) → a busca é ocultada.
-- Toggle de tema claro/escuro (oculto na tela de configurações, como antes).
-- Bloco do usuário (nome, perfil e avatar) com link para `/perfil`.
-- Usuário não autenticado vê o botão “Acessar”.
-- Notificações usam o RF20 (sino, Centro e SSE); a ajuda permanece um placeholder
-  desabilitado (“em breve”).
+A busca fica na barra lateral e é exibida quando o usuário é visitante ou possui
+`queue:read` ou `request:track` (própria):
 
-### 4.3 Exceção: login
+- com `queue:read` → navega para `/fila?search=...`;
+- sem fila, mas com `request:track` → consulta a API e abre o protocolo ou a tela de
+  acompanhamento (`/acompanhar?email=...`);
+- visitantes usam o mesmo fluxo de consulta da API;
+- enquanto busca, exibe feedback acessível (`role="status"`); em erro, exibe
+  mensagem com opção de tentar novamente quando aplicável (`role="alert"`).
+
+### 4.3 Notificações
+
+- O sino (`NotificationBell`) fica no rodapé da `AppSidebar` e só aparece para
+  usuários autenticados.
+- O estado de abertura do `NotificationCenter` é de responsabilidade do `AppShell`,
+  que o renderiza como **irmão** da área principal/sidebar, fora do `app-shell__main`.
+- O `AppSidebar` recebe `isNotificationCenterOpen` e `onToggleNotificationCenter`
+  para acionar o sino; o `AppShell` abre, fecha e desmonta o painel.
+- Pendência: a abertura do `NotificationCenter` com a sidebar aberta no mobile está
+  acompanhada na issue #384 (ainda não corrigida).
+
+### 4.4 Exceção: login
 
 `AppShell` compara `page.url.pathname` com `/login` e, nessa rota:
 
 - não renderiza `AppSidebar`;
-- não renderiza o botão de menu no top bar (`showMenu={false}`);
+- não renderiza o botão de menu mobile;
 - o conteúdo ocupa toda a largura disponível.
 
 ---
 
 ## 5. Responsividade e acessibilidade
 
-- A barra lateral tem largura fixa de 248px e usa `position: sticky` no desktop.
-- Até 1024px, a barra lateral vira off-canvas:
-  - abre pelo botão de menu no top bar;
+- **Desktop (hover disponível e largura > 1024px):**
+  - a sidebar é fixa e exibida como trilho compacto de **76px**;
+  - o `AppShell` reserva esse trilho com `padding-left: 76px`, enquanto a expansão
+    sobrepõe o conteúdo sem causar reflow;
+  - a sidebar expande até **296px** em `:hover` ou quando algum elemento recebe
+    `:focus-visible`, restaurando logo, rótulos e campo de busca.
+- **Mobile/tablet (até 1024px):**
+  - a sidebar vira **off-canvas**, aberta pelo botão de menu no `app-shell__main`;
   - fecha ao clicar em um item, no backdrop ou pressionar `Esc`;
-  - fica com `visibility: hidden` quando fechada, removendo os links da ordem de foco.
-- Navegação usa `aside` + `nav` com rótulos acessíveis; o backdrop é um `<button>`.
+  - o backdrop é um `<button>` com rótulo acessível;
+  - quando fechada, usa `visibility: hidden`, removendo os links da ordem de foco;
+  - ao abrir, o `AppShell` marca a área principal como `inert`; ao fechar, o foco
+    retorna ao botão de menu;
+  - redimensionar para largura acima de 1024px fecha automaticamente o menu.
+- Navegação usa `aside` + `nav` com rótulos acessíveis; o item ativo expõe
+  `aria-current="page"`.
 - Estados de foco visível foram preservados nos itens e ações.
-- `prefers-reduced-motion` desativa a transição da sidebar.
+- `prefers-reduced-motion` desativa as transições da sidebar.
 
 ---
 
@@ -124,7 +157,8 @@ Observações:
     `padding: var(--spacing-lg) var(--spacing-md)`.
 - `src/routes/(public)/login/+page.svelte`: o wrapper do login passou a usar `flex: 1`
   para ocupar a área de conteúdo do shell.
-- `src/lib/types/icons.ts`: adicionados `menu`, `notifications` e `help`.
+- `src/lib/types/icons.ts`: inclui os ícones usados pelo shell (`menu`, `search`,
+  `addCircle`, `close`, `logout`, `adminPanel`, `lightMode`/`darkMode`, entre outros).
 
 ---
 
@@ -134,7 +168,6 @@ Criados:
 
 - `src/lib/components/layout/AppShell.svelte`
 - `src/lib/components/layout/AppSidebar.svelte`
-- `src/lib/components/layout/AppTopBar.svelte`
 
 Alterados:
 
@@ -176,6 +209,7 @@ fictícios do mock (sidebar, guards, exportação, abas e notificações).
 - Novos itens de navegação devem ser adicionados em `AppSidebar.svelte`, seguindo o
   mesmo padrão de `NavItem` (`name`, `icon`, `href` via `resolve()` e regra de
   permissão com `has`/`hasAny`).
-- Ações globais (busca, notificações, ajuda, perfil) pertencem ao `AppTopBar`.
+- Ações globais (busca, notificações, tema, perfil, logout) pertencem à
+  `AppSidebar`; o estado do `NotificationCenter` permanece no `AppShell`.
 - Se uma nova rota não deve exibir a barra lateral, estenda a condição `showSidebar`
   no `AppShell` (mantendo a regra em um único lugar).
