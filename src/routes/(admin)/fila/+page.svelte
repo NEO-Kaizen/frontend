@@ -4,16 +4,17 @@
 	import { resolve } from '$app/paths';
 	import { SvelteURLSearchParams } from 'svelte/reactivity';
 
+	import ExportDialog from '$lib/components/ExportDialog.svelte';
 	import MetricsSummary from '$lib/components/MetricsSummary.svelte';
+	import { canViewSensitiveExportFields } from '$lib/export/export-fields';
 	import QueueFilters from '$lib/components/QueueFilters.svelte';
 	import SolicitationTable from '$lib/components/tables/SolicitationTable.svelte';
 	import RequestRowActions from '$lib/components/RequestRowActions.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import Icon from '$lib/components/Icon.svelte';
-	import { exportQueueCsv } from '$lib/services/report.service';
+	import { exportQueueXlsx } from '$lib/services/report.service';
 	import { has } from '$lib/services/access.service';
 	import { notifyError } from '$lib/utils/feedback';
-	import { triggerBlobDownload } from '$lib/utils/download-file';
 	import {
 		ALL_FILTER,
 		DEFAULT_SORT_BY,
@@ -21,15 +22,10 @@
 		parseQueueFilterQuery
 	} from '$lib/utils/queue-filters';
 
+	import type { ExportFilterField } from '$lib/types/export';
 	import type { MetricItem } from '$lib/types/metrics';
-	import type {
-		PriorityFilter,
-		QueueFilterQuery,
-		QueueFiltersState,
-		QueueSortField,
-		QueueSortOrder
-	} from '$lib/types/queue';
-	import type { RequestStatus, RequestSummary } from '$lib/types/request';
+	import type { QueueFiltersState, QueueSortField, QueueSortOrder } from '$lib/types/queue';
+	import type { RequestSummary } from '$lib/types/request';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -38,9 +34,10 @@
 	// `invalidate` não popula `navigating`; o estado local cobre o retry.
 	let isRetrying = $state(false);
 	const isFetching = $derived(navigating.to?.route?.id === page.route.id || isRetrying);
-	let isExporting = $state(false);
+	let exportOpen = $state(false);
 
 	const canExport = $derived(has('queue:export', data.user));
+	const canViewSensitiveFields = $derived(canViewSensitiveExportFields(data.user));
 	const hasExportableRows = $derived(data.result.ok && data.result.data.total > 0);
 
 	const queuePath = resolve('/(admin)/fila');
@@ -280,36 +277,17 @@
 		}
 	}
 
-	function currentExportFilters(): QueueFilterQuery {
-		const filters: QueueFilterQuery = {};
-
-		if (activeSearch) filters.search = activeSearch;
-		if (status !== ALL_FILTER) filters.status = status as RequestStatus;
-		if (priority !== ALL_FILTER) filters.priority = priority as PriorityFilter;
-		if (assigneeId !== ALL_FILTER) filters.assigneeId = assigneeId;
-		if (department !== ALL_FILTER) filters.department = department;
-		if (dateFrom) filters.createdFrom = dateFrom;
-		if (dateTo) filters.createdTo = dateTo;
-		if (sortBy !== DEFAULT_SORT_BY) filters.sortBy = sortBy;
-		if (sortOrder !== DEFAULT_SORT_ORDER) filters.sortOrder = sortOrder;
-
-		return filters;
-	}
-
-	async function handleExport(): Promise<void> {
-		if (isExporting || isFetching || !canExport || !hasExportableRows) return;
-
-		isExporting = true;
-		const result = await exportQueueCsv(currentExportFilters());
-		isExporting = false;
-
-		if (!result.ok) {
-			notifyError(result.error.message);
-			return;
-		}
-
-		triggerBlobDownload(result.data.blob, result.data.filename);
-	}
+	const exportFilterFields = $derived<ExportFilterField[]>([
+		{
+			key: 'search',
+			label: 'Busca',
+			kind: 'text',
+			placeholder: 'Protocolo, processo ou solicitante'
+		},
+		{ key: 'status', label: 'Status', kind: 'select', options: statusOptions },
+		{ key: 'priority', label: 'Prioridade', kind: 'select', options: priorityOptions },
+		{ key: 'assigneeId', label: 'Responsável', kind: 'select', options: assigneeOptions }
+	]);
 </script>
 
 <svelte:head>
@@ -324,16 +302,9 @@
 		</div>
 
 		{#if canExport}
-			<Button
-				variant="outline"
-				loading={isExporting}
-				disabled={isFetching || !hasExportableRows}
-				onclick={() => void handleExport()}
-			>
-				{#if !isExporting}
-					<Icon iconName="download" />
-				{/if}
-				{isExporting ? 'Preparando CSV' : 'Exportar CSV'}
+			<Button variant="outline" disabled={!hasExportableRows} onclick={() => (exportOpen = true)}>
+				<Icon iconName="download" />
+				Exportar Excel
 			</Button>
 		{/if}
 	</header>
@@ -390,6 +361,25 @@
 		{/snippet}
 	</SolicitationTable>
 </main>
+
+{#if exportOpen && data.user}
+	<ExportDialog
+		resource="queue"
+		{canViewSensitiveFields}
+		filterFields={exportFilterFields}
+		initialFilters={{ search: activeSearch, status, priority, assigneeId }}
+		onExport={(selection) =>
+			exportQueueXlsx({
+				search: selection.filters.search,
+				status: selection.filters.status,
+				priority: selection.filters.priority,
+				assigneeId: selection.filters.assigneeId,
+				fields: selection.fields,
+				presetId: selection.presetId
+			})}
+		onclose={() => (exportOpen = false)}
+	/>
+{/if}
 
 <style>
 	.queue-page {

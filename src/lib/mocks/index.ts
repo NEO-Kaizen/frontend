@@ -29,6 +29,7 @@ type MockDomains = {
 	duplicates: true;
 	conversation: true;
 	slaPolicy: true;
+	exportPresets: true;
 };
 export const MOCK_DOMAINS: false | MockDomains =
 	dev &&
@@ -51,5 +52,6 @@ export const MOCK_DOMAINS: false | MockDomains =
 		statusTimes: true,
 		duplicates: true,
 		conversation: true,
-		slaPolicy: true
+		slaPolicy: true,
+		exportPresets: true
 	} as const);

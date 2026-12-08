@@ -1,4 +1,4 @@
-import { apiClient } from './client';
+import { apiClient, apiFetch } from './client';
 import { MOCK_DOMAINS } from '$lib/mocks';
 
 import type {
@@ -6,8 +6,11 @@ import type {
 	AuditHistoryListResponse,
 	AuditHistoryQuery
 } from '$lib/types/audit';
+import type { AuditLogExportQuery, ExportDownload } from '$lib/types/export';
 
 const AUDIT_HISTORY_PATH = '/audit-history';
+const AUDIT_EXPORT_PATH = '/audit-history/export.xlsx';
+const FALLBACK_EXPORT_FILENAME = 'audit-logs.xlsx';
 
 export async function listAuditHistory(
 	query: AuditHistoryQuery,
@@ -51,4 +54,42 @@ export async function getAuditHistoryDetail(
 	}
 
 	return apiClient<AuditHistoryDetail>(`${AUDIT_HISTORY_PATH}/${id}`, {}, fetchImpl);
+}
+
+export async function getAuditLogsXlsx(query: AuditLogExportQuery): Promise<ExportDownload> {
+	if (import.meta.env.DEV && MOCK_DOMAINS && MOCK_DOMAINS.auditHistory) {
+		const { exportAuditLogsXlsxMock } = await import('$lib/mocks/audit-history.mock');
+		return exportAuditLogsXlsxMock(query);
+	}
+
+	const params = new URLSearchParams();
+
+	if (query.entityType) {
+		params.set('entityType', query.entityType);
+	}
+
+	if (query.actorId !== undefined) {
+		params.set('actorId', String(query.actorId));
+	}
+
+	if (query.fields && query.fields.length > 0) {
+		params.set('fields', query.fields.join(','));
+	}
+
+	if (query.presetId !== undefined) {
+		params.set('presetId', String(query.presetId));
+	}
+
+	const queryString = params.toString();
+	const response = await apiFetch(
+		queryString ? `${AUDIT_EXPORT_PATH}?${queryString}` : AUDIT_EXPORT_PATH
+	);
+
+	const disposition = response.headers.get('content-disposition');
+	const match = disposition?.match(/filename="([^"]+)"/i);
+
+	return {
+		blob: await response.blob(),
+		filename: match?.[1] ?? FALLBACK_EXPORT_FILENAME
+	};
 }
