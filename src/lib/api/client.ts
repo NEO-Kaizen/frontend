@@ -71,9 +71,9 @@ export async function apiFetch(
 	});
 
 	if (!response.ok) {
-		const { message, code } = await readErrorBody(response);
+		const { message, code, fields } = await readErrorBody(response);
 		notifyIfSessionExpired(response.status, code);
-		throw new ApiError(response.status, message, code);
+		throw new ApiError(response.status, message, code, fields);
 	}
 
 	return response;
@@ -96,12 +96,28 @@ export async function apiClient<T>(
 
 const DEFAULT_ERROR_MESSAGE = 'Não foi possível concluir a operação.';
 
-async function readErrorBody(response: Response): Promise<{ message: string; code?: string }> {
+async function readErrorBody(
+	response: Response
+): Promise<{ message: string; code?: string; fields?: Record<string, string> }> {
 	try {
-		const body = (await response.json()) as { message?: string; error?: string; code?: unknown };
+		const body = (await response.json()) as {
+			message?: string;
+			error?: string;
+			code?: unknown;
+			fields?: unknown;
+		};
+		const fields =
+			typeof body.fields === 'object' &&
+			body.fields !== null &&
+			!Array.isArray(body.fields) &&
+			Object.values(body.fields).every((value) => typeof value === 'string')
+				? (body.fields as Record<string, string>)
+				: undefined;
+
 		return {
 			message: body.message || body.error || DEFAULT_ERROR_MESSAGE,
-			code: typeof body.code === 'string' ? body.code : undefined
+			code: typeof body.code === 'string' ? body.code : undefined,
+			fields
 		};
 	} catch {
 		return { message: DEFAULT_ERROR_MESSAGE };
