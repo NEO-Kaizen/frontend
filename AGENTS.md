@@ -68,12 +68,51 @@ Sempre prefira:
 
 ## Skills
 
-Utilize as seguintes skills quando precisar de contexto e informações mais específicas sobre o projeto:
+Skills ficam em `.opencode/skills/<id>/SKILL.md`. Utilize-as quando precisar de contexto e informações mais específicas.
 
-- development-pattern para acessar informações detalhadas e específicas de desenvolvimmento
-- frontend-architecture para acessar a estrutura arquitetura e fluxo
-- project-overview visão geral do projeto MAAT, mais especificamente o frontend.
-- svelte-review para acessar informações adicionais sobre boas práticas de svelte e typescript
+### Contexto do projeto
+
+- `development-pattern` para acessar informações detalhadas e específicas de desenvolvimento
+- `frontend-architecture` para acessar a estrutura, a arquitetura e o fluxo
+- `project-overview` visão geral do projeto MAAT, mais especificamente o frontend
+- `svelte-review` para acessar informações adicionais sobre boas práticas de Svelte e TypeScript
+
+### Fluxo de engenharia
+
+- `code-review` para revisar uma mudança em dois eixos: padrões do repositório e especificação
+- `codebase-design` para o vocabulário de módulos, interfaces, seams e profundidade
+- `domain-modeling` para consultar e questionar o vocabulário do domínio; não cria glossário local
+- `grilling` para stress-testar um plano ou decisão com rodadas de perguntas
+- `grill-with-docs` para combinar grilling com registro de decisões; decisões de domínio vão para o backend
+- `implement` para implementar uma spec ou conjunto de tickets com TDD e revisão
+- `improve-codebase-architecture` para encontrar oportunidades de aprofundamento arquitetural
+- `show-me` para explicar visualmente um tópico com diagramas e artefatos HTML
+- `tdd` para desenvolvimento guiado por testes
+- `to-spec` para transformar a conversa atual em uma spec publicada como issue
+- `to-tickets` para quebrar um plano em tickets com bloqueios
+- `triage` para mover issues pelos estados de triagem
+- `writing-for-agents` para escrever documentos consumidos por agentes
+
+A skill `pr` não foi portada do backend; use o comando `/criar-pr`.
+
+## Documentação de domínio
+
+O domínio do MAAT é compartilhado com o backend. As entrevistas de domínio
+acontecem apenas no backend, e a fonte de verdade do vocabulário e dos ADRs de
+domínio também vive em `NEO-Kaizen/backend`:
+
+- [GLOSSARY.md](https://github.com/NEO-Kaizen/backend/blob/main/GLOSSARY.md)
+- [ADRs de domínio](https://github.com/NEO-Kaizen/backend/tree/main/docs/adr)
+
+Com os dois repositórios clonados lado a lado, use `../backend/GLOSSARY.md` e
+`../backend/docs/adr/`. Não copie esses documentos para o frontend nem crie um
+`GLOSSARY.md` local. ADRs em `docs/adr/` deste repositório cobrem apenas decisões
+de frontend/UI. Veja `docs/agents/domain.md`.
+
+## Issue tracker
+
+Issues e specs vivem no GitHub em `NEO-Kaizen/frontend`, operadas com a CLI `gh`.
+Veja `docs/agents/issue-tracker.md` e `docs/agents/triage-labels.md`.
 
 ## Agents
 
