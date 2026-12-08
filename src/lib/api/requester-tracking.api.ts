@@ -17,6 +17,18 @@ function trackingPath(protocol: string, suffix = ''): string {
 	return `${REQUESTS_PATH}/${encodeURIComponent(protocol)}${suffix}`;
 }
 
+function mapTrackingResponse(response: TrackingDetailsResponse): TrackingDetailsResponse {
+	if (response.mode !== 'authenticated') return response;
+
+	return {
+		...response,
+		details: {
+			...response.details,
+			canEdit: response.details.canEdit === true
+		}
+	};
+}
+
 // POST /requests/:protocol/public/verify — validação nome + protocolo + e-mail
 // (contrato v0.5 §2.1). NÃO cria JWT/cookie/`requester_access`: em sucesso o
 // frontend guarda a identidade em `sessionStorage`
@@ -66,7 +78,12 @@ export async function getSessionTracking(
 		return getSessionTrackingMock(protocol);
 	}
 
-	return apiClient<TrackingDetailsResponse>(trackingPath(protocol, '/tracking'), {}, fetchImpl);
+	const response = await apiClient<TrackingDetailsResponse>(
+		trackingPath(protocol, '/tracking'),
+		{},
+		fetchImpl
+	);
+	return mapTrackingResponse(response);
 }
 
 export function cancelRequest(
