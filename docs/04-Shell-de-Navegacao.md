@@ -15,14 +15,14 @@ exibe a barra lateral.
 
 ## 2. O que mudou
 
-| Antes                                                       | Depois                                                                     |
-| ----------------------------------------------------------- | -------------------------------------------------------------------------- |
-| `Header` horizontal com logo, busca, ações e menu           | `AppSidebar` vertical com navegação e ações globais                        |
-| Top bar separado para busca, ações e perfil                 | `AppShell` compondo `AppSidebar` + conteúdo + botão de menu mobile         |
-| Busca, notificações, tema e perfil no top bar               | Busca, notificações, tema, perfil e logout na barra lateral                |
-| `Header` renderizado em cada grupo de rotas                 | `AppShell` renderizado uma vez no layout raiz                              |
-| `src/lib/components/Header.svelte`                          | Removido (sem uso após a migração)                                         |
-| Layout centralizado com padding no `.app-root`              | Layout full-bleed; centralização fica no `.content-container`              |
+| Antes                                             | Depois                                                             |
+| ------------------------------------------------- | ------------------------------------------------------------------ |
+| `Header` horizontal com logo, busca, ações e menu | `AppSidebar` vertical com navegação e ações globais                |
+| Top bar separado para busca, ações e perfil       | `AppShell` compondo `AppSidebar` + conteúdo + botão de menu mobile |
+| Busca, notificações, tema e perfil no top bar     | Busca, notificações, tema, perfil e logout na barra lateral        |
+| `Header` renderizado em cada grupo de rotas       | `AppShell` renderizado uma vez no layout raiz                      |
+| `src/lib/components/Header.svelte`                | Removido (sem uso após a migração)                                 |
+| Layout centralizado com padding no `.app-root`    | Layout full-bleed; centralização fica no `.content-container`      |
 
 ---
 
@@ -43,11 +43,11 @@ src/routes/+layout.svelte
 
 ### Componentes
 
-| Componente           | Arquivo                                            | Responsabilidade                                                                                       |
-| -------------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `AppShell`           | `src/lib/components/layout/AppShell.svelte`        | Compõe a sidebar, o conteúdo, o botão de menu mobile e o `NotificationCenter`; controla a exceção do login |
-| `AppSidebar`         | `src/lib/components/layout/AppSidebar.svelte`      | Navegação por permissões, busca, notificações, tema, perfil e logout; comportamento off-canvas         |
-| `NotificationCenter` | `src/lib/components/NotificationCenter.svelte`     | Painel de notificações renderizado pelo `AppShell` como irmão da área principal/sidebar                |
+| Componente           | Arquivo                                        | Responsabilidade                                                                                           |
+| -------------------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `AppShell`           | `src/lib/components/layout/AppShell.svelte`    | Compõe a sidebar, o conteúdo, o botão de menu mobile e o `NotificationCenter`; controla a exceção do login |
+| `AppSidebar`         | `src/lib/components/layout/AppSidebar.svelte`  | Navegação por permissões, busca, notificações, tema, perfil e logout; comportamento off-canvas             |
+| `NotificationCenter` | `src/lib/components/NotificationCenter.svelte` | Painel de notificações renderizado pelo `AppShell` como irmão da área principal/sidebar                    |
 
 O shell fica no layout raiz para garantir a mesma estrutura em todas as rotas e
 evitar duplicação nos grupos `(public)`, `(app)` e `(admin)`.
@@ -61,17 +61,17 @@ evitar duplicação nos grupos `(public)`, `(app)` e `(admin)`.
 A `AppSidebar` concentra a navegação e as ações globais. A CTA **Nova Solicitação**
 aparece como ação destacada, separada dos itens de navegação.
 
-| Item / Ação         | Regra                                              | Destino / Efeito      |
-| ------------------- | -------------------------------------------------- | --------------------- |
-| Portal              | — (somente visitante)                              | `/`                   |
-| Nova Solicitação    | visitante ou `request:create`                      | `/solicitacao`        |
-| Acompanhamento      | `request:track`                                    | `/acompanhar`         |
-| Fila Centralizada   | `queue:read`                                       | `/fila`               |
-| Dashboard           | `reports:read`                                     | `/dashboard`          |
-| Histórico de Logs   | `audit:read`                                       | `/historico-de-logs`  |
-| Gerenciar Usuários  | `user:read` ou `profile:read`                      | `/usuarios`           |
-| Configurações       | `PORTAL_ACCESS_KEYS` (qualquer chave de acesso)    | `/configuracoes`      |
-| Sair                | Usuários autenticados                              | Encerra a sessão      |
+| Item / Ação        | Regra                                           | Destino / Efeito     |
+| ------------------ | ----------------------------------------------- | -------------------- |
+| Portal             | — (somente visitante)                           | `/`                  |
+| Nova Solicitação   | visitante ou `request:create`                   | `/solicitacao`       |
+| Acompanhamento     | `request:track`                                 | `/acompanhar`        |
+| Fila Centralizada  | `queue:read`                                    | `/fila`              |
+| Dashboard          | `reports:read`                                  | `/dashboard`         |
+| Histórico de Logs  | `audit:read`                                    | `/historico-de-logs` |
+| Gerenciar Usuários | `user:read` ou `profile:read`                   | `/usuarios`          |
+| Configurações      | `PORTAL_ACCESS_KEYS` (qualquer chave de acesso) | `/configuracoes`     |
+| Sair               | Usuários autenticados                           | Encerra a sessão     |
 
 Observações:
 
