@@ -1,5 +1,7 @@
 <script lang="ts">
-	import { resolveApiAssetUrl } from '$lib/utils/api-assets';
+	import AttachmentList from '$lib/components/AttachmentList.svelte';
+	import type { AttachmentListItem } from '$lib/types/attachment';
+	import { toAttachmentListItem } from '$lib/utils/attachment-item';
 	import { formatDate, formatDateTime } from '$lib/utils/dates';
 	import type {
 		PublicRequestDetails,
@@ -30,19 +32,11 @@
 		return `Sim — ${trimmed}`;
 	}
 
-	function formatBytes(bytes: number): string {
-		if (bytes < 1024) return `${bytes} B`;
-		if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-		return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-	}
-
-	function attachmentHref(attachment: RequesterAttachment): string {
-		// URLs do backend (`/requests/...`) vivem em outra origem — prefixar a
-		// API. Mocks (`/mocks/...`) são relativos ao próprio frontend.
-		if (attachment.downloadUrl.startsWith('/requests/')) {
-			return resolveApiAssetUrl(attachment.downloadUrl) ?? attachment.downloadUrl;
-		}
-		return attachment.downloadUrl;
+	// RF09: o backend devolve `downloadUrl` relativo à API (`/requests/...`); a
+	// visualização inline e o prefixo da API ficam em `utils/attachment-url.ts`
+	// (prefixo resolvido por `utils/api-assets.ts`).
+	function toAttachmentItem(attachment: RequesterAttachment): AttachmentListItem {
+		return toAttachmentListItem(attachment, attachment.id);
 	}
 
 	function formatSchedule(preferences: string[] | null): string {
@@ -173,40 +167,10 @@
 
 	<ToggleSection id="tracking-attachments" title="ANEXOS" open={false}>
 		{#if isAuthenticated(details)}
-			{#if details.attachments.length === 0}
-				<p class="fallback-text">Nenhum anexo enviado — ---</p>
-			{:else}
-				<ul class="attachments-list">
-					{#each details.attachments as attachment (attachment.id)}
-						<li class="attachment-item">
-							<span class="attachment-name">{attachment.fileName}</span>
-							<span class="attachment-meta"
-								>{attachment.mimeType} • {formatBytes(attachment.sizeBytes)}</span
-							>
-							{#if attachment.canDownload}
-								<a
-									href={attachmentHref(attachment)}
-									target="_blank"
-									rel="external noopener noreferrer"
-									class="attachment-link"
-								>
-									Visualizar
-								</a>
-							{:else}
-								<button
-									type="button"
-									class="attachment-link disabled"
-									disabled
-									title="Download indisponível"
-									aria-disabled="true"
-								>
-									Download indisponível
-								</button>
-							{/if}
-						</li>
-					{/each}
-				</ul>
-			{/if}
+			<AttachmentList
+				protocol={details.protocol}
+				attachments={details.attachments.map(toAttachmentItem)}
+			/>
 		{:else}
 			<p class="fallback-text">Anexos disponíveis após autenticação.</p>
 		{/if}
@@ -261,64 +225,6 @@
 		font-size: 14px;
 		color: var(--gray);
 		margin: 0;
-	}
-
-	.attachments-list {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-		display: flex;
-		flex-direction: row;
-		flex-wrap: wrap;
-		gap: 12px;
-	}
-
-	.attachment-item {
-		display: inline-flex;
-		align-items: center;
-		gap: 12px;
-		padding: 10px 12px;
-		background: var(--surface);
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-sm);
-		flex: 0 0 auto;
-		max-width: 100%;
-	}
-
-	.attachment-name {
-		font-family: var(--font-inter);
-		font-size: 14px;
-		font-weight: 600;
-		color: var(--black);
-	}
-
-	.attachment-meta {
-		font-family: var(--font-inter);
-		font-size: 12px;
-		color: var(--gray);
-	}
-
-	.attachment-link {
-		font-family: var(--font-inter);
-		font-size: 13px;
-		font-weight: 600;
-		color: var(--secondary-color);
-		text-decoration: none;
-		background: none;
-		border: none;
-		cursor: pointer;
-		padding: 0;
-	}
-
-	.attachment-link:hover {
-		text-decoration: underline;
-	}
-
-	.attachment-link.disabled {
-		color: var(--gray);
-		cursor: not-allowed;
-		text-decoration: none;
-		opacity: 0.7;
 	}
 
 	.meta-footer {

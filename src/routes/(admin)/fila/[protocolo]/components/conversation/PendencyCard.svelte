@@ -4,6 +4,7 @@
 	import PendencyFieldDiff from '$lib/components/PendencyFieldDiff.svelte';
 	import type { PendingBatch, PendingItem } from '$lib/types/pendency';
 	import { formatDateTime } from '$lib/utils/dates';
+	import { formatBytes } from '$lib/utils/download';
 
 	interface Props {
 		batch: PendingBatch;
@@ -57,11 +58,6 @@
 
 	function pluralize(value: number, singular: string, plural: string): string {
 		return value === 1 ? singular : plural;
-	}
-
-	function formatBytes(bytes: number): string {
-		if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-		return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 	}
 
 	function displayValue(value: string | number | boolean | null | undefined): string {

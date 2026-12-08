@@ -45,6 +45,10 @@ const ACTION_LABELS: Record<string, string> = {
 	// Motor de Status v4 (issue #124).
 	'request.override_status_admin': 'Status definido por override (Administrador)',
 	'request.access_denied': 'Acesso negado à mudança de status',
+	// RF09 + RN13: acesso a Anexos.
+	'request.view_attachment': 'Anexo visualizado',
+	'request.download_attachment': 'Anexo baixado',
+	'request.download_attachments': 'Anexos baixados (ZIP)',
 	'mapping.assign': 'Mapeamento atribuído',
 	'mapping.save': 'Mapeamento salvo',
 	'mapping.complete': 'Mapeamento concluído',

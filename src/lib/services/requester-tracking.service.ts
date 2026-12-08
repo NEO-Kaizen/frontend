@@ -18,6 +18,7 @@ import type {
 	TrackingDetailsResponse
 } from '$lib/types/requester-tracking';
 import { ApiError, type Result } from '$lib/types/result';
+import { toResult } from '$lib/utils/api-error';
 import {
 	isValidEmail,
 	isValidJustification,
@@ -78,26 +79,6 @@ export function validateVerifyPayload(payload: PublicVerifyPayload): string | nu
 	return null;
 }
 
-function toResult<T>(promise: Promise<T>, fallback: string): Promise<Result<T>>;
-function toResult<T>(
-	promise: Promise<T>,
-	fallback: (status?: number) => string
-): Promise<Result<T>>;
-async function toResult<T>(
-	promise: Promise<T>,
-	fallback: string | ((status?: number) => string)
-): Promise<Result<T>> {
-	try {
-		return { ok: true, data: await promise };
-	} catch (error) {
-		if (error instanceof ApiError) {
-			const message = typeof fallback === 'function' ? fallback(error.status) : fallback;
-			return { ok: false, error: { status: error.status, message } };
-		}
-		return { ok: false, error: { message: 'Não foi possível conectar ao servidor.' } };
-	}
-}
-
 export async function cancelRequest(
 	protocol: string,
 	justification: string,
@@ -144,7 +125,7 @@ export function verifyPublicAccess(
 			email: payload.email.trim(),
 			protocol: payload.protocol.trim()
 		}),
-		(status) => {
+		({ status }) => {
 			if (status === 429) {
 				return 'Muitas tentativas de validação. Aguarde alguns minutos antes de tentar novamente.';
 			}
@@ -161,7 +142,7 @@ export function getPublicTracking(
 	identity: RequesterIdentity,
 	fetchImpl?: typeof fetch
 ): Promise<Result<TrackingDetailsResponse>> {
-	return toResult(getPublicTrackingApi(protocol, identity, fetchImpl), (status) =>
+	return toResult(getPublicTrackingApi(protocol, identity, fetchImpl), ({ status }) =>
 		status === 401
 			? 'Autorização expirada. Valide seus dados novamente.'
 			: 'Não foi possível carregar a solicitação.'
@@ -172,7 +153,7 @@ export function getSessionTracking(
 	protocol: string,
 	fetchImpl?: typeof fetch
 ): Promise<Result<TrackingDetailsResponse>> {
-	return toResult(getSessionTrackingApi(protocol, fetchImpl), (status) => {
+	return toResult(getSessionTrackingApi(protocol, fetchImpl), ({ status }) => {
 		if (status === 404) return 'Solicitação não encontrada.';
 		if (status === 403) return 'Você não tem permissão para acompanhar esta solicitação.';
 		return 'Não foi possível carregar a solicitação.';
@@ -189,7 +170,7 @@ export function getPendingItems(
 	identity?: RequesterIdentity | null,
 	fetchImpl?: typeof fetch
 ): Promise<Result<ListPendenciesResponse>> {
-	return toResult(getPendingItemsApi(protocol, identity, fetchImpl), (status) =>
+	return toResult(getPendingItemsApi(protocol, identity, fetchImpl), ({ status }) =>
 		status === 403
 			? 'Seu perfil não tem permissão para visualizar as pendências desta solicitação.'
 			: 'Não foi possível carregar as pendências.'
