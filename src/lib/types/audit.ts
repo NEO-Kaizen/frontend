@@ -5,7 +5,7 @@
 
 // Entidades auditáveis — chaves do auditCatalog do backend.
 export type AuditEntityType =
-	'user' | 'prioritization' | 'request' | 'mapping' | 'settings' | 'pending_item';
+	'user' | 'prioritization' | 'request' | 'mapping' | 'settings' | 'pending_item' | 'report';
 
 // Ator do evento. `kind: "system"` equivale a ação sem ator humano e a UI
 // renderiza como "Sistema"; `displayName` já vem resolvido pelo backend.

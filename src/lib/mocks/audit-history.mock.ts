@@ -7,6 +7,7 @@ import type {
 	AuditHistoryQuery,
 	AuditHistorySummary
 } from '$lib/types/audit';
+import type { AuditLogExportQuery, ExportDownload } from '$lib/types/export';
 
 // Dados fictícios do Histórico de Auditoria. Os registros já vêm em ordem
 // cronológica decrescente, como o backend ordena (`occurred_at DESC`).
@@ -17,7 +18,8 @@ const ENTITY_LABELS: Record<string, string> = {
 	request: 'Solicitações',
 	mapping: 'Mapeamento',
 	settings: 'Configuração do portal',
-	pending_item: 'Pendências'
+	pending_item: 'Pendências',
+	report: 'Relatórios'
 };
 
 function user(userId: number, displayName: string): AuditActor {
@@ -355,4 +357,15 @@ export function getAuditHistoryDetailMock(id: number): AuditHistoryDetail {
 	}
 
 	return event;
+}
+
+export function exportAuditLogsXlsxMock(query: AuditLogExportQuery): Promise<ExportDownload> {
+	void query;
+
+	return Promise.resolve({
+		blob: new Blob(['Arquivo XLSX demonstrativo'], {
+			type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+		}),
+		filename: 'audit-logs-demo.xlsx'
+	});
 }

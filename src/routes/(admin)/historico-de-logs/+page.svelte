@@ -2,14 +2,18 @@
 	import { goto, invalidateAll } from '$app/navigation';
 	import { navigating, page } from '$app/state';
 	import { resolve } from '$app/paths';
-	import { SvelteURLSearchParams } from 'svelte/reactivity';
+	import { SvelteMap, SvelteURLSearchParams } from 'svelte/reactivity';
 
 	import Button from '$lib/components/Button.svelte';
+	import ExportDialog from '$lib/components/ExportDialog.svelte';
 	import FilterSelect from '$lib/components/FilterSelect.svelte';
+	import Icon from '$lib/components/Icon.svelte';
 	import NotFoundState from '$lib/components/NotFoundState.svelte';
 	import Pagination from '$lib/components/tables/Pagination.svelte';
 	import { AUDIT_ENTITY_OPTIONS } from '$lib/audit/audit-labels';
+	import { exportAuditLogsXlsx } from '$lib/services/audit-history.service';
 
+	import type { ExportFilterField, ExportFilterOption } from '$lib/types/export';
 	import LogDetailModal from './components/LogDetailModal.svelte';
 	import LogsTable from './components/LogsTable.svelte';
 	import type { PageProps } from './$types';
@@ -27,6 +31,9 @@
 	const currentPage = $derived(result.ok ? result.data.page : data.page);
 	const totalPages = $derived(limit > 0 ? Math.ceil(total / limit) : 0);
 	const loadError = $derived(result.ok ? '' : result.error.message);
+	const canExport = $derived(data.user?.role === 'Gestor' || data.user?.role === 'Administrador');
+
+	let exportOpen = $state(false);
 
 	// A URL é a fonte de verdade do filtro: `data.entityType` volta do load a
 	// cada navegação (inclusive back/forward), então não há estado local a
@@ -35,6 +42,32 @@
 		{ value: 'all', label: 'Todos os tipos' },
 		...AUDIT_ENTITY_OPTIONS.map((option) => ({ value: option.value, label: option.label }))
 	];
+
+	// Opções de ator derivadas dos logs carregados (mesma página exibida).
+	const actorOptions = $derived.by<ExportFilterOption[]>(() => {
+		const actors = new SvelteMap<string, string>();
+
+		for (const log of logs) {
+			if (log.actor.kind === 'user' && log.actor.userId !== null) {
+				actors.set(
+					String(log.actor.userId),
+					log.actor.displayName ?? `Usuário ${log.actor.userId}`
+				);
+			}
+		}
+
+		return [
+			{ value: 'all', label: 'Todos os usuários' },
+			...[...actors.entries()]
+				.sort((a, b) => a[1].localeCompare(b[1]))
+				.map(([value, label]) => ({ value, label }))
+		];
+	});
+
+	const exportFilterFields = $derived<ExportFilterField[]>([
+		{ key: 'entityType', label: 'Tipo de log', kind: 'select', options: entityOptions },
+		{ key: 'actorId', label: 'Usuário (ator)', kind: 'select', options: actorOptions }
+	]);
 
 	let selectedAuditId = $state<number | null>(null);
 
@@ -82,11 +115,20 @@
 
 <main class="content-container logs-page">
 	<header class="page-header">
-		<h1>Histórico de Logs</h1>
+		<div class="page-heading">
+			<h1>Histórico de Logs</h1>
 
-		<p class="page-subtitle">
-			Acompanhe os eventos administrativos registrados em {data.portalConfig.platformName}.
-		</p>
+			<p class="page-subtitle">
+				Acompanhe os eventos administrativos registrados em {data.portalConfig.platformName}.
+			</p>
+		</div>
+
+		{#if canExport}
+			<Button variant="outline" disabled={total === 0} onclick={() => (exportOpen = true)}>
+				<Icon iconName="download" />
+				Exportar Excel
+			</Button>
+		{/if}
 	</header>
 
 	<section class="logs-card">
@@ -139,6 +181,23 @@
 	<LogDetailModal auditId={selectedAuditId} onclose={() => (selectedAuditId = null)} />
 {/if}
 
+{#if exportOpen && data.user}
+	<ExportDialog
+		resource="audit_logs"
+		role={data.user.role}
+		filterFields={exportFilterFields}
+		initialFilters={{ entityType: data.entityType, actorId: 'all' }}
+		onExport={(selection) =>
+			exportAuditLogsXlsx({
+				entityType: selection.filters.entityType,
+				actorId: selection.filters.actorId ? Number(selection.filters.actorId) : undefined,
+				fields: selection.fields,
+				presetId: selection.presetId
+			})}
+		onclose={() => (exportOpen = false)}
+	/>
+{/if}
+
 <style>
 	.logs-page {
 		display: flex;
@@ -147,6 +206,13 @@
 	}
 
 	.page-header {
+		display: flex;
+		align-items: flex-start;
+		justify-content: space-between;
+		gap: var(--spacing-sm);
+	}
+
+	.page-heading {
 		display: flex;
 		flex-direction: column;
 		gap: var(--spacing-sm);
@@ -291,6 +357,14 @@
 	}
 
 	@media (max-width: 800px) {
+		.page-header {
+			flex-direction: column;
+		}
+
+		.page-header :global(button) {
+			width: 100%;
+		}
+
 		.toolbar {
 			flex-direction: column;
 

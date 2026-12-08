@@ -1,3 +1,4 @@
+import type { ExportDownload, QueueExportQuery } from '$lib/types/export';
 import type { QueueFilterQuery } from '$lib/types/queue';
 import type { QueueCsvDownload } from '$lib/types/report';
 
@@ -11,5 +12,16 @@ export function exportQueueCsvMock(filters: QueueFilterQuery): Promise<QueueCsvD
 	return Promise.resolve({
 		blob: new Blob([`\uFEFF${csv}\r\n`], { type: 'text/csv;charset=utf-8' }),
 		filename: 'solicitacoes-demo.csv'
+	});
+}
+
+export function exportQueueXlsxMock(query: QueueExportQuery): Promise<ExportDownload> {
+	void query;
+
+	return Promise.resolve({
+		blob: new Blob(['Arquivo XLSX demonstrativo'], {
+			type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+		}),
+		filename: 'solicitacoes-demo.xlsx'
 	});
 }

@@ -4,24 +4,23 @@
 	import { resolve } from '$app/paths';
 	import { SvelteURLSearchParams } from 'svelte/reactivity';
 
+	import ExportDialog from '$lib/components/ExportDialog.svelte';
 	import MetricsSummary from '$lib/components/MetricsSummary.svelte';
 	import QueueFilters from '$lib/components/QueueFilters.svelte';
 	import SolicitationTable from '$lib/components/tables/SolicitationTable.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import Icon from '$lib/components/Icon.svelte';
-	import { exportQueueCsv } from '$lib/services/report.service';
-	import { notifyError } from '$lib/utils/feedback';
+	import { exportQueueXlsx } from '$lib/services/report.service';
 
+	import type { ExportFilterField } from '$lib/types/export';
 	import type { MetricItem } from '$lib/types/metrics';
-	import type { PriorityFilter, QueueFilterQuery } from '$lib/types/queue';
-	import type { RequestStatus } from '$lib/types/request';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
 	// Navegação pendente para a própria rota: estado de carregamento da tabela.
 	const isFetching = $derived(navigating.to?.route?.id === page.route.id);
-	let isExporting = $state(false);
+	let exportOpen = $state(false);
 
 	const canExport = $derived(data.user?.role === 'Gestor' || data.user?.role === 'Administrador');
 	const hasExportableRows = $derived(data.result.ok && data.result.data.total > 0);
@@ -188,44 +187,17 @@
 		await goto(target, { keepFocus: true, noScroll: true });
 	}
 
-	function currentExportFilters(): QueueFilterQuery {
-		const filters: QueueFilterQuery = {};
-
-		if (activeSearch) filters.search = activeSearch;
-		if (status !== 'all') filters.status = status as RequestStatus;
-		if (priority !== 'all') filters.priority = priority as PriorityFilter;
-		if (assigneeId !== 'all') filters.assigneeId = assigneeId;
-
-		return filters;
-	}
-
-	function startDownload(blob: Blob, filename: string): void {
-		const objectUrl = URL.createObjectURL(blob);
-		const anchor = document.createElement('a');
-		anchor.href = objectUrl;
-		anchor.download = filename;
-		anchor.hidden = true;
-		document.body.append(anchor);
-		anchor.click();
-		anchor.remove();
-		// Mantém a URL válida até o navegador efetivamente iniciar o download.
-		setTimeout(() => URL.revokeObjectURL(objectUrl), 0);
-	}
-
-	async function handleExport(): Promise<void> {
-		if (isExporting || !canExport || !hasExportableRows) return;
-
-		isExporting = true;
-		const result = await exportQueueCsv(currentExportFilters());
-		isExporting = false;
-
-		if (!result.ok) {
-			notifyError(result.error.message);
-			return;
-		}
-
-		startDownload(result.data.blob, result.data.filename);
-	}
+	const exportFilterFields = $derived<ExportFilterField[]>([
+		{
+			key: 'search',
+			label: 'Busca',
+			kind: 'text',
+			placeholder: 'Protocolo, processo ou solicitante'
+		},
+		{ key: 'status', label: 'Status', kind: 'select', options: statusOptions },
+		{ key: 'priority', label: 'Prioridade', kind: 'select', options: priorityOptions },
+		{ key: 'assigneeId', label: 'Responsável', kind: 'select', options: assigneeOptions }
+	]);
 </script>
 
 <svelte:head>
@@ -240,16 +212,9 @@
 		</div>
 
 		{#if canExport}
-			<Button
-				variant="outline"
-				loading={isExporting}
-				disabled={!hasExportableRows}
-				onclick={() => void handleExport()}
-			>
-				{#if !isExporting}
-					<Icon iconName="download" />
-				{/if}
-				{isExporting ? 'Preparando CSV' : 'Exportar CSV'}
+			<Button variant="outline" disabled={!hasExportableRows} onclick={() => (exportOpen = true)}>
+				<Icon iconName="download" />
+				Exportar Excel
 			</Button>
 		{/if}
 	</header>
@@ -291,6 +256,25 @@
 		onpagechange={goToPage}
 	/>
 </main>
+
+{#if exportOpen && data.user}
+	<ExportDialog
+		resource="queue"
+		role={data.user.role}
+		filterFields={exportFilterFields}
+		initialFilters={{ search: activeSearch, status, priority, assigneeId }}
+		onExport={(selection) =>
+			exportQueueXlsx({
+				search: selection.filters.search,
+				status: selection.filters.status,
+				priority: selection.filters.priority,
+				assigneeId: selection.filters.assigneeId,
+				fields: selection.fields,
+				presetId: selection.presetId
+			})}
+		onclose={() => (exportOpen = false)}
+	/>
+{/if}
 
 <style>
 	.queue-page {
