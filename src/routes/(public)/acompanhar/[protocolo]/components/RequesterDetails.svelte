@@ -1,6 +1,8 @@
 <script lang="ts">
 	import Button from '$lib/components/Button.svelte';
 	import Icon from '$lib/components/Icon.svelte';
+	import { downloadConversationAttachment } from '$lib/services/conversation.service';
+	import { toastState } from '$lib/states/toast.svelte';
 	import {
 		CATEGORY_OPTIONS,
 		CRITICALITY_OPTIONS,
@@ -8,13 +10,14 @@
 		IMPACT_OPTIONS,
 		REQUEST_TYPE_OPTIONS
 	} from '$lib/types/request';
-	import { resolveApiAssetUrl } from '$lib/utils/api-assets';
-	import { formatDate, formatDateTime } from '$lib/utils/dates';
 	import type {
 		PublicRequestDetails,
 		RequesterAttachment,
+		RequesterIdentity,
 		RequesterRequestDetails
 	} from '$lib/types/requester-tracking';
+	import { formatDate, formatDateTime } from '$lib/utils/dates';
+	import { triggerBlobDownload } from '$lib/utils/download-file';
 	import Field from '../../../../(admin)/fila/[protocolo]/components/solicitation-info/Field.svelte';
 	import ToggleSection from '../../../../(admin)/fila/[protocolo]/components/solicitation-info/ToggleSection.svelte';
 	import YesNoDetailEditor from '../../../../(admin)/fila/[protocolo]/components/solicitation-info/YesNoDetailEditor.svelte';
@@ -23,6 +26,7 @@
 	interface Props {
 		details: PublicRequestDetails | RequesterRequestDetails;
 		mode: 'public' | 'authenticated';
+		identity?: RequesterIdentity | null;
 		isEditMode?: boolean;
 		draft?: RequesterEditDraft | null;
 		errors?: Record<string, string>;
@@ -37,6 +41,7 @@
 	let {
 		details,
 		mode,
+		identity = null,
 		isEditMode = false,
 		draft = null,
 		errors = {},
@@ -70,13 +75,19 @@
 		return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 	}
 
-	function attachmentHref(attachment: RequesterAttachment): string {
-		// URLs do backend (`/requests/...`) vivem em outra origem — prefixar a
-		// API. Mocks (`/mocks/...`) são relativos ao próprio frontend.
-		if (attachment.downloadUrl.startsWith('/requests/')) {
-			return resolveApiAssetUrl(attachment.downloadUrl) ?? attachment.downloadUrl;
+	async function downloadAttachment(attachment: RequesterAttachment): Promise<void> {
+		const result = await downloadConversationAttachment(
+			details.protocol,
+			attachment.downloadUrl,
+			identity
+		);
+
+		if (!result.ok) {
+			toastState.add(result.error.message, 'error');
+			return;
 		}
-		return attachment.downloadUrl;
+
+		triggerBlobDownload(result.data.blob, result.data.fileName);
 	}
 
 	function formatSchedule(preferences: string[] | null): string {
@@ -568,43 +579,39 @@
 		{/if}
 
 		<ToggleSection id="tracking-attachments" title="ANEXOS" open={false}>
-			{#if isAuthenticated(details)}
-				{#if details.attachments.length === 0}
-					<p class="fallback-text">Nenhum anexo enviado — ---</p>
-				{:else}
-					<ul class="attachments-list">
-						{#each details.attachments as attachment (attachment.id)}
-							<li class="attachment-item">
-								<span class="attachment-name">{attachment.fileName}</span>
-								<span class="attachment-meta"
-									>{attachment.mimeType} • {formatBytes(attachment.sizeBytes)}</span
-								>
-								{#if attachment.canDownload}
-									<a
-										href={attachmentHref(attachment)}
-										target="_blank"
-										rel="external noopener noreferrer"
-										class="attachment-link"
-									>
-										Visualizar
-									</a>
-								{:else}
-									<button
-										type="button"
-										class="attachment-link disabled"
-										disabled
-										title="Download indisponível"
-										aria-disabled="true"
-									>
-										Download indisponível
-									</button>
-								{/if}
-							</li>
-						{/each}
-					</ul>
-				{/if}
+			{#if details.attachments.length === 0}
+				<p class="fallback-text">Nenhum anexo enviado — ---</p>
 			{:else}
-				<p class="fallback-text">Anexos disponíveis após autenticação.</p>
+				<ul class="attachments-list">
+					{#each details.attachments as attachment (attachment.id)}
+						<li class="attachment-item">
+							<span class="attachment-name">{attachment.fileName}</span>
+							<span class="attachment-meta"
+								>{attachment.mimeType} • {formatBytes(attachment.sizeBytes)}</span
+							>
+							{#if attachment.canDownload}
+								<button
+									type="button"
+									class="attachment-link"
+									onclick={() => void downloadAttachment(attachment)}
+									aria-label={`Baixar ${attachment.fileName}`}
+								>
+									Baixar
+								</button>
+							{:else}
+								<button
+									type="button"
+									class="attachment-link disabled"
+									disabled
+									title="Download indisponível"
+									aria-disabled="true"
+								>
+									Download indisponível
+								</button>
+							{/if}
+						</li>
+					{/each}
+				</ul>
 			{/if}
 			<div class="meta-footer">
 				<div class="grid">

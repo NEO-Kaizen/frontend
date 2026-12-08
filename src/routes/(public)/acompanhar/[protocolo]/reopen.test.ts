@@ -75,7 +75,8 @@ function publicDetails(protocol: string): PublicRequestDetails {
 			justification: 'Motivo',
 			expectedResult: 'Resultado'
 		},
-		impacts
+		impacts,
+		attachments: []
 	};
 }
 function tracking(

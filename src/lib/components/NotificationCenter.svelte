@@ -5,6 +5,7 @@
 	import NotificationCard from '$lib/components/NotificationCard.svelte';
 	import NotificationSkeleton from '$lib/components/NotificationSkeleton.svelte';
 	import { resolveNotificationTarget } from '$lib/services/access.service';
+	import { isConversationNotification } from '$lib/services/notification.service';
 	import { notificationState } from '$lib/states/notification.svelte';
 	import { notifyError } from '$lib/utils/feedback';
 	import type { NotificationItem } from '$lib/types/notification';
@@ -50,8 +51,9 @@
 
 			// O destino já vem resolvido de `resolveNotificationTarget`
 			// (access.service centraliza `resolve()` + regra de perfil).
+			const tab = isConversationNotification(notification) ? 'conversa' : null;
 			// eslint-disable-next-line svelte/no-navigation-without-resolve
-			await goto(resolveNotificationTarget(currentUser, notification.payload.protocol));
+			await goto(resolveNotificationTarget(currentUser, notification.payload.protocol, tab));
 		} finally {
 			markingId = null;
 		}

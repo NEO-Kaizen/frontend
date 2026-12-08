@@ -1,6 +1,8 @@
 <script lang="ts">
 	import Icon from '$lib/components/Icon.svelte';
 	import NotificationCenter from '$lib/components/NotificationCenter.svelte';
+	import { isConversationNotification } from '$lib/services/notification.service';
+	import { conversationPresence } from '$lib/states/conversation-presence.svelte';
 	import { notificationState } from '$lib/states/notification.svelte';
 	import { notifyInfo } from '$lib/utils/feedback';
 	import { onDestroy } from 'svelte';
@@ -13,6 +15,9 @@
 	let { userId }: Props = $props();
 
 	let isCenterOpen = $state(false);
+	// Cada chegada é tratada uma única vez. Sem isso, mudar a presença da
+	// Conversa reexecuta o efeito e repete um toast antigo que já foi suprimido.
+	let handledArrivalId = '';
 
 	// Sino abre/fecha o Centro. Em erro, o clique também tenta recuperar o
 	// canal e o contador a partir do banco (o Centro tem retry próprio).
@@ -45,13 +50,19 @@
 	$effect(() => {
 		const arrived = notificationState.lastArrived;
 
-		if (arrived) {
-			const { protocol, title } = arrived.payload;
+		if (!arrived || arrived.id === handledArrivalId) return;
 
-			untrack(() => {
-				notifyInfo(`Nova notificação: ${protocol} — ${title}`);
-			});
-		}
+		handledArrivalId = arrived.id;
+
+		const { protocol, title } = arrived.payload;
+		const suppressConversationToast =
+			isConversationNotification(arrived) && conversationPresence.isOpenAndVisible(protocol);
+
+		if (suppressConversationToast) return;
+
+		untrack(() => {
+			notifyInfo(`Nova notificação: ${protocol} — ${title}`);
+		});
 	});
 
 	const isLoading = $derived(
