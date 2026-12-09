@@ -488,6 +488,7 @@ export interface UpdateRequesterRequestPayload {
 	demand: DemandBlock;
 	operational: OperationalBlock;
 	complementary?: ComplementaryBlock;
+	schedulePreferences?: SchedulePreferences;
 }
 
 export interface RequesterUpdateResponse {
