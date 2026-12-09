@@ -55,12 +55,20 @@ export async function getQueueMetricsMock(): Promise<QueueMetricsResponse> {
 }
 
 // Fixtures — dados fictícios do domínio de solicitações, consumidos apenas pelos mocks.
-export type MockRequest = RequestSummary & {
+export type MockRequest = Omit<RequestSummary, 'requesterAvatarUrl' | 'mappingAssignee'> & {
 	corporateEmail: string;
 	requesterUserId?: string;
 	closureRef?: string;
 	assigneeId: string | null;
+	// Opcionais: fixtures sem eles exercem "Não atribuído" e as iniciais.
+	mappingAssignee?: string | null;
+	requesterAvatarUrl?: string | null;
 };
+
+// Foto fictícia embutida (SVG) para o fixture com avatar: o data: URI é aceito
+// por resolveApiAssetUrl e renderiza sem depender de arquivo no backend.
+const MOCK_AVATAR_URL =
+	'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="38" height="38"%3E%3Crect width="38" height="38" rx="19" fill="%23E6E0D4"/%3E%3Ccircle cx="19" cy="14" r="6" fill="%23A08C6B"/%3E%3Cpath d="M8 33a11 11 0 0 1 22 0" fill="%23A08C6B"/%3E%3C/svg%3E';
 
 export const MOCK_ASSIGNEES = {
 	fernandoAlves: '650e8400-e29b-41d4-a716-446655440001',
@@ -113,6 +121,8 @@ export const mockRequests: MockRequest[] = [
 		createdAt: '2026-08-20T08:15:00.000Z',
 		demandTitle: 'Automatização de relatórios',
 		processName: 'Automatização de relatórios',
+		// Cenário com Designado do mapeamento: o detalhe do chevron mostra o nome.
+		mappingAssignee: 'Renata Carvalho',
 		priority: 'Alta',
 		status: 'Aguardando mapeamento',
 		assigneeId: MOCK_ASSIGNEES.lucasGomes,
@@ -201,7 +211,9 @@ export const mockRequests: MockRequest[] = [
 		status: 'Em homologação',
 		assigneeId: MOCK_ASSIGNEES.gabrielSoares,
 		assignee: 'Gabriel Soares',
-		requesterName: 'Fernanda Lima'
+		requesterName: 'Fernanda Lima',
+		// Cenário com foto de perfil (conta vinculada): a tabela exibe a imagem.
+		requesterAvatarUrl: MOCK_AVATAR_URL
 	},
 	{
 		protocol: 'MAAT-1Q9Z-5RKC',
@@ -607,7 +619,11 @@ function toRequestSummary(request: MockRequest): RequestSummary {
 		priority: request.priority,
 		status: request.status,
 		assignee: request.assignee,
-		requesterName: request.requesterName
+		requesterName: request.requesterName,
+		// Fixtures sem designado ou foto exibem "Não atribuído" e as iniciais,
+		// como uma solicitação sem designação/conta no backend.
+		mappingAssignee: request.mappingAssignee ?? null,
+		requesterAvatarUrl: request.requesterAvatarUrl ?? null
 	};
 }
 

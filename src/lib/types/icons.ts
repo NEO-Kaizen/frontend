@@ -30,6 +30,7 @@ export const iconDictionary = {
 	sort: 'sort',
 	expandMore: 'arrow_drop_down',
 	expandLess: 'arrow_drop_up',
+	chevronDown: 'keyboard_arrow_down',
 	userList: 'manage_accounts',
 	doNotDisturb: 'do_not_disturb_on',
 	block: 'block',
