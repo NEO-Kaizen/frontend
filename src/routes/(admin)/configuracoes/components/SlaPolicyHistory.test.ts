@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DEFAULT_SLA_POLICY_VIEW } from '$lib/config/sla-policy.defaults';
@@ -143,6 +143,14 @@ function confirmation() {
 	return dialog;
 }
 
+function deferred<T>() {
+	let resolve!: (value: T) => void;
+	const promise = new Promise<T>((done) => {
+		resolve = done;
+	});
+	return { promise, resolve };
+}
+
 function renderHistory(
 	overrides: {
 		versions?: SlaPolicyVersionSummary[];
@@ -169,7 +177,8 @@ function renderHistory(
 
 describe('SlaPolicyHistory', () => {
 	beforeEach(() => {
-		vi.clearAllMocks();
+		// Evita que implementações "once" não consumidas vazem entre testes.
+		vi.resetAllMocks();
 		mocks.page.url = new URL('http://localhost/configuracoes');
 		mocks.loadSlaPolicyVersionDetail.mockResolvedValue({ ok: true, data: makeDetail() });
 		mocks.activateSlaPolicyVersion.mockResolvedValue({ ok: true, data: makeDetail() });
@@ -312,7 +321,7 @@ describe('SlaPolicyHistory', () => {
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Ativar' }));
 		await waitFor(() => expect(mocks.loadSlaPolicyVersionDetail).toHaveBeenCalledWith('1'));
-		await fireEvent.click(within(confirmation()).getByText('Confirmar ativação'));
+		await fireEvent.click(await within(confirmation()).findByText('Confirmar ativação'));
 
 		const result = await screen.findByRole('region', { name: 'Versão ativada' });
 		expect(within(result).getByText('Versão 1')).toBeInTheDocument();
@@ -342,7 +351,7 @@ describe('SlaPolicyHistory', () => {
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Ativar' }));
 		await waitFor(() => expect(mocks.loadSlaPolicyVersionDetail).toHaveBeenCalledWith('1'));
-		await fireEvent.click(within(confirmation()).getByText('Confirmar ativação'));
+		await fireEvent.click(await within(confirmation()).findByText('Confirmar ativação'));
 
 		const message = await within(confirmation()).findByText(error.message);
 		expect(message.closest('[aria-live="polite"]')).not.toBeNull();
@@ -370,5 +379,123 @@ describe('SlaPolicyHistory', () => {
 
 		renderHistory({ versions: [makeVersion({ state: 'draft' })], canEdit: false });
 		expect(screen.queryByRole('button', { name: 'Ativar' })).not.toBeInTheDocument();
+	});
+
+	it('descarta o detalhe antigo quando outra versão é aberta antes da resposta', async () => {
+		const pendingA = deferred<{ ok: true; data: SlaPolicyView }>();
+		mocks.loadSlaPolicyVersionDetail
+			.mockImplementationOnce(() => pendingA.promise)
+			.mockResolvedValueOnce({
+				ok: true,
+				data: makeDetail({
+					id: '2',
+					versionNumber: 2,
+					effectiveAt: '2026-10-01',
+					cutoffAt: '2026-11-01'
+				})
+			});
+
+		renderHistory({
+			versions: [
+				makeVersion({ state: 'draft' }),
+				makeVersion({ versionId: 2, versionNumber: 2, state: 'draft' })
+			]
+		});
+		const [activateA, activateB] = screen.getAllByRole('button', { name: 'Ativar' });
+
+		await fireEvent.click(activateA);
+		await waitFor(() => expect(mocks.loadSlaPolicyVersionDetail).toHaveBeenCalledWith('1'));
+		await fireEvent.click(within(confirmation()).getByText('Cancelar'));
+
+		await fireEvent.click(activateB);
+		await waitFor(() => expect(mocks.loadSlaPolicyVersionDetail).toHaveBeenCalledWith('2'));
+		expect(await within(confirmation()).findByText('Vigência: 2026-10-01')).toBeInTheDocument();
+
+		await act(async () => {
+			pendingA.resolve({
+				ok: true,
+				data: makeDetail({
+					id: '1',
+					versionNumber: 1,
+					effectiveAt: '1999-01-01',
+					cutoffAt: '1999-02-01'
+				})
+			});
+		});
+
+		expect(within(confirmation()).queryByText('Vigência: 1999-01-01')).not.toBeInTheDocument();
+		expect(within(confirmation()).getByText('Versão: 2')).toBeInTheDocument();
+		expect(within(confirmation()).getByText('Vigência: 2026-10-01')).toBeInTheDocument();
+
+		await fireEvent.click(within(confirmation()).getByText('Confirmar ativação'));
+		await waitFor(() => expect(mocks.activateSlaPolicyVersion).toHaveBeenCalledWith('2'));
+	});
+
+	it('desabilita a confirmação enquanto o detalhe está carregando', async () => {
+		const pending = deferred<{ ok: true; data: SlaPolicyView }>();
+		mocks.loadSlaPolicyVersionDetail.mockImplementationOnce(() => pending.promise);
+		renderHistory({ versions: [makeVersion({ versionId: 2, versionNumber: 2, state: 'draft' })] });
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Ativar' }));
+		await waitFor(() => expect(mocks.loadSlaPolicyVersionDetail).toHaveBeenCalledWith('2'));
+
+		// O conteúdo do dialog não é alcançável por getByRole no jsdom (dialog sem `open`).
+		const loadingButton = within(confirmation()).getByText('Carregando…');
+		expect(loadingButton).toBeDisabled();
+		await fireEvent.click(loadingButton);
+		expect(mocks.activateSlaPolicyVersion).not.toHaveBeenCalled();
+
+		await act(async () => {
+			pending.resolve({ ok: true, data: makeDetail({ id: '2', versionNumber: 2 }) });
+		});
+
+		const confirmButton = within(confirmation()).getByText('Confirmar ativação');
+		expect(confirmButton).not.toBeDisabled();
+	});
+
+	it('limpa o resultado da ativação ao iniciar outra ativação', async () => {
+		renderHistory({
+			versions: [
+				makeVersion({ state: 'draft' }),
+				makeVersion({ versionId: 2, versionNumber: 2, state: 'draft' })
+			]
+		});
+		const [, activateB] = screen.getAllByRole('button', { name: 'Ativar' });
+
+		await fireEvent.click(activateB);
+		await fireEvent.click(await within(confirmation()).findByText('Confirmar ativação'));
+		expect(await screen.findByRole('region', { name: 'Versão ativada' })).toBeInTheDocument();
+
+		await fireEvent.click(activateB);
+		expect(screen.queryByRole('region', { name: 'Versão ativada' })).not.toBeInTheDocument();
+		expect(within(confirmation()).getByText('Versão: 2')).toBeInTheDocument();
+	});
+
+	it('limpa o resultado da ativação ao trocar o filtro', async () => {
+		renderHistory({ versions: [makeVersion({ state: 'draft' })] });
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Ativar' }));
+		await fireEvent.click(await within(confirmation()).findByText('Confirmar ativação'));
+		expect(await screen.findByRole('region', { name: 'Versão ativada' })).toBeInTheDocument();
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Abrir opções' }));
+		await fireEvent.click(screen.getByRole('option', { name: 'Rascunho' }));
+
+		expect(screen.queryByRole('region', { name: 'Versão ativada' })).not.toBeInTheDocument();
+	});
+
+	it('não exibe o contador quando total é zero ou pageInfo é nulo', () => {
+		const { unmount } = renderHistory({ versions: [], pageInfo: null });
+		expect(screen.queryByText(/Exibindo/)).not.toBeInTheDocument();
+		expect(
+			screen.getByText(/Nenhuma versão da política de SLA foi encontrada/)
+		).toBeInTheDocument();
+		unmount();
+
+		renderHistory({
+			versions: [],
+			pageInfo: { page: 1, pageSize: 0, total: 0, totalPages: 0 }
+		});
+		expect(screen.queryByText(/Exibindo/)).not.toBeInTheDocument();
 	});
 });

@@ -1,8 +1,10 @@
 import { dev } from '$app/environment';
+import { env } from '$env/dynamic/public';
 
 // Único ponto de ligar/desligar mocks. Em produção `dev` é constante `false`
-// e as branches dos *.api.ts são eliminadas do bundle (DCE).
-export const MOCKS_ENABLED = true;
+// e as branches dos *.api.ts são eliminadas do bundle (DCE). O E2E desliga
+// os mocks com PUBLIC_MOCKS_ENABLED=false para exercir a API HTTP real.
+export const MOCKS_ENABLED = dev && env.PUBLIC_MOCKS_ENABLED !== 'false';
 
 // Toggle por domínio — desligar tudo via MOCKS_ENABLED; novos domínios entram aqui.
 // A anotação explícita mantém `MOCK_DOMAINS && MOCK_DOMAINS.<domínio>`

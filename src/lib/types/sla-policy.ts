@@ -120,6 +120,9 @@ export interface SlaConsumptionTrigger {
 
 export const SLA_CONSUMPTION_TRIGGER_DEFAULT_THRESHOLDS = [70, 90, 100] as const;
 
+export const SLA_CONSUMPTION_TRIGGER_NOTICE =
+	'70% indicador visual de atenção; 90% notificação ao responsável pelo ciclo; 100% notificação ao responsável e aos Administradores, com marcação do vencimento. Cada limiar dispara no máximo uma vez por ciclo, sem escalonamento automático. Alterar metas, calendário ou feriados cria uma nova versão imutável.';
+
 export interface SlaPolicyVersionSummary {
 	versionId: number;
 	versionNumber: number;

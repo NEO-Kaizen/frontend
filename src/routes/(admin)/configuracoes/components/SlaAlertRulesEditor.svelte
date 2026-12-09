@@ -2,6 +2,7 @@
 	import Button from '$lib/components/Button.svelte';
 	import {
 		SLA_CONSUMPTION_TRIGGER_DEFAULT_THRESHOLDS,
+		SLA_CONSUMPTION_TRIGGER_NOTICE,
 		SLA_STAGES,
 		SLA_STAGE_LABELS,
 		type SlaConsumptionTrigger,
@@ -59,11 +60,7 @@
 </script>
 
 <div class="alert-editor">
-	<p class="notice">
-		70% indicador visual de atenção; 90% notificação ao responsável pelo ciclo; 100% responsável e
-		Administradores e marcação do vencimento. Cada limiar dispara no máximo uma vez por ciclo, sem
-		escalonamento automático.
-	</p>
+	<p class="notice">{SLA_CONSUMPTION_TRIGGER_NOTICE}</p>
 
 	{#each SLA_STAGES as stage (stage)}
 		<div class="stage-row">

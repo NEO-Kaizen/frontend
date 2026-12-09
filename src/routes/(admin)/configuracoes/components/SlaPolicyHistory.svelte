@@ -22,6 +22,7 @@
 	import {
 		SLA_ASSIGNMENT_CONTEXTS,
 		SLA_ASSIGNMENT_CONTEXT_LABELS,
+		SLA_CONSUMPTION_TRIGGER_NOTICE,
 		SLA_HOLIDAY_SCOPE_LABELS,
 		SLA_POLICY_STATUS_LABELS,
 		SLA_PRIORITIES,
@@ -61,12 +62,13 @@
 	];
 
 	const currentPage = $derived(pageInfo?.page ?? 1);
-	const pageSize = $derived(pageInfo?.pageSize ?? versions.length);
+	const pageSize = $derived(pageInfo && pageInfo.pageSize > 0 ? pageInfo.pageSize : 20);
 	const total = $derived(pageInfo?.total ?? versions.length);
 	const startItem = $derived(total === 0 ? 0 : (currentPage - 1) * pageSize + 1);
 	const endItem = $derived(Math.min(currentPage * pageSize, total));
 
 	let activationVersion = $state<SlaPolicyVersionSummary | null>(null);
+	let activationRequestId = $state<string | null>(null);
 	let activationDetail = $state<SlaPolicyView | null>(null);
 	let activationError = $state<string | null>(null);
 	let activationPending = $state(false);
@@ -99,6 +101,7 @@
 	}
 
 	function handleFilterChange(nextState: string) {
+		activatedResult = null;
 		navigate(`${historyPath}${buildParams({ page: null, state: nextState })}`);
 	}
 
@@ -115,27 +118,44 @@
 	}
 
 	async function openActivation(version: SlaPolicyVersionSummary) {
+		const requestId = String(version.versionId);
 		activationVersion = version;
+		activationRequestId = requestId;
+		activationDetail = null;
 		activationError = null;
+		activatedResult = null;
 		detailLoading = true;
 
-		if (detail && detail.id === String(version.versionId)) {
+		if (detail && detail.id === requestId) {
 			activationDetail = detail;
-		} else {
-			const result = await loadSlaPolicyVersionDetail(String(version.versionId));
-			activationDetail = result.ok ? result.data : null;
-			if (!result.ok) {
-				activationError = result.error.message || 'Não foi possível carregar a versão.';
-			}
+			detailLoading = false;
+			return;
 		}
 
+		const result = await loadSlaPolicyVersionDetail(requestId);
+
+		// Descarta respostas antigas: a seleção pode ter mudado enquanto a busca estava em voo.
+		if (
+			activationVersion === null ||
+			activationRequestId !== requestId ||
+			String(activationVersion.versionId) !== requestId
+		) {
+			return;
+		}
+
+		activationDetail = result.ok ? result.data : null;
+		if (!result.ok) {
+			activationError = result.error.message || 'Não foi possível carregar a versão.';
+		}
 		detailLoading = false;
 	}
 
 	function closeActivation() {
 		activationVersion = null;
+		activationRequestId = null;
 		activationDetail = null;
 		activationError = null;
+		detailLoading = false;
 	}
 
 	async function confirmActivation() {
@@ -176,16 +196,14 @@
 				onchange={handleFilterChange}
 			/>
 		</div>
-		<p class="count">
-			Exibindo {startItem}–{endItem} de {total} versões
-		</p>
+		{#if total > 0}
+			<p class="count">
+				Exibindo {startItem}–{endItem} de {total} versões
+			</p>
+		{/if}
 	</div>
 
-	<p class="notice">
-		70% indicador visual de atenção; 90% notificação ao responsável pelo ciclo; 100% responsável e
-		Administradores e marcação do vencimento. Cada limiar dispara no máximo uma vez por ciclo, sem
-		escalonamento automático. Alterar metas, calendário ou feriados cria uma nova versão imutável.
-	</p>
+	<p class="notice">{SLA_CONSUMPTION_TRIGGER_NOTICE}</p>
 
 	{#if loadError}
 		<div class="state-box error" aria-live="polite">
@@ -324,7 +342,12 @@
 	open={activationVersion !== null}
 	title="Ativar versão da política"
 	description="A ativação torna esta versão vigente e marca a anterior como substituída. A versão é imutável."
-	confirmLabel={activationPending ? 'Ativando…' : 'Confirmar ativação'}
+	confirmLabel={detailLoading
+		? 'Carregando…'
+		: activationPending
+			? 'Ativando…'
+			: 'Confirmar ativação'}
+	confirmDisabled={detailLoading || activationPending}
 	onConfirm={confirmActivation}
 	onClose={closeActivation}
 >
