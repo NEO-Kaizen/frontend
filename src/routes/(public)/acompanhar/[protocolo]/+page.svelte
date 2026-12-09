@@ -1,6 +1,8 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import { onDestroy, tick, untrack } from 'svelte';
 	import Button from '$lib/components/Button.svelte';
+	import ConversationPanel from '$lib/components/conversation/ConversationPanel.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import NotFoundState from '$lib/components/NotFoundState.svelte';
 	import {
@@ -18,16 +20,25 @@
 		reopenRequest
 	} from '$lib/services/requester-tracking.service';
 	import { countUnreadRequesterItems } from '$lib/services/pendency.service';
+	import { updateRequesterRequest } from '$lib/services/request.service';
 	import { getRelatedTrackingRequests } from '$lib/services/tracking-duplicates.service';
 	import type { DuplicateAlertItem } from '$lib/types/duplicate';
+	import { notificationState } from '$lib/states/notification.svelte';
 	import { toastState } from '$lib/states/toast.svelte';
+	import type { ConversationReference } from '$lib/types/conversation';
 	import type {
 		DetailsState,
 		RequesterIdentity,
 		TrackingAccessState,
 		TrackingDetailsResponse
 	} from '$lib/types/requester-tracking';
+	import {
+		conversationSectionForReference,
+		focusConversationSection,
+		focusPendencyItem
+	} from '$lib/utils/conversation-navigation';
 	import { formatDate, formatDateTime } from '$lib/utils/dates';
+	import { has } from '$lib/utils/permission-checks';
 	import { isClosingStatus, statusThemeVars } from '$lib/utils/status';
 	import type { PageProps } from './$types';
 	import PublicValidationForm from './components/PublicValidationForm.svelte';
@@ -35,8 +46,18 @@
 	import RequesterDetails from './components/RequesterDetails.svelte';
 	import RelatedTrackingRequests from './components/RelatedTrackingRequests.svelte';
 	import RequesterPendencies from './components/RequesterPendencies.svelte';
+	import {
+		applyRequesterFieldChange,
+		isRequesterDraftDirty,
+		toRequesterEditDraft,
+		toRequesterUpdatePayload,
+		validateRequesterEditDraft,
+		validateRequesterEditField,
+		type RequesterEditDraft
+	} from './components/requester-edit-validation';
 
 	let { data }: PageProps = $props();
+	const discardId = $props.id();
 
 	const protocol = $derived(data.protocol);
 	const solicitationMode = $derived(data.solicitationMode);
@@ -66,6 +87,10 @@
 	let notFound = $state(false);
 	let identity = $state<RequesterIdentity | null>(null);
 	let unreadCount = $state(0);
+	let conversationUnread = $state(0);
+	const conversationBadgeCount = $derived(
+		Math.max(conversationUnread, notificationState.unreadConversationCount(protocol))
+	);
 	let relatedItems = $state<DuplicateAlertItem[]>([]);
 	let relatedRequestVersion = 0;
 	let isRefreshingDetails = $state(false);
@@ -80,8 +105,40 @@
 	let operationError = $state<string | null>(null);
 	let heading = $state<HTMLHeadingElement>();
 
-	type TrackingTabId = 'solicitacao' | 'pendencias';
+	type TrackingTabId = 'solicitacao' | 'pendencias' | 'conversa';
 	let activeTab = $state<TrackingTabId>('solicitacao');
+
+	let isEditMode = $state(false);
+	let draft = $state<RequesterEditDraft | null>(null);
+	let errors = $state<Record<string, string>>({});
+	let isSaving = $state(false);
+	let saveError = $state<string | null>(null);
+	let saveSuccess = $state<string | null>(null);
+	const SAVE_SUCCESS_TIMEOUT_MS = 5000;
+	let saveSuccessTimer: ReturnType<typeof setTimeout> | undefined;
+	let showDiscardModal = $state(false);
+	let editButton = $state<HTMLButtonElement | null>(null);
+	let discardDialog = $state<HTMLDivElement | null>(null);
+	let discardReturnFocus: HTMLElement | null = null;
+
+	function clearSaveSuccess(): void {
+		if (saveSuccessTimer !== undefined) {
+			clearTimeout(saveSuccessTimer);
+			saveSuccessTimer = undefined;
+		}
+		saveSuccess = null;
+	}
+
+	function showSaveSuccess(): string {
+		clearSaveSuccess();
+		const message = 'Alterações salvas com sucesso.';
+		saveSuccess = message;
+		saveSuccessTimer = setTimeout(() => {
+			saveSuccess = null;
+			saveSuccessTimer = undefined;
+		}, SAVE_SUCCESS_TIMEOUT_MS);
+		return message;
+	}
 
 	function isCurrentView(candidate: TrackingView): boolean {
 		return (
@@ -122,6 +179,24 @@
 			!requiresRevalidation
 	);
 	const detailsMode = $derived(tracking?.mode ?? null);
+	const authenticatedDetails = $derived.by(() => {
+		if (details && detailsMode === 'authenticated' && 'operational' in details) return details;
+		return null;
+	});
+	// Mesma detecção usada em `handleCancel` — reuso, sem regra nova.
+	const hasUnsavedChanges = $derived(
+		draft !== null &&
+			authenticatedDetails !== null &&
+			isRequesterDraftDirty(draft, authenticatedDetails)
+	);
+	const canEditRequester = $derived(
+		detailsState === 'loaded' &&
+			!isRefreshingDetails &&
+			!requiresRevalidation &&
+			detailsMode === 'authenticated' &&
+			authenticatedDetails?.canEdit === true &&
+			!isEditMode
+	);
 	const prazoDesejado = $derived(
 		tracking && isAuthenticatedDetails(tracking)
 			? formatDate(tracking.details.operational.desiredDeadline)
@@ -136,9 +211,7 @@
 			: 'SOLICITAÇÃO ATIVA'
 	);
 
-	const tabLabelId = $derived(
-		activeTab === 'solicitacao' ? 'tracking-tab-solicitacao' : 'tracking-tab-pendencias'
-	);
+	const tabLabelId = $derived(`tracking-tab-${activeTab}`);
 
 	function resetRelatedItems(): void {
 		// Invalida respostas antigas ao trocar a identidade ou recarregar a página.
@@ -353,6 +426,245 @@
 		activeTab = tab;
 	}
 
+	function handleConversationReference(reference: ConversationReference): void {
+		if (reference.type === 'pendency') {
+			activeTab = 'pendencias';
+			void focusPendencyItem(reference.targetId);
+			return;
+		}
+
+		activeTab = 'solicitacao';
+		void focusConversationSection(
+			conversationSectionForReference(reference, tracking?.mode ?? null)
+		);
+	}
+
+	function handleTabKeydown(event: KeyboardEvent, tab: TrackingTabId): void {
+		const tabs: TrackingTabId[] = ['solicitacao', 'pendencias', 'conversa'];
+		const currentIndex = tabs.indexOf(tab);
+
+		if (currentIndex < 0) return;
+
+		let nextIndex: number | null = null;
+
+		if (event.key === 'ArrowRight') nextIndex = (currentIndex + 1) % tabs.length;
+		else if (event.key === 'ArrowLeft') nextIndex = (currentIndex - 1 + tabs.length) % tabs.length;
+		else if (event.key === 'Home') nextIndex = 0;
+		else if (event.key === 'End') nextIndex = tabs.length - 1;
+
+		if (nextIndex === null) return;
+
+		event.preventDefault();
+		const nextTab = tabs[nextIndex];
+
+		if (!nextTab) return;
+
+		selectTab(nextTab);
+		document.getElementById(`tracking-tab-${nextTab}`)?.focus();
+	}
+
+	function clearFieldErrorKeys(path: string): void {
+		const suffix = 'Detail';
+		const keys = path.endsWith(suffix)
+			? [path, path.slice(0, -suffix.length)]
+			: [path, `${path}${suffix}`];
+		if (!keys.some((key) => key in errors)) return;
+		const next = { ...errors };
+		for (const key of keys) delete next[key];
+		errors = next;
+	}
+
+	function focusFirstEditorField(): void {
+		void tick().then(() => {
+			document
+				.querySelector<HTMLElement>('#requester-details input, #requester-details textarea')
+				?.focus({ preventScroll: true });
+		});
+	}
+
+	async function focusFirstInvalidField(): Promise<void> {
+		await tick();
+		document
+			.querySelector<HTMLElement>('#requester-details [aria-invalid="true"]')
+			?.focus({ preventScroll: false });
+	}
+
+	function handleEdit(): void {
+		if (!canEditRequester || !authenticatedDetails || isEditMode || isSaving) return;
+
+		draft = toRequesterEditDraft(authenticatedDetails);
+		errors = {};
+		saveError = null;
+		clearSaveSuccess();
+		activeTab = 'solicitacao';
+		isEditMode = true;
+		focusFirstEditorField();
+	}
+
+	function exitEditMode(): void {
+		isEditMode = false;
+		draft = null;
+		errors = {};
+		saveError = null;
+		showDiscardModal = false;
+		void tick().then(() => editButton?.focus({ preventScroll: true }));
+	}
+
+	function handleCancel(): void {
+		if (!isEditMode || isSaving) return;
+
+		if (draft && authenticatedDetails && isRequesterDraftDirty(draft, authenticatedDetails)) {
+			discardReturnFocus =
+				document.activeElement instanceof HTMLElement ? document.activeElement : null;
+			saveError = null;
+			showDiscardModal = true;
+			return;
+		}
+
+		exitEditMode();
+	}
+
+	function keepEditing(): void {
+		showDiscardModal = false;
+		void tick().then(() => {
+			if (discardReturnFocus?.isConnected) discardReturnFocus.focus({ preventScroll: true });
+			discardReturnFocus = null;
+		});
+	}
+
+	function discardChanges(): void {
+		discardReturnFocus = null;
+		exitEditMode();
+	}
+
+	function handleDiscardKeydown(event: KeyboardEvent): void {
+		if (!showDiscardModal) return;
+
+		if (event.key === 'Escape') {
+			event.preventDefault();
+			keepEditing();
+			return;
+		}
+
+		if (event.key !== 'Tab' || !discardDialog) return;
+
+		const focusable = Array.from(
+			discardDialog.querySelectorAll<HTMLElement>('button:not(:disabled), [href], [tabindex]')
+		).filter((element) => element.getClientRects().length > 0);
+		if (focusable.length === 0) {
+			event.preventDefault();
+			discardDialog.focus();
+			return;
+		}
+
+		const first = focusable[0];
+		const last = focusable.at(-1);
+		const active = document.activeElement;
+		const outside = !discardDialog.contains(active);
+		if (event.shiftKey && (active === first || outside)) {
+			event.preventDefault();
+			last?.focus();
+		} else if (!event.shiftKey && (active === last || outside)) {
+			event.preventDefault();
+			first?.focus();
+		}
+	}
+
+	function handleFieldChange(path: string, value: string): void {
+		if (!draft || !isEditMode || isSaving) return;
+		applyRequesterFieldChange(draft, path, value);
+		clearFieldErrorKeys(path);
+		saveError = null;
+	}
+
+	function handleFieldBlur(path: string): void {
+		if (!draft || !authenticatedDetails || !isEditMode || isSaving) return;
+
+		const fieldErrors = validateRequesterEditField(
+			draft,
+			path,
+			authenticatedDetails.operational.desiredDeadline
+		);
+		const suffix = 'Detail';
+		const keys = path.endsWith(suffix)
+			? [path, path.slice(0, -suffix.length)]
+			: [path, `${path}${suffix}`];
+		const next = { ...errors };
+		for (const key of keys) delete next[key];
+		Object.assign(next, fieldErrors);
+		errors = next;
+	}
+
+	async function handleSave(): Promise<void> {
+		if (!draft || !authenticatedDetails || !isEditMode || isSaving || !view) return;
+		const current = view;
+
+		const validation = validateRequesterEditDraft(
+			draft,
+			authenticatedDetails.operational.desiredDeadline
+		);
+		errors = validation;
+		if (Object.keys(validation).length > 0) {
+			saveError = 'Verifique os campos destacados antes de salvar.';
+			await focusFirstInvalidField();
+			return;
+		}
+
+		isSaving = true;
+		saveError = null;
+		clearSaveSuccess();
+
+		try {
+			const result = await updateRequesterRequest(
+				protocol,
+				toRequesterUpdatePayload(draft, authenticatedDetails)
+			);
+			if (!isCurrentView(current)) return;
+
+			if (!result.ok) {
+				if (result.error.status === 422 && result.error.fields) {
+					errors = result.error.fields;
+					if (Object.keys(errors).length > 0) {
+						await focusFirstInvalidField();
+						return;
+					}
+				}
+				const message = result.error.message || 'Não foi possível salvar as alterações.';
+				saveError = message;
+				toastState.add(message, 'error');
+				return;
+			}
+
+			exitEditMode();
+			const successMessage = showSaveSuccess();
+			toastState.add(successMessage, 'success');
+			await loadDetails(current, true);
+			if (!isCurrentView(current)) return;
+			await tick();
+			if (isCurrentView(current)) editButton?.focus({ preventScroll: true });
+		} catch {
+			if (isCurrentView(current)) {
+				const message = 'Não foi possível salvar as alterações. Tente novamente.';
+				saveError = message;
+				toastState.add(message, 'error');
+			}
+		} finally {
+			if (isCurrentView(current)) isSaving = false;
+		}
+	}
+
+	$effect(() => {
+		if (!showDiscardModal) return;
+
+		document.getElementById(`${discardId}-continue`)?.focus();
+		const previousOverflow = document.body.style.overflow;
+		document.body.style.overflow = 'hidden';
+
+		return () => {
+			document.body.style.overflow = previousOverflow;
+		};
+	});
+
 	$effect(() => {
 		const current = { protocol, viewer, viaSession };
 		untrack(() => {
@@ -371,7 +683,16 @@
 			detailsError = null;
 			detailsErrorStatus = undefined;
 			unreadCount = 0;
-			activeTab = 'solicitacao';
+			conversationUnread = 0;
+			activeTab = page.url.searchParams.get('aba') === 'conversa' ? 'conversa' : 'solicitacao';
+			isEditMode = false;
+			draft = null;
+			errors = {};
+			isSaving = false;
+			saveError = null;
+			clearSaveSuccess();
+			showDiscardModal = false;
+			discardReturnFocus = null;
 			identity = current.viaSession ? null : loadRequesterIdentity(current.protocol);
 			const mustValidate = !current.viaSession && !identity;
 			accessState = mustValidate ? 'validation-required' : 'checking';
@@ -380,7 +701,16 @@
 		});
 	});
 
+	// Navegação vinda de uma notificação da Conversa (`?aba=conversa`) sem
+	// remontar a página; a URL não é a fonte de verdade das abas depois disso.
+	$effect(() => {
+		if (page.url.searchParams.get('aba') === 'conversa') {
+			activeTab = 'conversa';
+		}
+	});
+
 	onDestroy(() => {
+		clearSaveSuccess();
 		resetRelatedItems();
 		view = null;
 		// A identidade pública morre com a página (saída/troca de protocolo).
@@ -422,13 +752,17 @@
 	{@const current = view}
 	{@const statusStyle = statusThemeVars(details.status, statuses)}
 	<div class="tracking-page">
-		<div class="tracking-header">
+		<div class="tracking-header" id="tracking-header">
 			<div class="header-left">
 				<span class="badge-active">{badgeLabel}</span>
 				<h1 bind:this={heading} tabindex="-1">{details.demand.title}</h1>
 				<span class="protocol-code">{details.protocol}</span>
 			</div>
-			<div class="right-status" class:has-cancel={canCancel}>
+			<div
+				class="right-status"
+				class:has-actions={canEditRequester || canCancel || canReopen}
+				class:has-cancel={canCancel}
+			>
 				<span
 					class="status-pill"
 					style:background-color={statusStyle.bg}
@@ -437,21 +771,42 @@
 				>
 					{details.status}
 				</span>
-				{#if canCancel}
-					<Button
-						variant="outline-neutral"
-						class="cancel-trigger"
-						onclick={() => openOperation('cancel')}
-						disabled={isSubmitting}
-					>
-						<Icon iconName="block" iconSize="sm" />
-						Cancelar solicitação
-					</Button>
-				{/if}
-				{#if canReopen}
-					<Button variant="outline" onclick={() => openOperation('reopen')} disabled={isSubmitting}>
-						Reabrir solicitação
-					</Button>
+				{#if canEditRequester || canCancel || canReopen}
+					<div class="header-actions">
+						{#if canEditRequester}
+							<button
+								type="button"
+								bind:this={editButton}
+								class="edit-header-trigger"
+								title="Editar informações da solicitação"
+								disabled={isSaving}
+								onclick={handleEdit}
+							>
+								<Icon iconName="edit" iconSize="sm" />
+								<span>Editar</span>
+							</button>
+						{/if}
+						{#if canCancel}
+							<Button
+								variant="outline-neutral"
+								class="cancel-trigger"
+								onclick={() => openOperation('cancel')}
+								disabled={isSubmitting}
+							>
+								<Icon iconName="block" iconSize="sm" />
+								Cancelar solicitação
+							</Button>
+						{/if}
+						{#if canReopen}
+							<Button
+								variant="outline"
+								onclick={() => openOperation('reopen')}
+								disabled={isSubmitting}
+							>
+								Reabrir solicitação
+							</Button>
+						{/if}
+					</div>
 				{/if}
 			</div>
 		</div>
@@ -467,7 +822,7 @@
 
 		<hr class="divider" />
 
-		<div class="metadata-row">
+		<div class="metadata-row" id="tracking-metadata">
 			<div class="meta-item">
 				<div class="meta-header">
 					<Icon iconName="manageUsers" iconSize="sm" />
@@ -499,7 +854,7 @@
 		</div>
 
 		{#if details.meeting}
-			<div class="meeting-card">
+			<div class="meeting-card" id="tracking-meeting">
 				<div class="meeting-left">
 					<div class="icon-square">
 						<Icon iconName="calendarCheck" iconSize="md" />
@@ -541,7 +896,9 @@
 				aria-selected={activeTab === 'solicitacao'}
 				aria-controls="tracking-panel"
 				class={['tab-item', { active: activeTab === 'solicitacao' }]}
+				tabindex={activeTab === 'solicitacao' ? 0 : -1}
 				onclick={() => selectTab('solicitacao')}
+				onkeydown={(event) => handleTabKeydown(event, 'solicitacao')}
 			>
 				<Icon iconName="description" iconSize="sm" />
 				<span>Solicitação</span>
@@ -553,7 +910,9 @@
 				aria-selected={activeTab === 'pendencias'}
 				aria-controls="tracking-panel"
 				class={['tab-item', { active: activeTab === 'pendencias' }]}
+				tabindex={activeTab === 'pendencias' ? 0 : -1}
 				onclick={() => selectTab('pendencias')}
+				onkeydown={(event) => handleTabKeydown(event, 'pendencias')}
 			>
 				<Icon iconName="pending" iconSize="sm" />
 				<span>Pendências</span>
@@ -563,13 +922,52 @@
 					</span>
 				{/if}
 			</button>
+			<button
+				type="button"
+				role="tab"
+				id="tracking-tab-conversa"
+				aria-selected={activeTab === 'conversa'}
+				aria-controls="tracking-panel"
+				class={['tab-item', { active: activeTab === 'conversa' }]}
+				tabindex={activeTab === 'conversa' ? 0 : -1}
+				onclick={() => selectTab('conversa')}
+				onkeydown={(event) => handleTabKeydown(event, 'conversa')}
+			>
+				<Icon iconName="chat" iconSize="sm" />
+				<span>Conversa</span>
+				{#if conversationBadgeCount > 0}
+					<span class="tab-badge" aria-label={`${conversationBadgeCount} mensagens não lidas`}>
+						{conversationBadgeCount}
+					</span>
+				{/if}
+			</button>
 		</div>
+
+		{#if saveError}
+			<p class="save-feedback save-error" role="alert">{saveError}</p>
+		{/if}
+		{#if saveSuccess && !isEditMode}
+			<p class="save-feedback save-success" role="status">{saveSuccess}</p>
+		{/if}
 
 		<div id="tracking-panel" role="tabpanel" aria-labelledby={tabLabelId}>
 			{#if activeTab === 'solicitacao'}
-				<RequesterDetails {details} mode={detailsMode} />
+				<RequesterDetails
+					{details}
+					mode={detailsMode}
+					identity={viaSession ? null : identity}
+					{isEditMode}
+					{draft}
+					{errors}
+					onFieldChange={handleFieldChange}
+					onFieldBlur={handleFieldBlur}
+					onSave={() => void handleSave()}
+					onCancel={handleCancel}
+					{isSaving}
+					{hasUnsavedChanges}
+				/>
 				<RelatedTrackingRequests relatedRequests={relatedItems} />
-			{:else}
+			{:else if activeTab === 'pendencias'}
 				<RequesterPendencies
 					{protocol}
 					identity={viaSession ? null : identity}
@@ -582,6 +980,25 @@
 						if (isCurrentView(current)) unreadCount = count;
 					}}
 					onDataChanged={() => handleDataChanged(current)}
+				/>
+			{:else}
+				<ConversationPanel
+					{protocol}
+					mode="tracking"
+					identity={viaSession ? null : identity}
+					viewerId={user?.id ?? 'anonymous'}
+					isRequester={true}
+					canWrite={false}
+					canReply={viaSession ? has('conversation:reply', user) : Boolean(identity)}
+					canModerate={false}
+					canMarkRead={viaSession}
+					canManageMessages={viaSession}
+					enableRealtime={viaSession}
+					enablePolling={!viaSession}
+					onUnreadChange={(count) => {
+						if (isCurrentView(current)) conversationUnread = count;
+					}}
+					onReferenceClick={handleConversationReference}
 				/>
 			{/if}
 		</div>
@@ -605,6 +1022,37 @@
 	{/key}
 {/if}
 
+<svelte:window onkeydown={handleDiscardKeydown} />
+
+{#if showDiscardModal}
+	<!-- svelte-ignore a11y_click_events_have_key_events -->
+	<div class="discard-overlay" role="presentation" onclick={keepEditing}>
+		<div
+			bind:this={discardDialog}
+			class="discard-dialog"
+			role="alertdialog"
+			aria-modal="true"
+			aria-labelledby={`${discardId}-title`}
+			aria-describedby={`${discardId}-description`}
+			tabindex="-1"
+			onclick={(event) => event.stopPropagation()}
+		>
+			<h2 id={`${discardId}-title`}>Descartar alterações?</h2>
+			<p id={`${discardId}-description`}>
+				Há alterações não salvas. Deseja descartá-las e sair do modo de edição?
+			</p>
+			<div class="discard-actions">
+				<Button id={`${discardId}-continue`} variant="outline-neutral" onclick={keepEditing}>
+					Continuar editando
+				</Button>
+				<Button id={`${discardId}-discard`} class="discard-confirm" onclick={discardChanges}>
+					Descartar alterações
+				</Button>
+			</div>
+		</div>
+	</div>
+{/if}
+
 <style>
 	.right-status {
 		--status-inline-padding: 14px;
@@ -613,6 +1061,48 @@
 		align-items: flex-end;
 		gap: var(--spacing-sm);
 		max-width: 100%;
+	}
+
+	.header-actions {
+		display: flex;
+		align-items: center;
+		justify-content: flex-end;
+		gap: var(--spacing-sm);
+		flex-wrap: wrap;
+	}
+
+	.right-status :global(.edit-header-trigger) {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: 6px;
+		padding: 8px 14px;
+		background: transparent;
+		color: var(--secondary-color);
+		border: 1px solid transparent;
+		border-radius: var(--radius-sm);
+		cursor: pointer;
+		white-space: nowrap;
+		transition:
+			background 150ms ease,
+			color 150ms ease;
+		font-family: var(--font-inter);
+		font-size: 13px;
+		font-weight: 600;
+	}
+
+	.right-status :global(.edit-header-trigger:hover:not(:disabled)) {
+		background: var(--background-color);
+	}
+
+	.right-status :global(.edit-header-trigger:focus-visible) {
+		outline: 2px solid var(--secondary-color);
+		outline-offset: 2px;
+	}
+
+	.right-status :global(.edit-header-trigger:disabled) {
+		cursor: not-allowed;
+		opacity: 0.6;
 	}
 
 	.right-status :global(.cancel-trigger) {
@@ -914,6 +1404,80 @@
 		border-color: var(--primary-color);
 	}
 
+	.tab-item:disabled {
+		opacity: 0.6;
+		cursor: not-allowed;
+	}
+
+	.tab-item:disabled:hover {
+		background: transparent;
+	}
+
+	.save-feedback {
+		margin: 0;
+		padding: 10px 14px;
+		border-radius: var(--radius-sm);
+		font-family: var(--font-inter);
+		font-size: 13px;
+		font-weight: 600;
+	}
+
+	.save-error {
+		background-color: var(--status-red-bg);
+		color: var(--status-red);
+	}
+
+	.save-success {
+		background-color: var(--status-green-bg);
+		color: var(--status-green);
+	}
+
+	.discard-overlay {
+		position: fixed;
+		inset: 0;
+		z-index: 80;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		padding: var(--spacing-md);
+		background-color: rgba(15, 26, 42, 0.55);
+	}
+
+	.discard-dialog {
+		width: 100%;
+		max-width: 440px;
+		padding: var(--spacing-lg);
+		background-color: var(--white);
+		border-radius: var(--radius-md);
+		box-shadow: var(--regular-shadow);
+	}
+
+	.discard-dialog h2 {
+		margin: 0 0 var(--spacing-sm);
+		font: var(--h3);
+		color: var(--heading-color);
+	}
+
+	.discard-dialog p {
+		margin: 0;
+		font: var(--paragrafo);
+		color: var(--text-color-primary);
+	}
+
+	.discard-actions {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: flex-end;
+		gap: var(--spacing-sm);
+		margin-top: var(--spacing-lg);
+	}
+
+	.discard-actions :global(.discard-confirm) {
+		background: color-mix(in srgb, var(--status-red) 65%, var(--rich-black));
+		border-color: transparent;
+		color: var(--on-dark);
+	}
+
 	.tab-badge {
 		display: inline-flex;
 		align-items: center;
@@ -952,7 +1516,7 @@
 			align-items: flex-start;
 		}
 
-		.right-status.has-cancel {
+		.right-status.has-actions {
 			align-self: flex-end;
 			align-items: flex-end;
 		}

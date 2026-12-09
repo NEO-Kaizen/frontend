@@ -89,6 +89,11 @@
 	--largura-maxima-header: 1360px;
 	--largura-maxima-conteudo: 1280px;
 
+	/* Shell de navegação */
+	--sidebar-width-compact: 76px;
+	--sidebar-width-expanded: 296px;
+	--mobile-bar-height: 56px;
+
 	/* Transições */
 	--transition-default: all 0.3s ease-in-out;
 	/* RF20 #236: tokens compartilhados de movimento e skeleton */

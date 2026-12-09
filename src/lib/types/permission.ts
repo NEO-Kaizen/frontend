@@ -20,6 +20,9 @@ export const PERMISSION_KEYS = [
 	'pending_item:respond',
 	'internal_note:read',
 	'internal_note:write',
+	'conversation:read',
+	'conversation:write',
+	'conversation:reply',
 	'audit:read',
 	'assignee_directory:read',
 	'user:read',
@@ -89,6 +92,8 @@ export const OPERATIONAL_AREA_KEYS = [
 	'pending_item:review',
 	'internal_note:read',
 	'internal_note:write',
+	'conversation:read',
+	'conversation:write',
 	'audit:read',
 	'assignee_directory:read',
 	'user:read',
@@ -104,7 +109,8 @@ export const QUEUE_SEARCH_KEYS = ['queue:read'] as const satisfies readonly Perm
 export const SELF_SERVICE_KEYS = [
 	'request:create',
 	'request:track',
-	'pending_item:respond'
+	'pending_item:respond',
+	'conversation:reply'
 ] as const satisfies readonly PermissionKey[];
 
 export const PORTAL_READ_KEYS = [

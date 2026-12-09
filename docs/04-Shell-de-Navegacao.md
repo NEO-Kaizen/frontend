@@ -5,8 +5,8 @@
 Este documento registra a arquitetura atual do shell de navegação do MAAT, na
 qual o `AppShell` compõe `AppSidebar` + conteúdo + botão de menu mobile. A antiga
 barra superior foi substituída por uma **barra lateral única** (`AppSidebar`) que
-concentra navegação e ações globais, conforme a referência de UX/UI do portal
-(`docs/referencia-sidebar`).
+concentra navegação e ações globais, conforme a referência de UX/UI da issue
+#332 (Figma).
 
 A mudança vale para **todas as rotas**, com uma única exceção: a tela de login não
 exibe a barra lateral.
@@ -22,6 +22,7 @@ exibe a barra lateral.
 | Busca, notificações, tema e perfil no top bar     | Busca, notificações, tema, perfil e logout na barra lateral        |
 | `Header` renderizado em cada grupo de rotas       | `AppShell` renderizado uma vez no layout raiz                      |
 | `src/lib/components/Header.svelte`                | Removido (sem uso após a migração)                                 |
+| `AppTopBar.svelte` e testes                       | Removidos (ações migradas para a `AppSidebar`)                     |
 | Layout centralizado com padding no `.app-root`    | Layout full-bleed; centralização fica no `.content-container`      |
 
 ---
@@ -112,8 +113,12 @@ A busca fica na barra lateral e é exibida quando o usuário é visitante ou pos
   que o renderiza como **irmão** da área principal/sidebar, fora do `app-shell__main`.
 - O `AppSidebar` recebe `isNotificationCenterOpen` e `onToggleNotificationCenter`
   para acionar o sino; o `AppShell` abre, fecha e desmonta o painel.
-- Pendência: a abertura do `NotificationCenter` com a sidebar aberta no mobile está
-  acompanhada na issue #384 (ainda não corrigida).
+- No mobile, abrir o Centro fecha o drawer da sidebar. Sem isso, o painel
+  ficaria atrás da sidebar e do backdrop do drawer.
+- Enquanto o Centro está aberto, a sidebar e o `app-shell__main` ficam `inert`;
+  o backdrop do painel cobre o restante da tela.
+- O Centro move o foco para o botão de fechar, prende o `Tab` no diálogo e
+  devolve o foco ao menu (mobile) ou ao sino (desktop) ao fechar.
 
 ### 4.4 Exceção: login
 
@@ -127,12 +132,16 @@ A busca fica na barra lateral e é exibida quando o usuário é visitante ou pos
 
 ## 5. Responsividade e acessibilidade
 
-- **Desktop (hover disponível e largura > 1024px):**
-  - a sidebar é fixa e exibida como trilho compacto de **76px**;
-  - o `AppShell` reserva esse trilho com `padding-left: 76px`, enquanto a expansão
+- **Desktop (hover disponível, ponteiro fino e largura > 1024px):**
+  - a sidebar é fixa e exibida como trilho compacto (`--sidebar-width-compact`,
+    **76px**);
+  - o `AppShell` reserva esse trilho com `padding-left`, enquanto a expansão
     sobrepõe o conteúdo sem causar reflow;
-  - a sidebar expande até **296px** em `:hover` ou quando algum elemento recebe
-    `:focus-visible`, restaurando logo, rótulos e campo de busca.
+  - a sidebar expande até `--sidebar-width-expanded` (**296px**) em `:hover` ou
+    quando algum elemento recebe `:focus-visible`, restaurando logo, rótulos e
+    campo de busca.
+- **Touch acima de 1024px (sem hover):** a sidebar permanece expandida e sticky
+  como fallback funcional; não há expansão por hover nesse cenário.
 - **Mobile/tablet (até 1024px):**
   - a sidebar vira **off-canvas**, aberta pelo botão de menu no `app-shell__main`;
   - fecha ao clicar em um item, no backdrop ou pressionar `Esc`;
@@ -154,9 +163,12 @@ A busca fica na barra lateral e é exibida quando o usuário é visitante ou pos
   - `.app-root` deixou de centralizar e de aplicar padding/gap; agora é apenas o
     wrapper de altura total com o fundo do tema;
   - `.content-container` passou a centralizar com `margin-inline: auto` e a aplicar
-    `padding: var(--spacing-lg) var(--spacing-md)`.
-- `src/routes/(public)/login/+page.svelte`: o wrapper do login passou a usar `flex: 1`
-  para ocupar a área de conteúdo do shell.
+    `padding: var(--spacing-lg) var(--spacing-md)`;
+  - novos tokens do shell: `--sidebar-width-compact`,
+    `--sidebar-width-expanded` e `--mobile-bar-height`.
+- `src/routes/(public)/login/+page.svelte` e `LoginForm.svelte`: o wrapper passou a
+  usar `flex: 1`, largura máxima e padding responsivo para ocupar a área de
+  conteúdo do shell sem a topbar; abaixo de 900px o banner lateral é ocultado.
 - `src/lib/types/icons.ts`: inclui os ícones usados pelo shell (`menu`, `search`,
   `addCircle`, `close`, `logout`, `adminPanel`, `lightMode`/`darkMode`, entre outros).
 
@@ -168,6 +180,8 @@ Criados:
 
 - `src/lib/components/layout/AppShell.svelte`
 - `src/lib/components/layout/AppSidebar.svelte`
+- `src/lib/components/layout/AppSidebar.test.ts`
+- `src/lib/components/layout/AppShell.test.ts`
 
 Alterados:
 
@@ -176,15 +190,21 @@ Alterados:
 - `src/routes/(app)/+layout.svelte`
 - `src/routes/(admin)/+layout.svelte`
 - `src/routes/(public)/login/+page.svelte`
+- `src/lib/components/forms/LoginForm.svelte`
+- `src/lib/components/NotificationBell.svelte`
 - `src/lib/styles/global.css`
 - `src/lib/types/icons.ts`
 - `src/lib/services/access.service.ts` (navegação e home por permissões)
 - `src/routes/(admin)/fila/[protocolo]/components/SpecTabs.svelte` (abas por chave/custódia)
-- `src/lib/components/NotificationCenter.svelte` (destino interno x público por `request:read`)
+- `src/routes/(public)/acompanhar/[protocolo]/components/RequesterDetails.svelte`
+  (toolbar sticky sem a topbar antiga)
+- `src/lib/components/NotificationCenter.svelte` (destino interno x público e foco)
 
-Removido:
+Removidos:
 
 - `src/lib/components/Header.svelte`
+- `src/lib/components/layout/AppTopBar.svelte`
+- `src/lib/components/layout/AppTopBar.test.ts`
 
 ---
 
@@ -193,14 +213,17 @@ Removido:
 Executado com Node 24 (exigência do projeto):
 
 ```bash
+npm run format
 npm run lint
 npm run check
+npm test
 npm run build
 ```
 
-Resultado: lint sem erros, build concluído e `svelte-check` com 0 erros e 0
-warnings. A navegação por permissões também foi exercitada com os usuários
-fictícios do mock (sidebar, guards, exportação, abas e notificações).
+Resultado: formatação e lint sem erros, `svelte-check` com 0 erros e 0 warnings,
+testes unitários verdes e build concluído. A navegação por permissões e a busca
+global têm cobertura em `AppSidebar.test.ts`; o comportamento do shell mobile e
+do Centro de Notificações fica em `AppShell.test.ts`.
 
 ---
 

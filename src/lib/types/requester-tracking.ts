@@ -53,6 +53,7 @@ export interface RequesterAttachment {
 	sizeBytes: number;
 	downloadUrl: string;
 	canDownload: boolean;
+	origin?: 'request' | 'pending_item' | 'conversation';
 }
 
 export interface PublicDemand {
@@ -85,6 +86,7 @@ export interface PublicRequestDetails {
 	requester: RequesterIdentification;
 	demand: PublicDemand;
 	impacts: PublicOperationalImpacts;
+	attachments: RequesterAttachment[];
 }
 
 export interface RequesterOperational extends PublicOperationalImpacts {
@@ -100,6 +102,7 @@ export interface RequesterOperational extends PublicOperationalImpacts {
 }
 
 export interface RequesterRequestDetails extends Omit<PublicRequestDetails, 'impacts'> {
+	canEdit?: boolean;
 	canCancel: boolean;
 	cancelCycleRef?: string;
 	canReopen: boolean;

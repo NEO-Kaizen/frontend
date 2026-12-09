@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { can, getHomePath, guard, has, hasAny } from './access.service';
+import {
+	can,
+	canAccessConversation,
+	canWriteConversation,
+	getHomePath,
+	guard,
+	has,
+	hasAny
+} from './access.service';
 import { canAccessCurrentResponsible } from '$lib/utils/permission-checks';
 import type { SessionUser } from '$lib/types/auth';
 import type { Permission, PermissionKey } from '$lib/types/permission';
@@ -87,6 +95,18 @@ describe('guard — matriz de permissões', () => {
 		expect(canAccessCurrentResponsible('internal_note:read', amplo, 'outro-usuario', null)).toBe(
 			true
 		);
+	});
+
+	it('aplica conversation:read/write ao Responsável corrente resolvido', () => {
+		const analista = user([
+			permission('conversation:read', 'assigned'),
+			permission('conversation:write', 'assigned')
+		]);
+
+		expect(canAccessConversation(analista, analista.id)).toBe(true);
+		expect(canWriteConversation(analista, analista.id)).toBe(true);
+		expect(canAccessConversation(analista, 'outro-usuario')).toBe(false);
+		expect(canWriteConversation(analista, 'outro-usuario')).toBe(false);
 	});
 
 	it('resolve a home conforme a permissão mais específica', () => {

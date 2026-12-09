@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { afterNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { tick, type Snippet } from 'svelte';
@@ -19,21 +20,77 @@
 	// A tela de login é o único ponto sem a barra lateral: o formulário ocupa
 	// toda a área de conteúdo.
 	const showSidebar = $derived(page.url.pathname !== LOGIN_PATH);
+	const currentUserId = $derived(page.data.user?.id ?? null);
 
 	let isSidebarOpen = $state(false);
 	let menuButton = $state<HTMLButtonElement | null>(null);
 
 	let isNotificationCenterOpen = $state(false);
+	let lastUserId: string | null | undefined;
+	let notificationTrigger: HTMLElement | null = null;
 
-	function toggleNotificationCenter() {
-		isNotificationCenterOpen = !isNotificationCenterOpen;
-	}
-
-	function closeNotificationCenter() {
+	function closeOverlays() {
+		isSidebarOpen = false;
 		isNotificationCenterOpen = false;
 	}
 
+	// Se a sessão mudar (login/logout/troca de usuário), fecha os overlays para
+	// não manter o `inert` nem notificações de outro usuário na tela.
+	$effect(() => {
+		const userId = currentUserId;
+
+		if (lastUserId !== undefined && userId !== lastUserId) {
+			closeOverlays();
+		}
+
+		lastUserId = userId;
+	});
+
+	// A rota de login é a única sem sidebar. Se o usuário cair nela com o menu
+	// mobile aberto, o estado precisa ser limpo para o conteúdo não ficar inerte.
+	$effect(() => {
+		if (!showSidebar) {
+			closeOverlays();
+		}
+	});
+
+	afterNavigate(closeOverlays);
+
+	function toggleNotificationCenter() {
+		if (isNotificationCenterOpen) {
+			closeNotificationCenter();
+			return;
+		}
+
+		notificationTrigger =
+			document.activeElement instanceof HTMLElement ? document.activeElement : null;
+
+		// No mobile o sino fica dentro do drawer. Fechar a sidebar evita que o
+		// Centro fique atrás dela e do backdrop do drawer.
+		isSidebarOpen = false;
+		isNotificationCenterOpen = true;
+	}
+
+	function closeNotificationCenter() {
+		if (!isNotificationCenterOpen) return;
+
+		isNotificationCenterOpen = false;
+
+		const trigger = notificationTrigger;
+		notificationTrigger = null;
+
+		void tick().then(() => {
+			if (window.innerWidth <= 1024) {
+				menuButton?.focus();
+				return;
+			}
+
+			trigger?.focus();
+		});
+	}
+
 	function openSidebar() {
+		isNotificationCenterOpen = false;
 		isSidebarOpen = true;
 	}
 
@@ -45,9 +102,14 @@
 	}
 
 	function handleKeydown(event: KeyboardEvent) {
-		if (event.key === 'Escape') {
-			closeSidebar();
+		if (event.key !== 'Escape') return;
+
+		if (isNotificationCenterOpen) {
+			closeNotificationCenter();
+			return;
 		}
+
+		closeSidebar();
 	}
 
 	function handleResize() {
@@ -63,6 +125,7 @@
 	{#if showSidebar}
 		<AppSidebar
 			isOpen={isSidebarOpen}
+			isInert={isNotificationCenterOpen}
 			onClose={closeSidebar}
 			{isNotificationCenterOpen}
 			onToggleNotificationCenter={toggleNotificationCenter}
@@ -73,7 +136,7 @@
 		<NotificationCenter onClose={closeNotificationCenter} />
 	{/if}
 
-	<div class="app-shell__main" inert={isSidebarOpen}>
+	<div class="app-shell__main" inert={isSidebarOpen || isNotificationCenterOpen}>
 		{#if showSidebar}
 			<div class="app-shell__mobile-bar">
 				<button
@@ -153,9 +216,9 @@
 
 	/* Reserva o espaço do trilho fixo da sidebar. A expansão por hover
 	   sobrepõe o conteúdo sem deslocá-lo. */
-	@media (hover: hover) and (min-width: 1025px) {
+	@media (hover: hover) and (pointer: fine) and (min-width: 1025px) {
 		.app-shell:not(.app-shell--no-sidebar) {
-			padding-left: 76px;
+			padding-left: var(--sidebar-width-compact);
 		}
 	}
 
@@ -168,7 +231,7 @@
 			display: flex;
 			align-items: center;
 
-			min-height: 56px;
+			min-height: var(--mobile-bar-height);
 			padding: var(--spacing-xs) var(--spacing-md);
 
 			background-color: var(--white);

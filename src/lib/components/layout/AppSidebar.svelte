@@ -13,11 +13,13 @@
 	import { sessionIdleState } from '$lib/states/session-idle.svelte';
 	import type { IconName } from '$lib/types/icons';
 	import { resolveApiAssetUrl } from '$lib/utils/api-assets';
+	import { getFocusableElements, trapFocus } from '$lib/utils/focus-trap';
 	import { profileDisplayName } from '$lib/utils/profile-labels';
 	import { isProtocol } from '$lib/utils/validations';
 
 	interface Props {
 		isOpen?: boolean;
+		isInert?: boolean;
 		onClose?: () => void;
 		isNotificationCenterOpen?: boolean;
 		onToggleNotificationCenter?: () => void;
@@ -25,6 +27,7 @@
 
 	let {
 		isOpen = false,
+		isInert = false,
 		onClose,
 		isNotificationCenterOpen = false,
 		onToggleNotificationCenter
@@ -66,6 +69,7 @@
 			hasAny(QUEUE_SEARCH_KEYS, currentUser) ||
 			can('request:track', 'own', currentUser)
 	);
+	const canCreateRequest = $derived(!currentUser || has('request:create', currentUser));
 	const userAvatarUrl = $derived(resolveApiAssetUrl(currentUser?.avatarUrl));
 	const profileLabel = $derived(currentUser ? profileDisplayName(currentUser.profile) : '');
 	const isSettingsPage = $derived(page.url.pathname.startsWith(SETTINGS_PATH));
@@ -268,56 +272,10 @@
 
 	const currentYear = new Date().getFullYear();
 
-	const FOCUSABLE_SELECTOR = [
-		'a[href]',
-		'button:not([disabled])',
-		'input:not([disabled])',
-		'select:not([disabled])',
-		'textarea:not([disabled])',
-		'[tabindex]:not([tabindex="-1"])'
-	].join(',');
-
-	function getFocusableElements(): HTMLElement[] {
-		if (!sidebarElement) return [];
-
-		return Array.from(sidebarElement.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
-			(element) =>
-				element.tabIndex >= 0 &&
-				!element.hasAttribute('disabled') &&
-				element.getAttribute('tabindex') !== '-1' &&
-				element.getAttribute('aria-hidden') !== 'true' &&
-				!element.closest('[inert]') &&
-				element.getClientRects().length > 0
-		);
-	}
-
 	function handleTrapKeydown(event: KeyboardEvent) {
-		if (!isOpen || event.key !== 'Tab') return;
+		if (!isOpen) return;
 
-		const elements = getFocusableElements();
-
-		if (elements.length === 0) {
-			event.preventDefault();
-			return;
-		}
-
-		const first = elements[0];
-		const last = elements[elements.length - 1];
-		const active = document.activeElement;
-		const isOutside = !sidebarElement?.contains(active);
-
-		if (event.shiftKey) {
-			if (active === first || isOutside) {
-				event.preventDefault();
-				last.focus();
-			}
-			return;
-		}
-
-		if (active === last || isOutside) {
-			event.preventDefault();
-			first.focus();
-		}
+		trapFocus(event, sidebarElement);
 	}
 
 	$effect(() => {
@@ -326,7 +284,7 @@
 		void tick().then(() => {
 			if (!isOpen) return;
 
-			const elements = getFocusableElements();
+			const elements = getFocusableElements(sidebarElement);
 			const target =
 				closeButton && closeButton.getClientRects().length > 0 ? closeButton : elements[0];
 
@@ -342,6 +300,7 @@
 	class="sidebar"
 	class:open={isOpen}
 	aria-label="Navegação principal"
+	inert={isInert}
 	bind:this={sidebarElement}
 >
 	<div class="sidebar__header">
@@ -387,11 +346,17 @@
 	</div>
 
 	{#if canSearch}
-		<form class="sidebar__search" role="search" bind:this={searchForm} onsubmit={handleSearch}>
+		<form
+			class="sidebar__search"
+			role="search"
+			aria-busy={isSearching}
+			bind:this={searchForm}
+			onsubmit={handleSearch}
+		>
 			<button
 				class="sidebar__search-button"
 				type="submit"
-				aria-label="Buscar chamados"
+				aria-label="Buscar solicitações"
 				disabled={isSearching}
 			>
 				<Icon iconName="search" iconSize="md" />
@@ -400,14 +365,13 @@
 				class="sidebar__search-input"
 				type="search"
 				name="sidebar-search"
-				placeholder="Buscar chamados..."
-				aria-label="Buscar chamados"
+				placeholder="Buscar solicitações..."
+				aria-label="Buscar solicitações"
 				bind:value={searchTerm}
-				disabled={isSearching}
 			/>
 		</form>
 		{#if isSearching}
-			<p class="sidebar__search-feedback" role="status" aria-live="polite">Buscando...</p>
+			<p class="sidebar__search-feedback" role="status" aria-live="polite">Buscando…</p>
 		{:else if searchError}
 			<div class="sidebar__search-feedback sidebar__search-feedback--error" role="alert">
 				<span>{searchError.message}</span>
@@ -419,7 +383,7 @@
 		{/if}
 	{/if}
 
-	{#if !currentUser || has('request:create', currentUser)}
+	{#if canCreateRequest}
 		<a class="sidebar__cta" href={NEW_REQUEST_PATH} onclick={onClose}>
 			<Icon iconName="addCircle" iconSize="md" />
 			<span class="sidebar__cta-label">Nova Solicitação</span>
@@ -446,12 +410,20 @@
 			{/each}
 		</nav>
 		{#if !currentUser}
-			<p class="sidebar__hint">Busque chamados ou inicie uma nova solicitação.</p>
+			<p class="sidebar__hint">Busque solicitações ou inicie uma nova solicitação.</p>
 		{/if}
 	{:else}
 		<div class="sidebar__nav">
 			<p class="sidebar__section-label">Solicitações</p>
-			<p class="sidebar__hint">Busque chamados ou inicie uma nova solicitação.</p>
+			<p class="sidebar__hint">
+				{#if canCreateRequest}
+					Inicie uma nova solicitação.
+				{:else if canSearch}
+					Busque solicitações.
+				{:else}
+					Seu perfil não possui permissões de acesso. Fale com um administrador.
+				{/if}
+			</p>
 		</div>
 	{/if}
 
@@ -548,7 +520,7 @@
 		flex-direction: column;
 		gap: var(--spacing-md);
 
-		width: 296px;
+		width: var(--sidebar-width-expanded);
 		height: 100dvh;
 		flex-shrink: 0;
 
@@ -1038,16 +1010,16 @@
 		display: none;
 	}
 
-	@media (hover: hover) and (min-width: 1025px) {
+	@media (hover: hover) and (pointer: fine) and (min-width: 1025px) {
 		/* Fixa a sidebar para que a expansão por hover/foco aconteça como
-		   sobreposição, sem reflow do conteúdo. O trilho de 76px é reservado
+		   sobreposição, sem reflow do conteúdo. O trilho compacto é reservado
 		   pelo `padding-left` do `.app-shell`. */
 		.sidebar {
 			position: fixed;
 			inset: 0 auto 0 0;
 			z-index: 50;
 
-			width: 76px;
+			width: var(--sidebar-width-compact);
 			padding-inline: var(--spacing-md);
 			overflow-x: hidden;
 
@@ -1058,7 +1030,7 @@
 
 		.sidebar:hover,
 		.sidebar:has(:focus-visible) {
-			width: 296px;
+			width: var(--sidebar-width-expanded);
 			padding-inline: var(--spacing-lg);
 		}
 
@@ -1077,7 +1049,6 @@
 		.sidebar__section-label,
 		.sidebar__hint,
 		.sidebar__utility-label,
-		.sidebar__user-text,
 		.sidebar__copyright,
 		.sidebar__search-input {
 			display: none;
@@ -1088,7 +1059,8 @@
 		.sidebar__cta-label,
 		.sidebar__item-label,
 		.sidebar__admin-access-label,
-		.sidebar__logout-label {
+		.sidebar__logout-label,
+		.sidebar__user-text {
 			position: absolute;
 			width: 1px;
 			height: 1px;
@@ -1137,6 +1109,10 @@
 		}
 
 		.sidebar__user {
+			justify-content: center;
+		}
+
+		.sidebar__logout {
 			justify-content: center;
 		}
 
@@ -1244,11 +1220,22 @@
 			justify-content: flex-start;
 		}
 
-		.sidebar:hover .sidebar__user-text,
-		.sidebar:has(:focus-visible) .sidebar__user-text,
 		.sidebar:hover .sidebar__logout,
 		.sidebar:has(:focus-visible) .sidebar__logout {
 			display: flex;
+			justify-content: flex-start;
+		}
+
+		.sidebar:hover .sidebar__user-text,
+		.sidebar:has(:focus-visible) .sidebar__user-text {
+			position: static;
+			display: flex;
+			width: auto;
+			height: auto;
+			margin: 0;
+			overflow: visible;
+			white-space: normal;
+			clip: auto;
 		}
 
 		.sidebar:hover .sidebar__admin-access,

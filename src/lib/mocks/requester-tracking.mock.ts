@@ -1,7 +1,9 @@
 import {
 	getMockClosureRef,
+	hasHistoricalTriage,
 	hydrateRequestMock,
 	mockInternalRequestDetails,
+	mockRequests,
 	reopenOwnedRequestMock
 } from './requests.mock';
 import { getMockSessionUser } from './auth.mock';
@@ -183,7 +185,15 @@ function toPublicDetailsFromFixture(
 			operationalImpact: fixture.operational.operationalImpact,
 			perceivedCriticality: fixture.operational.perceivedCriticality,
 			desiredDeadline: fixture.operational.desiredDeadline
-		}
+		},
+		attachments: fixture.attachments.map((attachment, index) => ({
+			id: `mock-attachment-${index + 1}`,
+			fileName: attachment.fileName,
+			mimeType: attachment.mimeType,
+			sizeBytes: attachment.sizeBytes,
+			downloadUrl: attachment.downloadUrl ?? '#',
+			canDownload: attachment.canDownload
+		}))
 	};
 }
 
@@ -204,9 +214,20 @@ function toAuthenticatedDetails(
 	const user = getMockSessionUser();
 	const closureRef =
 		user && can('request:track', 'own', user) ? getMockClosureRef(protocol, user.id) : undefined;
+	const request = mockRequests.find(
+		(item) => normalizeProtocol(item.protocol) === normalizeProtocol(protocol)
+	);
+	const canEdit =
+		user !== null &&
+		user !== undefined &&
+		can('request:track', 'own', user) &&
+		request?.requesterUserId === user.id &&
+		publicDetails.status === 'Solicitação enviada' &&
+		!hasHistoricalTriage(protocol);
 
 	return {
 		...publicDetails,
+		canEdit,
 		canCancel: false,
 		canReopen: closureRef !== undefined,
 		...(closureRef ? { closureRef } : {}),

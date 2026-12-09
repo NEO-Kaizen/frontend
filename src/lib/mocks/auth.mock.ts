@@ -17,7 +17,7 @@ type MockUser = Omit<SessionUser, 'isRoot'> & { password: string };
 
 const CUSTOM_PORTAL_READER_PERMISSIONS = buildProfilePermissions({
 	global: ['request:create', ...PORTAL_READ_KEYS],
-	own: ['request:track', 'pending_item:respond']
+	own: ['request:track', 'pending_item:respond', 'conversation:reply']
 });
 
 const MOCK_USERS: MockUser[] = [
