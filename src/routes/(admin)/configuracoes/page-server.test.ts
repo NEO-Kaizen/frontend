@@ -6,7 +6,8 @@ const mocks = vi.hoisted(() => ({
 	guardAny: vi.fn(),
 	hasAny: vi.fn(),
 	loadPortalConfigStrict: vi.fn(),
-	loadDuplicateDetectionStrict: vi.fn()
+	loadDuplicateDetectionStrict: vi.fn(),
+	loadSlaPolicyStrict: vi.fn()
 }));
 
 vi.mock('$lib/services/access.service', () => ({
@@ -17,6 +18,10 @@ vi.mock('$lib/services/access.service', () => ({
 vi.mock('$lib/config/portal-config.service', () => ({
 	loadPortalConfigStrict: mocks.loadPortalConfigStrict,
 	loadDuplicateDetectionStrict: mocks.loadDuplicateDetectionStrict
+}));
+
+vi.mock('$lib/config/sla-policy.service', () => ({
+	loadSlaPolicyStrict: mocks.loadSlaPolicyStrict
 }));
 
 import { load } from './+page.server';
@@ -60,6 +65,7 @@ describe('configurações — leitura da detecção de duplicidade', () => {
 		mocks.hasAny.mockReturnValue(true);
 		mocks.loadPortalConfigStrict.mockResolvedValue({ ok: true, data: PORTAL_CONFIG });
 		mocks.loadDuplicateDetectionStrict.mockResolvedValue({ ok: true, data: DUPLICATES });
+		mocks.loadSlaPolicyStrict.mockResolvedValue({ ok: false, error: { message: 'nope' } });
 	});
 
 	it('carrega a seção para quem tem a chave de leitura', async () => {

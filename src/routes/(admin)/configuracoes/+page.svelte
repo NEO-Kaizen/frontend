@@ -8,6 +8,7 @@
 	import PlatformIdentityCard from './components/PlatformIdentityCard.svelte';
 	import PriorizationWeightsCard from './components/PriorizationWeightsCard.svelte';
 	import SettingsPageHeader from './components/SettingsPageHeader.svelte';
+	import SlaPolicyCard from './components/SlaPolicyCard.svelte';
 	import StatusCard from './components/StatusCard.svelte';
 	import VisualIdentityCard from './components/VisualIdentityCard.svelte';
 	import type { PageProps } from './$types';
@@ -62,6 +63,11 @@
 					initial={data.duplicateDetection}
 					loadError={data.duplicateDetectionLoadError}
 				/>
+			</div>
+		{/if}
+		{#if data.slaPolicy || data.slaPolicyLoadError}
+			<div class="sla-full">
+				<SlaPolicyCard initial={data.slaPolicy} loadError={data.slaPolicyLoadError} />
 			</div>
 		{/if}
 	</div>
@@ -126,7 +132,8 @@
 	}
 
 	.status-full,
-	.duplicates-full {
+	.duplicates-full,
+	.sla-full {
 		grid-column: 1 / -1;
 	}
 
@@ -169,6 +176,10 @@
 
 		.duplicates-full {
 			order: 8;
+		}
+
+		.sla-full {
+			order: 9;
 		}
 	}
 </style>

@@ -315,3 +315,128 @@ export function isValidProfileAvatar(file: File): boolean {
 		file.size <= PROFILE_AVATAR_MAX_BYTES
 	);
 }
+export const SLA_HOURS_MIN = 0.25;
+export const SLA_HOURS_MAX = 999;
+export const SLA_DEV_MIN_HOURS = 4;
+export const SLA_DEV_MAX_HOURS = 160;
+export const SLA_DEV_DEFAULT_HOURS = 40;
+
+export function isValidSlaHours(value: unknown): value is number {
+	return typeof value === 'number' && Number.isFinite(value) && value > 0 && value <= SLA_HOURS_MAX;
+}
+
+function isNoSlaHours(value: unknown): boolean {
+	return value === 0 || value === null || value === undefined;
+}
+
+export function isValidSlaJustification(value: unknown): value is string {
+	return (
+		typeof value === 'string' &&
+		value.trim().length > 0 &&
+		value.trim().length <= MAX_JUSTIFICATION_LENGTH
+	);
+}
+
+export function isValidSlaDevelopmentParams(
+	value: unknown
+): value is { minHours: number; defaultHours: number; maxHours: number } {
+	if (typeof value !== 'object' || value === null) return false;
+	const v = value as Record<string, unknown>;
+	const min = v.minHours;
+	const def = v.defaultHours;
+	const max = v.maxHours;
+	return (
+		typeof min === 'number' &&
+		Number.isFinite(min) &&
+		typeof def === 'number' &&
+		Number.isFinite(def) &&
+		typeof max === 'number' &&
+		Number.isFinite(max) &&
+		min >= SLA_DEV_MIN_HOURS &&
+		max <= SLA_DEV_MAX_HOURS &&
+		min <= def &&
+		def <= max
+	);
+}
+
+const PRIORITIES = ['low', 'medium', 'high', 'critical'] as const;
+
+function isValidMatrixValues(value: unknown): boolean {
+	if (typeof value !== 'object' || value === null) return false;
+	const v = value as Record<string, unknown>;
+	return PRIORITIES.every((p) => isValidSlaHours(v[p]));
+}
+
+function hasNoActiveMatrixValues(value: unknown): boolean {
+	if (typeof value !== 'object' || value === null) return true;
+	const v = value as Record<string, unknown>;
+	return PRIORITIES.every((p) => isNoSlaHours(v[p]));
+}
+
+export function isValidSlaMatrix(
+	matrix: unknown,
+	slaEnabled: unknown
+): { valid: boolean; message?: string } {
+	if (typeof matrix !== 'object' || matrix === null)
+		return { valid: false, message: 'Matriz de SLA inválida.' };
+	if (typeof slaEnabled !== 'object' || slaEnabled === null)
+		return { valid: false, message: 'Configuração de etapas inválida.' };
+	const m = matrix as Record<string, unknown>;
+	const e = slaEnabled as Record<string, unknown>;
+
+	for (const stage of ['assignment', 'triage', 'mapping', 'homologation', 'development'] as const) {
+		if (typeof e[stage] !== 'boolean')
+			return { valid: false, message: 'Configuração de etapas inválida.' };
+	}
+
+	const assignment = m.assignment;
+	if (typeof assignment !== 'object' || assignment === null)
+		return { valid: false, message: 'Matriz de distribuição inválida.' };
+	const a = assignment as Record<string, unknown>;
+
+	if (e.assignment) {
+		if (!isValidMatrixValues(a.triage) || !isValidMatrixValues(a.mapping)) {
+			return {
+				valid: false,
+				message: 'Preencha as metas de distribuição para as quatro prioridades.'
+			};
+		}
+	}
+
+	for (const stage of ['triage', 'mapping', 'homologation'] as const) {
+		if (e[stage] && !isValidMatrixValues(m[stage])) {
+			const label =
+				stage === 'triage' ? 'triagem' : stage === 'mapping' ? 'mapeamento' : 'homologação';
+			return { valid: false, message: `Preencha as metas de ${label} para as quatro prioridades.` };
+		}
+	}
+
+	// slaEnabled=false sem meta ativa: quando desabilitado, não deve haver meta ativa no payload.
+	if (!e.assignment) {
+		if (!hasNoActiveMatrixValues(a.triage) || !hasNoActiveMatrixValues(a.mapping)) {
+			return {
+				valid: false,
+				message: 'Etapa de distribuição desabilitada não pode ter meta ativa.'
+			};
+		}
+	}
+	for (const stage of ['triage', 'mapping', 'homologation'] as const) {
+		if (!e[stage] && !hasNoActiveMatrixValues(m[stage])) {
+			const label =
+				stage === 'triage' ? 'triagem' : stage === 'mapping' ? 'mapeamento' : 'homologação';
+			return { valid: false, message: `Etapa de ${label} desabilitada não pode ter meta ativa.` };
+		}
+	}
+
+	return { valid: true };
+}
+
+export function isValidSlaStageEnabled(
+	value: unknown
+): value is Record<'assignment' | 'triage' | 'mapping' | 'homologation' | 'development', boolean> {
+	if (typeof value !== 'object' || value === null) return false;
+	const v = value as Record<string, unknown>;
+	return ['assignment', 'triage', 'mapping', 'homologation', 'development'].every(
+		(k) => typeof v[k] === 'boolean'
+	);
+}
