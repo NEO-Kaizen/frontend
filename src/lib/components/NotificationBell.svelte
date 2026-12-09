@@ -1,36 +1,31 @@
 <script lang="ts">
 	import Icon from '$lib/components/Icon.svelte';
-	import NotificationCenter from '$lib/components/NotificationCenter.svelte';
 	import { isConversationNotification } from '$lib/services/notification.service';
 	import { conversationPresence } from '$lib/states/conversation-presence.svelte';
 	import { notificationState } from '$lib/states/notification.svelte';
 	import { notifyInfo } from '$lib/utils/feedback';
-	import { onDestroy } from 'svelte';
-	import { untrack } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
 
 	interface Props {
 		userId: string | null;
+		isCenterOpen?: boolean;
+		onToggle?: () => void;
 	}
 
-	let { userId }: Props = $props();
+	let { userId, isCenterOpen = false, onToggle }: Props = $props();
 
-	let isCenterOpen = $state(false);
 	// Cada chegada é tratada uma única vez. Sem isso, mudar a presença da
 	// Conversa reexecuta o efeito e repete um toast antigo que já foi suprimido.
 	let handledArrivalId = '';
 
-	// Sino abre/fecha o Centro. Em erro, o clique também tenta recuperar o
-	// canal e o contador a partir do banco (o Centro tem retry próprio).
+	// O estado do Centro fica no AppShell; o sino apenas aciona o toggle.
+	// Em erro, o clique também tenta recuperar o canal e o contador do banco.
 	function handleClick(): void {
 		if (notificationState.status === 'error') {
 			void notificationState.refresh();
 		}
 
-		isCenterOpen = !isCenterOpen;
-	}
-
-	function handleClose(): void {
-		isCenterOpen = false;
+		onToggle?.();
 	}
 
 	$effect(() => {
@@ -110,10 +105,6 @@
 		<span class="error-dot" aria-hidden="true"></span>
 	{/if}
 </button>
-
-{#if isCenterOpen}
-	<NotificationCenter onClose={handleClose} />
-{/if}
 
 <style>
 	.notification-bell {
