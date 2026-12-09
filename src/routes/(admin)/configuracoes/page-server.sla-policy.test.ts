@@ -9,7 +9,8 @@ const mocks = vi.hoisted(() => ({
 	loadPortalConfigStrict: vi.fn(),
 	loadDuplicateDetectionStrict: vi.fn(),
 	loadSlaPolicyStrict: vi.fn(),
-	loadSlaPolicyHistory: vi.fn()
+	loadSlaPolicyHistory: vi.fn(),
+	loadSlaPolicyVersionDetail: vi.fn()
 }));
 
 vi.mock('$lib/services/access.service', () => ({
@@ -23,8 +24,20 @@ vi.mock('$lib/config/portal-config.service', () => ({
 }));
 
 vi.mock('$lib/config/sla-policy.service', () => ({
+	isSlaVersionId: (value: unknown) => typeof value === 'string' && /^[1-9]\d*$/.test(value),
+	parseSlaPolicyHistoryQuery: (params: URLSearchParams) => {
+		const state = params.get('state');
+		const page = Number(params.get('page'));
+		const pageSize = Number(params.get('pageSize'));
+		return {
+			...(state === 'draft' || state === 'active' || state === 'superseded' ? { state } : {}),
+			...(Number.isInteger(page) && page > 0 ? { page } : {}),
+			...(Number.isInteger(pageSize) && pageSize > 0 && pageSize <= 100 ? { pageSize } : {})
+		};
+	},
 	loadSlaPolicyStrict: mocks.loadSlaPolicyStrict,
-	loadSlaPolicyHistory: mocks.loadSlaPolicyHistory
+	loadSlaPolicyHistory: mocks.loadSlaPolicyHistory,
+	loadSlaPolicyVersionDetail: mocks.loadSlaPolicyVersionDetail
 }));
 
 import { load } from './+page.server';
@@ -47,10 +60,10 @@ const PORTAL_CONFIG = { platformName: 'MAAT' } as unknown as PortalConfig;
 const DUPLICATES: DuplicateDetectionSettings = { enabled: true, completedWindowMonths: 6 };
 const SLA_POLICY = { id: '7', status: 'active' } as SlaPolicyView;
 
-function invoke(user: SessionUser | null = USER) {
+function invoke(user: SessionUser | null = USER, search = '') {
 	return load({
 		locals: { user },
-		url: new URL('http://localhost/configuracoes'),
+		url: new URL(`http://localhost/configuracoes${search}`),
 		fetch: vi.fn()
 	} as unknown as Parameters<typeof load>[0]);
 }
@@ -100,6 +113,38 @@ describe('configurações — leitura da política de SLA', () => {
 			portalConfig: PORTAL_CONFIG,
 			slaPolicy: null,
 			slaPolicyLoadError: { code: 'sla_policy_no_active_version' }
+		});
+	});
+
+	it('repassa filtro e paginação válidos para o histórico', async () => {
+		await invoke(USER, '?state=draft&page=2&pageSize=10');
+		expect(mocks.loadSlaPolicyHistory).toHaveBeenCalledWith(
+			{ state: 'draft', page: 2, pageSize: 10 },
+			expect.any(Function)
+		);
+	});
+
+	it('descarta filtro e paginação inválidos', async () => {
+		await invoke(USER, '?state=inexistente&page=0&pageSize=1000');
+		expect(mocks.loadSlaPolicyHistory).toHaveBeenCalledWith({}, expect.any(Function));
+	});
+
+	it('carrega o detalhe da versão solicitada', async () => {
+		mocks.loadSlaPolicyVersionDetail.mockResolvedValue({ ok: true, data: SLA_POLICY });
+		const result = await invoke(USER, '?versao=7');
+		expect(mocks.loadSlaPolicyVersionDetail).toHaveBeenCalledWith('7', expect.any(Function));
+		expect(result).toMatchObject({
+			slaPolicyVersionDetail: SLA_POLICY,
+			slaPolicyVersionDetailError: null
+		});
+	});
+
+	it('não busca detalhe com id inválido e devolve mensagem amigável', async () => {
+		const result = await invoke(USER, '?versao=abc');
+		expect(mocks.loadSlaPolicyVersionDetail).not.toHaveBeenCalled();
+		expect(result).toMatchObject({
+			slaPolicyVersionDetail: null,
+			slaPolicyVersionDetailError: { message: 'Identificador de versão inválido.' }
 		});
 	});
 

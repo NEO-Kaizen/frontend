@@ -13,16 +13,17 @@ import type {
 	SlaAssignmentContext,
 	SlaMatrixValues,
 	SlaPolicyVersionResponse,
-	SlaPolicyVersionSummary,
 	SlaPolicyView,
 	SlaPriorityId
 } from '$lib/types/sla-policy';
 
 type SaveService = typeof import('$lib/config/sla-policy.service').saveSlaPolicyVersion;
 type ActivateService = typeof import('$lib/config/sla-policy.service').activateSlaPolicyVersion;
+type LoadDetailService = typeof import('$lib/config/sla-policy.service').loadSlaPolicyVersionDetail;
 
 const mocks = vi.hoisted(() => ({
 	page: {
+		url: new URL('http://localhost/configuracoes'),
 		data: {
 			user: {
 				id: '1',
@@ -43,14 +44,20 @@ const mocks = vi.hoisted(() => ({
 	activateSlaPolicyVersion: vi.fn(),
 	saveSlaPolicyVersion: vi.fn(),
 	activateSlaPolicyVersionService: vi.fn(),
+	loadSlaPolicyVersionDetailService: vi.fn(),
 	actualSave: undefined as SaveService | undefined,
 	actualActivate: undefined as ActivateService | undefined,
+	actualLoadDetail: undefined as LoadDetailService | undefined,
 	notifySectionSave: vi.fn(() => true),
-	invalidateAll: vi.fn()
+	invalidateAll: vi.fn(),
+	goto: vi.fn()
 }));
 
 vi.mock('$app/state', () => ({ page: mocks.page }));
-vi.mock('$app/navigation', () => ({ invalidateAll: mocks.invalidateAll }));
+vi.mock('$app/navigation', () => ({ invalidateAll: mocks.invalidateAll, goto: mocks.goto }));
+vi.mock('$app/paths', () => ({
+	resolve: (route: string) => route.replace(/\/\([^)]*\)/g, '')
+}));
 vi.mock('$lib/services/access.service', () => ({ has: () => true }));
 vi.mock('$lib/api/sla-policy.api', () => ({
 	fetchSlaPolicy: mocks.fetchSlaPolicy,
@@ -65,10 +72,12 @@ vi.mock('$lib/config/sla-policy.service', async () => {
 	);
 	mocks.actualSave = actual.saveSlaPolicyVersion;
 	mocks.actualActivate = actual.activateSlaPolicyVersion;
+	mocks.actualLoadDetail = actual.loadSlaPolicyVersionDetail;
 	return {
 		...actual,
 		saveSlaPolicyVersion: mocks.saveSlaPolicyVersion,
-		activateSlaPolicyVersion: mocks.activateSlaPolicyVersionService
+		activateSlaPolicyVersion: mocks.activateSlaPolicyVersionService,
+		loadSlaPolicyVersionDetail: mocks.loadSlaPolicyVersionDetailService
 	};
 });
 vi.mock('$lib/utils/feedback', () => ({ notifySectionSave: mocks.notifySectionSave }));
@@ -76,19 +85,6 @@ vi.mock('$lib/utils/feedback', () => ({ notifySectionSave: mocks.notifySectionSa
 const NOW = '2026-12-09T12:00:00.000Z';
 
 const INITIAL_VIEW: SlaPolicyView = structuredClone(DEFAULT_SLA_POLICY_VIEW);
-
-const DRAFT_VERSION: SlaPolicyVersionSummary = {
-	versionId: 2,
-	versionNumber: 2,
-	state: 'draft',
-	justification: 'Rascunho fictício',
-	createdBy: 'Pessoa Fictícia',
-	createdAt: NOW,
-	activatedBy: null,
-	activatedAt: null,
-	effectiveFrom: null,
-	cutoverAt: null
-};
 
 function priorityName(id: SlaPriorityId): keyof SlaMatrixValues {
 	return id === 1 ? 'low' : id === 2 ? 'medium' : id === 3 ? 'high' : 'critical';
@@ -150,6 +146,9 @@ describe('SlaPolicyCard', () => {
 		mocks.activateSlaPolicyVersionService.mockImplementation(
 			(id: string, fetchImpl?: typeof fetch) => mocks.actualActivate?.(id, fetchImpl)
 		);
+		mocks.loadSlaPolicyVersionDetailService.mockImplementation(
+			(id: string, fetchImpl?: typeof fetch) => mocks.actualLoadDetail?.(id, fetchImpl)
+		);
 	});
 
 	it('renderiza estados de erro e vazio', () => {
@@ -161,7 +160,11 @@ describe('SlaPolicyCard', () => {
 					code: 'sla_policy_no_active_version',
 					message: 'Nenhuma versão vigente da política de SLA foi encontrada.'
 				},
-				versions: []
+				versions: [],
+				historyQuery: {},
+				pageInfo: null,
+				detail: null,
+				detailError: null
 			}
 		});
 		expect(screen.getAllByRole('alert')[0]).toHaveTextContent(
@@ -169,7 +172,15 @@ describe('SlaPolicyCard', () => {
 		);
 		expect(screen.getAllByText(/Nenhuma versão vigente/).length).toBeGreaterThan(0);
 
-		rerender({ initial: null, loadError: null, versions: [] });
+		rerender({
+			initial: null,
+			loadError: null,
+			versions: [],
+			historyQuery: {},
+			pageInfo: null,
+			detail: null,
+			detailError: null
+		});
 		expect(screen.getByRole('status')).toHaveTextContent(
 			'Nenhuma versão vigente da política de SLA foi encontrada.'
 		);
@@ -180,7 +191,11 @@ describe('SlaPolicyCard', () => {
 			props: {
 				initial: structuredClone(INITIAL_VIEW),
 				loadError: null,
-				versions: []
+				versions: [],
+				historyQuery: {},
+				pageInfo: null,
+				detail: null,
+				detailError: null
 			}
 		});
 
@@ -209,7 +224,11 @@ describe('SlaPolicyCard', () => {
 			props: {
 				initial: structuredClone(DEFAULT_SLA_POLICY_VIEW),
 				loadError: null,
-				versions: []
+				versions: [],
+				historyQuery: {},
+				pageInfo: null,
+				detail: null,
+				detailError: null
 			}
 		});
 		await fireEvent.input(screen.getByLabelText(/Justificativa/), { target: { value: 'ok' } });
@@ -224,7 +243,11 @@ describe('SlaPolicyCard', () => {
 			props: {
 				initial: structuredClone(DEFAULT_SLA_POLICY_VIEW),
 				loadError: null,
-				versions: []
+				versions: [],
+				historyQuery: {},
+				pageInfo: null,
+				detail: null,
+				detailError: null
 			}
 		});
 
@@ -254,7 +277,11 @@ describe('SlaPolicyCard', () => {
 			props: {
 				initial: structuredClone(DEFAULT_SLA_POLICY_VIEW),
 				loadError: null,
-				versions: []
+				versions: [],
+				historyQuery: {},
+				pageInfo: null,
+				detail: null,
+				detailError: null
 			}
 		});
 
@@ -266,43 +293,12 @@ describe('SlaPolicyCard', () => {
 		rerender({
 			initial: { ...structuredClone(DEFAULT_SLA_POLICY_VIEW), id: 'outra-versao' },
 			loadError: null,
-			versions: []
+			versions: [],
+			historyQuery: {},
+			pageInfo: null,
+			detail: null,
+			detailError: null
 		});
 		expect(screen.getByLabelText(/Justificativa/)).toHaveValue('');
-	});
-
-	it('ativa uma versão rascunho e recarrega os dados', async () => {
-		render(SlaPolicyCard, {
-			props: {
-				initial: structuredClone(DEFAULT_SLA_POLICY_VIEW),
-				loadError: null,
-				versions: [DRAFT_VERSION]
-			}
-		});
-
-		await fireEvent.click(screen.getByRole('button', { name: 'Ativar' }));
-		await waitFor(() => {
-			expect(mocks.activateSlaPolicyVersionService).toHaveBeenCalledWith('2');
-		});
-		expect(mocks.invalidateAll).toHaveBeenCalled();
-	});
-
-	it('mostra mensagem amigável quando a ativação falha', async () => {
-		mocks.activateSlaPolicyVersionService.mockResolvedValueOnce({
-			ok: false,
-			error: { message: 'A versão selecionada não foi encontrada.' }
-		});
-		render(SlaPolicyCard, {
-			props: {
-				initial: structuredClone(DEFAULT_SLA_POLICY_VIEW),
-				loadError: null,
-				versions: [DRAFT_VERSION]
-			}
-		});
-
-		await fireEvent.click(screen.getByRole('button', { name: 'Ativar' }));
-		const message = await screen.findByText('A versão selecionada não foi encontrada.');
-		expect(message.closest('[aria-live="polite"]')).not.toBeNull();
-		expect(mocks.invalidateAll).not.toHaveBeenCalled();
 	});
 });

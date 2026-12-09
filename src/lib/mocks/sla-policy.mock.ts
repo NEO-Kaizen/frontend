@@ -6,13 +6,17 @@ import {
 	DEFAULT_SLA_MATRIX,
 	DEFAULT_SLA_STAGE_ENABLED
 } from '$lib/config/sla-policy.defaults';
+import {
+	SLA_ASSIGNMENT_CONTEXTS,
+	SLA_PRIORITY_IDS,
+	SLA_TARGET_STAGES
+} from '$lib/types/sla-policy';
 import type {
 	CreateSlaPolicyVersionRequest,
 	ListSlaPolicyVersionsQuery,
 	SlaAssignmentContext,
 	SlaMatrixValues,
 	SlaPolicyActiveResponse,
-	SlaPolicyState,
 	SlaPolicyVersionListResponse,
 	SlaPolicyVersionResponse,
 	SlaPriorityId
@@ -20,9 +24,6 @@ import type {
 
 const MOCK_LATENCY_MS = 250;
 const DEFAULT_PAGE_SIZE = 20;
-
-const PRIORITY_IDS = [1, 2, 3, 4] as const;
-const TARGET_STAGES = ['assignment', 'triage', 'mapping', 'homologation'] as const;
 
 let versions: SlaPolicyVersionResponse[] = [factoryVersion(1, null)];
 let nextVersionId = 2;
@@ -32,27 +33,25 @@ function factoryVersion(versionId: number, justification: string | null): SlaPol
 	const stages = (['assignment', 'triage', 'mapping', 'development', 'homologation'] as const).map(
 		(stageKey) => ({ stageKey, slaEnabled: DEFAULT_SLA_STAGE_ENABLED[stageKey] })
 	);
-	const targets = TARGET_STAGES.flatMap((stageKey) =>
-		PRIORITY_IDS.map((priorityId) => {
-			const context: SlaAssignmentContext | null =
-				stageKey === 'assignment'
-					? priorityId % 2 === 0
-						? 'assignment_triage'
-						: 'assignment_mapping'
-					: null;
-			const values: SlaMatrixValues =
-				stageKey === 'assignment'
-					? DEFAULT_SLA_MATRIX.assignment[context === 'assignment_triage' ? 'triage' : 'mapping']
-					: DEFAULT_SLA_MATRIX[stageKey];
-			const hours = values[priorityName(priorityId)];
-			return {
-				stageKey,
-				context,
-				priorityId,
-				targetMinutes: Math.round(hours * 60)
-			};
-		})
-	);
+	const targets = SLA_TARGET_STAGES.flatMap((stageKey) => {
+		const contexts: readonly (SlaAssignmentContext | null)[] =
+			stageKey === 'assignment' ? SLA_ASSIGNMENT_CONTEXTS : [null];
+		return contexts.flatMap((context) =>
+			SLA_PRIORITY_IDS.map((priorityId) => {
+				const values: SlaMatrixValues =
+					stageKey === 'assignment'
+						? DEFAULT_SLA_MATRIX.assignment[context === 'assignment_triage' ? 'triage' : 'mapping']
+						: DEFAULT_SLA_MATRIX[stageKey];
+				const hours = values[priorityName(priorityId)];
+				return {
+					stageKey,
+					context,
+					priorityId,
+					targetMinutes: Math.round(hours * 60)
+				};
+			})
+		);
+	});
 
 	return {
 		versionId,
@@ -125,14 +124,13 @@ export function listSlaPolicyVersionsMock(
 		const filtered = query.state
 			? versions.filter((version) => version.state === query.state)
 			: versions;
-		const ordered = [...filtered].reverse();
-		const total = ordered.length;
+		const total = filtered.length;
 		const totalPages = Math.max(Math.ceil(total / pageSize), 1);
 		const page = Math.min(Math.max(query.page ?? 1, 1), totalPages);
 		const start = (page - 1) * pageSize;
 
 		return {
-			data: ordered.slice(start, start + pageSize).map(summary),
+			data: filtered.slice(start, start + pageSize).map(summary),
 			page,
 			pageSize,
 			total,
@@ -234,11 +232,4 @@ export function activateSlaPolicyVersionMock(id: string): Promise<SlaPolicyActiv
 export function __resetSlaPolicyMock(): void {
 	versions = [factoryVersion(1, null)];
 	nextVersionId = 2;
-}
-
-export function __setSlaPolicyState(state: SlaPolicyState): void {
-	const version = versions[0];
-	if (version && state !== 'superseded') {
-		versions = [{ ...version, state }, ...versions.slice(1)];
-	}
 }

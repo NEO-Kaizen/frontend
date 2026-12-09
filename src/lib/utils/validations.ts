@@ -323,6 +323,7 @@ export function isValidProfileAvatar(file: File): boolean {
 }
 export const SLA_HOURS_MIN = 0.25;
 export const SLA_HOURS_MAX = 999;
+export const SLA_JUSTIFICATION_MAX_LENGTH = 1000;
 export const SLA_DEV_MIN_HOURS = 4;
 export const SLA_DEV_MAX_HOURS = 160;
 export const SLA_DEV_DEFAULT_HOURS = 40;
@@ -344,7 +345,7 @@ export function isValidSlaJustification(value: unknown): value is string {
 	return (
 		typeof value === 'string' &&
 		value.trim().length > 0 &&
-		value.trim().length <= MAX_JUSTIFICATION_LENGTH
+		value.trim().length <= SLA_JUSTIFICATION_MAX_LENGTH
 	);
 }
 
@@ -510,7 +511,7 @@ export function isValidSlaCalendar(value: unknown): { valid: boolean; message?: 
 			};
 		}
 		const i = interval as Record<string, unknown>;
-		const key = `${i.weekday}-${i.startTime}-${i.endTime}`;
+		const key = `${i.weekday}:${i.startTime}`;
 		if (seenIntervals.has(key)) {
 			return { valid: false, message: 'Há intervalos de expediente duplicados.' };
 		}
@@ -536,13 +537,17 @@ export function isValidSlaCalendar(value: unknown): { valid: boolean; message?: 
 		if (!SLA_HOLIDAY_SCOPES.includes(h.scope as SlaHolidayScope)) {
 			return { valid: false, message: 'Abrangência do feriado inválida.' };
 		}
-		if (h.scopeValue !== null && typeof h.scopeValue !== 'string') {
-			return { valid: false, message: 'Valor de abrangência do feriado inválido.' };
+		if (h.scope === 'national') {
+			if (h.scopeValue !== null) {
+				return { valid: false, message: 'Feriado nacional não deve informar abrangência.' };
+			}
+		} else if (typeof h.scopeValue !== 'string' || h.scopeValue.trim().length === 0) {
+			return { valid: false, message: 'Feriado estadual ou municipal exige a abrangência.' };
 		}
 		if (typeof h.description !== 'string' || h.description.trim().length === 0) {
 			return { valid: false, message: 'Descreva cada feriado cadastrado.' };
 		}
-		const key = `${h.date}-${h.scope}`;
+		const key = `${h.date}:${h.scope}:${h.scopeValue ?? ''}`;
 		if (seenHolidays.has(key)) {
 			return { valid: false, message: 'Há feriados duplicados para a mesma data e abrangência.' };
 		}
