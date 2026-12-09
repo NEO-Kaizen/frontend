@@ -10,6 +10,7 @@ import {
 } from '$lib/api/request.api';
 
 import type { QueueMetricsResponse, QueueQuery, QueueResponse } from '$lib/types/queue';
+import { ALLOWED_FILE_EXTENSIONS } from '$lib/types/request';
 import type {
 	CreateRequestPayload,
 	CreateRequestResponse,
@@ -270,10 +271,19 @@ export async function updateInternalRequest(
 export async function updateRequesterRequest(
 	protocol: string,
 	payload: UpdateRequesterRequestPayload,
-	fetchImpl?: typeof fetch
+	fetchImpl?: typeof fetch,
+	files: File[] = []
 ): Promise<Result<RequesterUpdateResponse>> {
+	const validation = validateRequesterEditFiles(files, 0);
+	if (validation) {
+		return {
+			ok: false,
+			error: { ...validation, retryable: false }
+		};
+	}
+
 	try {
-		const data = await updateRequesterRequestApi(protocol, payload, fetchImpl);
+		const data = await updateRequesterRequestApi(protocol, payload, fetchImpl, files);
 		return { ok: true, data };
 	} catch (error) {
 		if (error instanceof ApiError) {
@@ -424,4 +434,24 @@ function validateFiles(files: File[]): { message: string } | null {
 	}
 
 	return null;
+}
+
+export function validateRequesterEditFiles(
+	files: File[],
+	existingAttachmentCount: number
+): { message: string } | null {
+	if (files.length > 0 && existingAttachmentCount + files.length > MAX_FILES) {
+		return { message: `Máximo de ${MAX_FILES} anexos por solicitação.` };
+	}
+
+	for (const file of files) {
+		const extension = `.${file.name.split('.').pop()?.toLowerCase()}`;
+		if (!(ALLOWED_FILE_EXTENSIONS as readonly string[]).includes(extension)) {
+			return {
+				message: `Formato não permitido: "${file.name}". Use PDF, DOCX, XLSX, PNG ou JPG.`
+			};
+		}
+	}
+
+	return validateFiles(files);
 }

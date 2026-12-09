@@ -1802,6 +1802,52 @@ export function updateRequesterRequestMock(
 	return Promise.resolve({ protocol: detail.protocol, updated: true });
 }
 
+export function updateRequesterRequestWithFilesMock(
+	protocol: string,
+	payload: UpdateRequesterRequestPayload,
+	files: File[] = []
+): Promise<RequesterUpdateResponse> {
+	const normalized = protocol.toLowerCase().trim();
+	const detail = mockInternalRequestDetails.find(
+		(d) => d.protocol.toLowerCase().trim() === normalized
+	);
+	if (!detail) return updateRequesterRequestMock(protocol, payload);
+
+	const validationError = validateAttachments(files);
+	if (validationError) return Promise.reject(new ApiError(400, validationError));
+
+	if (files.length > 0 && detail.attachments.length + files.length > MAX_FILES) {
+		return Promise.reject(new ApiError(400, `Máximo de ${MAX_FILES} anexos por solicitação.`));
+	}
+
+	const nextPreferences = payload.schedulePreferences;
+	const scheduleChanged =
+		nextPreferences !== undefined &&
+		!isSameBlockValue([...(detail.schedulePreferences ?? [])].sort(), [...nextPreferences].sort());
+
+	return updateRequesterRequestMock(protocol, payload).then((response) => {
+		if (scheduleChanged && nextPreferences !== undefined) {
+			detail.schedulePreferences = [...nextPreferences];
+		}
+		if (files.length > 0) {
+			detail.attachments.push(
+				...files.map((file) => ({
+					fileName: file.name,
+					mimeType: file.type,
+					sizeBytes: file.size,
+					downloadUrl: null,
+					canDownload: false
+				}))
+			);
+		}
+
+		const updated = response.updated || scheduleChanged || files.length > 0;
+		if (updated && !response.updated) detail.lastUpdate = new Date().toISOString();
+
+		return { protocol: detail.protocol, updated };
+	});
+}
+
 export async function createTriageMock(
 	protocol: string,
 	payload: CreateTriagePayload

@@ -156,19 +156,30 @@ export async function updateInternalRequest(
 export async function updateRequesterRequest(
 	protocol: string,
 	payload: UpdateRequesterRequestPayload,
-	fetchImpl?: typeof fetch
+	fetchImpl?: typeof fetch,
+	files: File[] = []
 ): Promise<RequesterUpdateResponse> {
 	if (import.meta.env.DEV && MOCK_DOMAINS && MOCK_DOMAINS.request) {
-		const { updateRequesterRequestMock } = await import('$lib/mocks/requests.mock');
-		return updateRequesterRequestMock(protocol, payload);
+		const { updateRequesterRequestWithFilesMock } = await import('$lib/mocks/requests.mock');
+		return updateRequesterRequestWithFilesMock(protocol, payload, files);
 	}
 
 	const encoded = encodeURIComponent(protocol);
+	let body: string | FormData = JSON.stringify(payload);
+	if (files.length > 0) {
+		const formData = new FormData();
+		formData.append('payload', JSON.stringify(payload));
+		for (const file of files) {
+			formData.append('attachments', file);
+		}
+		body = formData;
+	}
+
 	return apiClient<RequesterUpdateResponse>(
 		`${REQUESTS_PATH}/${encoded}`,
 		{
 			method: 'PATCH',
-			body: JSON.stringify(payload)
+			body
 		},
 		fetchImpl
 	);
