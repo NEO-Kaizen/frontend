@@ -55,8 +55,11 @@
 	const expandedRows = new SvelteSet<string>();
 
 	// Elementos com interação própria dentro da linha: o clique neles não abre
-	// a solicitação (o link já navega; botões e menu têm a própria ação).
-	const INTERACTIVE_SELECTOR = 'a, button, input, select, textarea, [role="menu"]';
+	// a solicitação (o link já navega; botões e menu têm a própria ação). As
+	// células de chevron e ações também entram: o preenchimento em volta do
+	// botão não deve navegar.
+	const INTERACTIVE_SELECTOR =
+		'a, button, input, select, textarea, [role="menu"], td.expand-col, td.actions-col';
 
 	function toggleDetails(protocol: string): void {
 		if (expandedRows.has(protocol)) expandedRows.delete(protocol);
@@ -168,8 +171,9 @@
 									class:expanded={isExpanded}
 									aria-expanded={isExpanded}
 									aria-controls={isExpanded ? detailsId : undefined}
-									aria-label="Ver mapeador da solicitação {request.protocol}"
-									title="Ver mapeador"
+									aria-label={(isExpanded ? 'Ocultar' : 'Ver') +
+										` mapeador da solicitação ${request.protocol}`}
+									title={isExpanded ? 'Ocultar mapeador' : 'Ver mapeador'}
 									onclick={() => toggleDetails(request.protocol)}
 								>
 									<Icon iconName="chevronDown" iconSize="md" />

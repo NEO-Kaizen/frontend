@@ -200,6 +200,28 @@ describe('SolicitationTable — layout das linhas', () => {
 		expect(goto).toHaveBeenCalledWith('/protocolo/MAAT-8K3P-9X2M');
 	});
 
+	it('abre a solicitação em nova aba com Ctrl/Cmd+clique, sem navegar pela SPA', async () => {
+		goto.mockClear();
+		const openSpy = vi.spyOn(window, 'open').mockReturnValue(null);
+		renderRows([request]);
+
+		await fireEvent.click(screen.getByText('Em triagem'), { ctrlKey: true });
+		expect(openSpy).toHaveBeenCalledWith('/protocolo/MAAT-8K3P-9X2M', '_blank', 'noopener');
+		expect(goto).not.toHaveBeenCalled();
+
+		openSpy.mockRestore();
+	});
+
+	it('não abre a solicitação ao clicar no preenchimento da célula de detalhes', async () => {
+		goto.mockClear();
+		const { container } = renderRows([request]);
+
+		const cell = container.querySelector('td.expand-col');
+		if (!cell) throw new Error('célula de detalhes ausente');
+		await fireEvent.click(cell);
+		expect(goto).not.toHaveBeenCalled();
+	});
+
 	it('exibe as iniciais do solicitante quando não há foto', () => {
 		renderRows([request]);
 
@@ -241,6 +263,16 @@ describe('SolicitationTable — coluna de ações (RF09)', () => {
 
 		expect(screen.getByRole('columnheader', { name: 'AÇÕES' })).toBeInTheDocument();
 		expect(screen.getByRole('button', { name: `Ação ${request.protocol}` })).toBeInTheDocument();
+	});
+
+	it('não abre a solicitação ao clicar no preenchimento da célula de ações', async () => {
+		goto.mockClear();
+		const { container } = renderRowsWithActions([request]);
+
+		const cell = container.querySelector('td.actions-col');
+		if (!cell) throw new Error('célula de ações ausente');
+		await fireEvent.click(cell);
+		expect(goto).not.toHaveBeenCalled();
 	});
 
 	it('sem rowActions: não há coluna AÇÕES', () => {
