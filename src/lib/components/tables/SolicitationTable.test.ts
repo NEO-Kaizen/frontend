@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
+import { createRawSnippet } from 'svelte';
 import SolicitationTable from './SolicitationTable.svelte';
 import type { PaginatedResponse, RequestSummary } from '$lib/types/request';
 
@@ -212,5 +213,46 @@ describe('SolicitationTable — layout das linhas', () => {
 
 		const row = screen.getByText('Pessoa Fictícia').closest('.solicitante');
 		expect(row?.querySelector('img')).toHaveAttribute('src', '/uploads/avatars/foto.jpg');
+	});
+});
+
+describe('SolicitationTable — coluna de ações (RF09)', () => {
+	// Mesma forma do snippet usado pelas páginas: uma ação por linha, recebendo
+	// a linha (`RequestSummary`) como parâmetro. O Svelte 5 entrega os
+	// parâmetros como getters (`Getters<Params>`), por isso `request()`.
+	const rowActions = createRawSnippet<[RequestSummary]>((request: () => RequestSummary) => ({
+		render: () => `<button>Ação ${request().protocol}</button>`
+	}));
+
+	function renderRowsWithActions(rows: RequestSummary[]) {
+		return render(SolicitationTable, {
+			props: {
+				page: 1,
+				result: { ok: true, data: pageOf(rows) },
+				isFetching: false,
+				rowActions,
+				onpagechange: vi.fn()
+			}
+		});
+	}
+
+	it('com rowActions: exibe a coluna AÇÕES e renderiza a ação por linha', () => {
+		renderRowsWithActions([request]);
+
+		expect(screen.getByRole('columnheader', { name: 'AÇÕES' })).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: `Ação ${request.protocol}` })).toBeInTheDocument();
+	});
+
+	it('sem rowActions: não há coluna AÇÕES', () => {
+		render(SolicitationTable, {
+			props: {
+				page: 1,
+				result: { ok: true, data: pageOf([request]) },
+				isFetching: false,
+				onpagechange: vi.fn()
+			}
+		});
+
+		expect(screen.queryByRole('columnheader', { name: 'AÇÕES' })).not.toBeInTheDocument();
 	});
 });

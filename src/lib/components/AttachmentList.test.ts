@@ -85,3 +85,42 @@ describe('AttachmentList (RF09)', () => {
 		expect(screen.queryByRole('link', { name: /Visualizar/ })).not.toBeInTheDocument();
 	});
 });
+
+describe('AttachmentList — exclusão mútua entre ZIP e download individual', () => {
+	it('não inicia download individual enquanto o ZIP está em andamento', async () => {
+		let resolveArchive: (value: boolean) => void = () => {};
+		saveAttachmentsArchive.mockImplementationOnce(
+			() => new Promise<boolean>((resolve) => (resolveArchive = resolve))
+		);
+		render(AttachmentList, { props: { protocol: PROTOCOL, attachments: [downloadable] } });
+
+		await fireEvent.click(screen.getByRole('button', { name: /Baixar todos os anexos/ }));
+		expect(screen.getByRole('button', { name: 'Baixar relatorio.pdf' })).toBeDisabled();
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Baixar relatorio.pdf' }));
+		expect(saveAttachment).not.toHaveBeenCalled();
+
+		resolveArchive(true);
+		await waitFor(() =>
+			expect(screen.getByRole('button', { name: 'Baixar relatorio.pdf' })).toBeEnabled()
+		);
+	});
+
+	it('não inicia o ZIP enquanto um download individual está em andamento', async () => {
+		let resolveFile: (value: boolean) => void = () => {};
+		saveAttachment.mockImplementationOnce(
+			() => new Promise<boolean>((resolve) => (resolveFile = resolve))
+		);
+		render(AttachmentList, { props: { protocol: PROTOCOL, attachments: [downloadable] } });
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Baixar relatorio.pdf' }));
+		const zipButton = screen.getByRole('button', { name: /Baixar todos os anexos/ });
+		expect(zipButton).toBeDisabled();
+
+		await fireEvent.click(zipButton);
+		expect(saveAttachmentsArchive).not.toHaveBeenCalled();
+
+		resolveFile(true);
+		await waitFor(() => expect(zipButton).toBeEnabled());
+	});
+});

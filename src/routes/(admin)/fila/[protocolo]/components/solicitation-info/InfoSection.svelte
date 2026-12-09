@@ -9,7 +9,7 @@
 	} from '$lib/types/request';
 	import { formatDate, formatDateTime } from '$lib/utils/dates';
 	import AttachmentList from '$lib/components/AttachmentList.svelte';
-	import type { AttachmentListItem } from '$lib/types/attachment';
+	import { toAttachmentListItem } from '$lib/utils/attachment-item';
 	import Field from './Field.svelte';
 	import ToggleSection from './ToggleSection.svelte';
 	import YesNoDetailEditor from './YesNoDetailEditor.svelte';
@@ -104,15 +104,10 @@
 
 	// RF09: o detalhe interno não traz `id` por Anexo; o `downloadUrl` (único
 	// por Anexo) serve de chave, com o índice como desempate quando ausente.
-	const attachmentItems = $derived<AttachmentListItem[]>(
-		solicitation.attachments.map((attachment, index) => ({
-			key: attachment.downloadUrl ?? `${index}-${attachment.fileName}`,
-			fileName: attachment.fileName,
-			mimeType: attachment.mimeType,
-			sizeBytes: attachment.sizeBytes,
-			downloadUrl: attachment.downloadUrl,
-			canDownload: attachment.canDownload
-		}))
+	const attachmentItems = $derived(
+		solicitation.attachments.map((attachment, index) =>
+			toAttachmentListItem(attachment, attachment.downloadUrl ?? `${index}-${attachment.fileName}`)
+		)
 	);
 </script>
 

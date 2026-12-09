@@ -1,6 +1,7 @@
 <script lang="ts">
 	import AttachmentList from '$lib/components/AttachmentList.svelte';
 	import type { AttachmentListItem } from '$lib/types/attachment';
+	import { toAttachmentListItem } from '$lib/utils/attachment-item';
 	import { formatDate, formatDateTime } from '$lib/utils/dates';
 	import type {
 		PublicRequestDetails,
@@ -31,17 +32,11 @@
 		return `Sim — ${trimmed}`;
 	}
 
-	// RF09: o backend devolve `downloadUrl` relativo à API (`/requests/...`); o
-	// prefixo da API e a visualização inline ficam em `attachment.api.ts`.
+	// RF09: o backend devolve `downloadUrl` relativo à API (`/requests/...`); a
+	// visualização inline e o prefixo da API ficam em `utils/attachment-url.ts`
+	// (prefixo resolvido por `utils/api-assets.ts`).
 	function toAttachmentItem(attachment: RequesterAttachment): AttachmentListItem {
-		return {
-			key: attachment.id,
-			fileName: attachment.fileName,
-			mimeType: attachment.mimeType,
-			sizeBytes: attachment.sizeBytes,
-			downloadUrl: attachment.downloadUrl || null,
-			canDownload: attachment.canDownload
-		};
+		return toAttachmentListItem(attachment, attachment.id);
 	}
 
 	function formatSchedule(preferences: string[] | null): string {
