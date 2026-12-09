@@ -1,4 +1,47 @@
-﻿export type SlaPriority = 'low' | 'medium' | 'high' | 'critical';
+export const SLA_STAGES = [
+	'assignment',
+	'triage',
+	'mapping',
+	'development',
+	'homologation'
+] as const;
+
+export type SlaStageKey = (typeof SLA_STAGES)[number];
+
+export const SLA_TARGET_STAGES = ['assignment', 'triage', 'mapping', 'homologation'] as const;
+
+export type SlaTargetStageKey = (typeof SLA_TARGET_STAGES)[number];
+
+export const SLA_STAGE_LABELS: Record<SlaStageKey, string> = {
+	assignment: 'Distribuição/atribuição',
+	triage: 'Triagem',
+	mapping: 'Mapeamento',
+	development: 'Desenvolvimento',
+	homologation: 'Homologação'
+};
+
+export type SlaAssignmentContext = 'assignment_triage' | 'assignment_mapping';
+
+export const SLA_ASSIGNMENT_CONTEXTS = ['assignment_triage', 'assignment_mapping'] as const;
+
+export const SLA_ASSIGNMENT_CONTEXT_LABELS: Record<SlaAssignmentContext, string> = {
+	assignment_triage: 'Distribuição para triagem',
+	assignment_mapping: 'Distribuição para mapeamento'
+};
+
+export type SlaPolicyState = 'draft' | 'active' | 'superseded';
+
+export const SLA_POLICY_STATES = ['draft', 'active', 'superseded'] as const;
+
+export const SLA_POLICY_STATUS_LABELS: Record<SlaPolicyState, string> = {
+	draft: 'Rascunho',
+	active: 'Vigente',
+	superseded: 'Substituída'
+};
+
+export type SlaPolicyStatusFilter = 'all' | SlaPolicyState;
+
+export type SlaPriority = 'low' | 'medium' | 'high' | 'critical';
 
 export const SLA_PRIORITIES = ['low', 'medium', 'high', 'critical'] as const;
 
@@ -9,38 +52,117 @@ export const SLA_PRIORITY_LABELS: Record<SlaPriority, string> = {
 	critical: 'Crítica'
 };
 
-export type SlaAssignmentContext = 'triage' | 'mapping';
+export const SLA_PRIORITY_IDS = [1, 2, 3, 4] as const;
 
-export const SLA_ASSIGNMENT_CONTEXTS = ['triage', 'mapping'] as const;
+export type SlaPriorityId = (typeof SLA_PRIORITY_IDS)[number];
 
-export const SLA_ASSIGNMENT_CONTEXT_LABELS: Record<SlaAssignmentContext, string> = {
-	triage: 'Distribuição para triagem',
-	mapping: 'Distribuição para mapeamento'
+export interface SlaStagePolicy {
+	stageKey: SlaStageKey;
+	slaEnabled: boolean;
+}
+
+export interface SlaTarget {
+	stageKey: SlaTargetStageKey;
+	context: SlaAssignmentContext | null;
+	priorityId: number;
+	targetMinutes: number;
+}
+
+export interface SlaDevelopmentParams {
+	defaultHours: number;
+	minHours: number;
+	maxHours: number;
+}
+
+export interface SlaCalendarInterval {
+	weekday: number;
+	startTime: string;
+	endTime: string;
+}
+
+export type SlaHolidayScope = 'national' | 'state' | 'municipal';
+
+export const SLA_HOLIDAY_SCOPES = ['national', 'state', 'municipal'] as const;
+
+export const SLA_HOLIDAY_SCOPE_LABELS: Record<SlaHolidayScope, string> = {
+	national: 'Nacional',
+	state: 'Estadual',
+	municipal: 'Municipal'
 };
 
-export type SlaMatrixStage = 'triage' | 'mapping' | 'homologation';
+export interface SlaHoliday {
+	date: string;
+	scope: SlaHolidayScope;
+	scopeValue: string | null;
+	description: string;
+}
 
-export const SLA_MATRIX_STAGES = ['triage', 'mapping', 'homologation'] as const;
+export interface SlaCalendar {
+	timezone: string;
+	intervals: SlaCalendarInterval[];
+	holidays: SlaHoliday[];
+}
 
-export const SLA_STAGE_LABELS: Record<SlaMatrixStage | 'assignment' | 'development', string> = {
-	assignment: 'Distribuição/atribuição',
-	triage: 'Triagem',
-	mapping: 'Mapeamento',
-	homologation: 'Homologação',
-	development: 'Desenvolvimento'
-};
+export interface SlaConsumptionTrigger {
+	stageKey: SlaStageKey;
+	thresholdPercent: number;
+}
 
-export type SlaStageToggle = 'assignment' | SlaMatrixStage | 'development';
+export const SLA_CONSUMPTION_TRIGGER_DEFAULT_THRESHOLDS = [70, 90, 100] as const;
 
-export const SLA_STAGE_TOGGLES = [
-	'assignment',
-	'triage',
-	'mapping',
-	'homologation',
-	'development'
-] as const;
+export interface SlaPolicyVersionSummary {
+	versionId: number;
+	versionNumber: number;
+	state: SlaPolicyState;
+	justification: string;
+	createdBy: string;
+	createdAt: string;
+	activatedBy: string | null;
+	activatedAt: string | null;
+	effectiveFrom: string | null;
+	cutoverAt: string | null;
+}
 
-export type SlaStageEnabled = Record<SlaStageToggle, boolean>;
+export interface SlaPolicyVersionResponse extends SlaPolicyVersionSummary {
+	stages: SlaStagePolicy[];
+	targets: SlaTarget[];
+	development: SlaDevelopmentParams;
+	calendar: SlaCalendar;
+	consumptionTriggers: SlaConsumptionTrigger[];
+}
+
+export interface SlaPolicyActiveResponse extends SlaPolicyVersionResponse {
+	state: 'active';
+	activatedBy: string;
+	activatedAt: string;
+	effectiveFrom: string;
+	cutoverAt: string;
+}
+
+export interface CreateSlaPolicyVersionRequest {
+	justification: string;
+	stages: SlaStagePolicy[];
+	targets: SlaTarget[];
+	development: SlaDevelopmentParams;
+	calendar: SlaCalendar;
+	consumptionTriggers: SlaConsumptionTrigger[];
+}
+
+export interface SlaPolicyVersionListResponse {
+	data: SlaPolicyVersionSummary[];
+	page: number;
+	pageSize: number;
+	total: number;
+	totalPages: number;
+}
+
+export interface ListSlaPolicyVersionsQuery {
+	page?: number;
+	pageSize?: number;
+	state?: SlaPolicyState;
+}
+
+export type SlaStageEnabled = Record<SlaStageKey, boolean>;
 
 export type SlaMatrixValues = Record<SlaPriority, number>;
 
@@ -56,41 +178,10 @@ export interface SlaPolicyMatrix {
 	homologation: SlaMatrixValues;
 }
 
-export interface SlaDevelopmentParams {
-	defaultHours: number;
-	minHours: number;
-	maxHours: number;
-}
-
-export interface SlaCalendarInterval {
-	start: string;
-	end: string;
-}
-
-export type SlaHolidayScope = 'national' | 'state' | 'municipal';
-
-export interface SlaHoliday {
-	date: string;
-	scope: SlaHolidayScope;
-	description: string;
-}
-
-export interface SlaCalendar {
-	timezone: string;
-	businessIntervals: SlaCalendarInterval[];
-	holidays: SlaHoliday[];
-}
-
-export interface SlaConsumptionTrigger {
-	stage: SlaStageToggle;
-	thresholdPercent: number;
-}
-
-export type SlaPolicyStatus = 'draft' | 'active' | 'superseded';
-
-export interface SlaPolicyVersion {
+export interface SlaPolicyView {
 	id: string;
-	status: SlaPolicyStatus;
+	versionNumber: number;
+	status: SlaPolicyState;
 	effectiveAt?: string | null;
 	cutoffAt?: string | null;
 	createdAt?: string | null;
@@ -108,12 +199,27 @@ export interface SlaPolicyDraft {
 	slaEnabled: SlaStageEnabled;
 	matrix: SlaPolicyMatrix;
 	development: SlaDevelopmentParams;
+	calendar: SlaCalendar;
+	consumptionTriggers: SlaConsumptionTrigger[];
 }
 
-export interface CreateSlaPolicyVersionRequest extends SlaPolicyDraft {}
+export interface SlaPolicyHistoryQuery {
+	state?: SlaPolicyState;
+	page?: number;
+	pageSize?: number;
+}
+
+export interface SlaPolicyHistoryPage {
+	items: SlaPolicyVersionSummary[];
+	page: number;
+	pageSize: number;
+	total: number;
+	totalPages: number;
+}
 
 export type SlaPolicyLoadError = {
 	status?: number;
 	code?: string;
 	message: string;
+	fields?: Record<string, string>;
 };

@@ -1,11 +1,11 @@
-﻿import { dev } from '$app/environment';
+import { dev } from '$app/environment';
 
-// �snico ponto de ligar/desligar mocks. Em produ��ǜo `dev` Ǹ constante `false`
-// e as branches dos *.api.ts sǜo eliminadas do bundle (DCE).
+// Único ponto de ligar/desligar mocks. Em produção `dev` é constante `false`
+// e as branches dos *.api.ts são eliminadas do bundle (DCE).
 export const MOCKS_ENABLED = true;
 
-// Toggle por dom��nio �?" desligar tudo via MOCKS_ENABLED; novos dom��nios entram aqui.
-// A anota��ǜo expl��cita mantǸm `MOCK_DOMAINS && MOCK_DOMAINS.<dom��nio>`
+// Toggle por domínio — desligar tudo via MOCKS_ENABLED; novos domínios entram aqui.
+// A anotação explícita mantém `MOCK_DOMAINS && MOCK_DOMAINS.<domínio>`
 // compilando mesmo com `MOCKS_ENABLED = false` (sem ela o tipo colapsa
 // para `false` e os acessos viram `never`, quebrando o `check`).
 type MockDomains = {

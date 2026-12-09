@@ -1,28 +1,92 @@
-﻿import { apiClient } from '$lib/api/client';
+import { apiClient } from '$lib/api/client';
 import { MOCK_DOMAINS } from '$lib/mocks';
-import type { CreateSlaPolicyVersionRequest, SlaPolicyVersion } from '$lib/types/sla-policy';
+import type {
+	CreateSlaPolicyVersionRequest,
+	ListSlaPolicyVersionsQuery,
+	SlaPolicyActiveResponse,
+	SlaPolicyVersionListResponse,
+	SlaPolicyVersionResponse
+} from '$lib/types/sla-policy';
 
 const SLA_POLICY_PATH = '/sla-policy';
+const SLA_VERSIONS_PATH = '/sla-policy/versions';
 
-export async function fetchSlaPolicy(fetchImpl?: typeof fetch): Promise<SlaPolicyVersion> {
+function buildHistoryQuery(query: ListSlaPolicyVersionsQuery): string {
+	const params = new URLSearchParams();
+
+	if (query.state) params.set('state', query.state);
+	if (query.page !== undefined) params.set('page', String(query.page));
+	if (query.pageSize !== undefined) params.set('pageSize', String(query.pageSize));
+
+	const queryString = params.toString();
+	return queryString ? `${SLA_VERSIONS_PATH}?${queryString}` : SLA_VERSIONS_PATH;
+}
+
+export async function fetchSlaPolicy(fetchImpl?: typeof fetch): Promise<SlaPolicyActiveResponse> {
 	if (import.meta.env.DEV && MOCK_DOMAINS && MOCK_DOMAINS.slaPolicy) {
 		const { fetchSlaPolicyMock } = await import('$lib/mocks/sla-policy.mock');
 		return fetchSlaPolicyMock();
 	}
 
-	return apiClient<SlaPolicyVersion>(SLA_POLICY_PATH, {}, fetchImpl);
+	return apiClient<SlaPolicyActiveResponse>(SLA_POLICY_PATH, {}, fetchImpl);
+}
+
+export async function listSlaPolicyVersions(
+	query: ListSlaPolicyVersionsQuery,
+	fetchImpl?: typeof fetch
+): Promise<SlaPolicyVersionListResponse> {
+	if (import.meta.env.DEV && MOCK_DOMAINS && MOCK_DOMAINS.slaPolicy) {
+		const { listSlaPolicyVersionsMock } = await import('$lib/mocks/sla-policy.mock');
+		return listSlaPolicyVersionsMock(query);
+	}
+
+	return apiClient<SlaPolicyVersionListResponse>(buildHistoryQuery(query), {}, fetchImpl);
+}
+
+export async function getSlaPolicyVersion(
+	id: string,
+	fetchImpl?: typeof fetch
+): Promise<SlaPolicyVersionResponse> {
+	if (import.meta.env.DEV && MOCK_DOMAINS && MOCK_DOMAINS.slaPolicy) {
+		const { getSlaPolicyVersionMock } = await import('$lib/mocks/sla-policy.mock');
+		return getSlaPolicyVersionMock(id);
+	}
+
+	return apiClient<SlaPolicyVersionResponse>(
+		`${SLA_VERSIONS_PATH}/${encodeURIComponent(id)}`,
+		{},
+		fetchImpl
+	);
 }
 
 export async function createSlaPolicyVersion(
-	payload: CreateSlaPolicyVersionRequest
-): Promise<SlaPolicyVersion> {
+	payload: CreateSlaPolicyVersionRequest,
+	fetchImpl?: typeof fetch
+): Promise<SlaPolicyVersionResponse> {
 	if (import.meta.env.DEV && MOCK_DOMAINS && MOCK_DOMAINS.slaPolicy) {
 		const { createSlaPolicyVersionMock } = await import('$lib/mocks/sla-policy.mock');
 		return createSlaPolicyVersionMock(payload);
 	}
 
-	return apiClient<SlaPolicyVersion>(`${SLA_POLICY_PATH}/versions`, {
-		method: 'POST',
-		body: JSON.stringify(payload)
-	});
+	return apiClient<SlaPolicyVersionResponse>(
+		SLA_VERSIONS_PATH,
+		{ method: 'POST', body: JSON.stringify(payload) },
+		fetchImpl
+	);
+}
+
+export async function activateSlaPolicyVersion(
+	id: string,
+	fetchImpl?: typeof fetch
+): Promise<SlaPolicyActiveResponse> {
+	if (import.meta.env.DEV && MOCK_DOMAINS && MOCK_DOMAINS.slaPolicy) {
+		const { activateSlaPolicyVersionMock } = await import('$lib/mocks/sla-policy.mock');
+		return activateSlaPolicyVersionMock(id);
+	}
+
+	return apiClient<SlaPolicyActiveResponse>(
+		`${SLA_VERSIONS_PATH}/${encodeURIComponent(id)}/activate`,
+		{ method: 'POST' },
+		fetchImpl
+	);
 }

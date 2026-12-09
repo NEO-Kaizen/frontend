@@ -1,12 +1,12 @@
-﻿import type {
-	SlaAssignmentMatrix,
-	SlaCalendar,
+import type {
 	SlaConsumptionTrigger,
 	SlaDevelopmentParams,
+	SlaCalendar,
+	SlaAssignmentMatrix,
 	SlaMatrixValues,
 	SlaPolicyDraft,
 	SlaPolicyMatrix,
-	SlaPolicyVersion,
+	SlaPolicyView,
 	SlaStageEnabled
 } from '$lib/types/sla-policy';
 
@@ -20,7 +20,7 @@ function matrixValues(defaultHours: number): SlaMatrixValues {
 }
 
 function triageMatrix(): SlaMatrixValues {
-	return { critical: 16, high: 16, medium: 16, low: 16 };
+	return { critical: 8, high: 16, medium: 24, low: 40 };
 }
 
 function mappingMatrix(): SlaMatrixValues {
@@ -28,13 +28,13 @@ function mappingMatrix(): SlaMatrixValues {
 }
 
 function homologationMatrix(): SlaMatrixValues {
-	return { critical: 24, high: 40, medium: 56, low: 80 };
+	return triageMatrix();
 }
 
 function assignmentMatrix(): SlaAssignmentMatrix {
 	return {
-		triage: { critical: 4, high: 4, medium: 4, low: 4 },
-		mapping: { critical: 4, high: 4, medium: 4, low: 4 }
+		triage: matrixValues(4),
+		mapping: matrixValues(4)
 	};
 }
 
@@ -42,8 +42,8 @@ export const DEFAULT_SLA_STAGE_ENABLED: SlaStageEnabled = {
 	assignment: true,
 	triage: true,
 	mapping: true,
-	homologation: true,
-	development: true
+	development: true,
+	homologation: true
 };
 
 export const DEFAULT_SLA_DEVELOPMENT_PARAMS: SlaDevelopmentParams = {
@@ -61,33 +61,34 @@ export const DEFAULT_SLA_MATRIX: SlaPolicyMatrix = {
 
 export const DEFAULT_SLA_CALENDAR: SlaCalendar = {
 	timezone: 'America/Sao_Paulo',
-	businessIntervals: [
-		{ start: '09:00', end: '12:00' },
-		{ start: '13:00', end: '18:00' }
-	],
+	intervals: [1, 2, 3, 4, 5].flatMap((weekday) => [
+		{ weekday, startTime: '09:00', endTime: '12:00' },
+		{ weekday, startTime: '13:00', endTime: '18:00' }
+	]),
 	holidays: []
 };
 
 export const DEFAULT_SLA_CONSUMPTION_TRIGGERS: SlaConsumptionTrigger[] = [
-	{ stage: 'assignment', thresholdPercent: 70 },
-	{ stage: 'assignment', thresholdPercent: 90 },
-	{ stage: 'assignment', thresholdPercent: 100 },
-	{ stage: 'triage', thresholdPercent: 70 },
-	{ stage: 'triage', thresholdPercent: 90 },
-	{ stage: 'triage', thresholdPercent: 100 },
-	{ stage: 'mapping', thresholdPercent: 70 },
-	{ stage: 'mapping', thresholdPercent: 90 },
-	{ stage: 'mapping', thresholdPercent: 100 },
-	{ stage: 'homologation', thresholdPercent: 70 },
-	{ stage: 'homologation', thresholdPercent: 90 },
-	{ stage: 'homologation', thresholdPercent: 100 },
-	{ stage: 'development', thresholdPercent: 70 },
-	{ stage: 'development', thresholdPercent: 90 },
-	{ stage: 'development', thresholdPercent: 100 }
+	{ stageKey: 'assignment', thresholdPercent: 70 },
+	{ stageKey: 'assignment', thresholdPercent: 90 },
+	{ stageKey: 'assignment', thresholdPercent: 100 },
+	{ stageKey: 'triage', thresholdPercent: 70 },
+	{ stageKey: 'triage', thresholdPercent: 90 },
+	{ stageKey: 'triage', thresholdPercent: 100 },
+	{ stageKey: 'mapping', thresholdPercent: 70 },
+	{ stageKey: 'mapping', thresholdPercent: 90 },
+	{ stageKey: 'mapping', thresholdPercent: 100 },
+	{ stageKey: 'homologation', thresholdPercent: 70 },
+	{ stageKey: 'homologation', thresholdPercent: 90 },
+	{ stageKey: 'homologation', thresholdPercent: 100 },
+	{ stageKey: 'development', thresholdPercent: 70 },
+	{ stageKey: 'development', thresholdPercent: 90 },
+	{ stageKey: 'development', thresholdPercent: 100 }
 ];
 
-export const DEFAULT_SLA_POLICY_VERSION: SlaPolicyVersion = {
+export const DEFAULT_SLA_POLICY_VIEW: SlaPolicyView = {
 	id: 'default',
+	versionNumber: 1,
 	status: 'active',
 	effectiveAt: null,
 	cutoffAt: null,
@@ -101,11 +102,13 @@ export const DEFAULT_SLA_POLICY_VERSION: SlaPolicyVersion = {
 	consumptionTriggers: structuredClone(DEFAULT_SLA_CONSUMPTION_TRIGGERS)
 };
 
-export function toSlaPolicyDraft(version: SlaPolicyVersion): SlaPolicyDraft {
+export function toSlaPolicyDraft(version: SlaPolicyView): SlaPolicyDraft {
 	return {
 		justification: '',
 		slaEnabled: structuredClone(version.slaEnabled),
 		matrix: structuredClone(version.matrix),
-		development: structuredClone(version.development)
+		development: structuredClone(version.development),
+		calendar: structuredClone(version.calendar),
+		consumptionTriggers: structuredClone(version.consumptionTriggers)
 	};
 }

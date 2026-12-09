@@ -1,12 +1,15 @@
-﻿import { fetchSlaPolicy, createSlaPolicyVersion } from '$lib/api/sla-policy.api';
 import {
-	toSlaPolicyDraft,
-	DEFAULT_SLA_DEVELOPMENT_PARAMS,
-	DEFAULT_SLA_MATRIX,
-	DEFAULT_SLA_STAGE_ENABLED
-} from '$lib/config/sla-policy.defaults';
+	fetchSlaPolicy,
+	createSlaPolicyVersion,
+	listSlaPolicyVersions,
+	getSlaPolicyVersion,
+	activateSlaPolicyVersion as requestActivateSlaPolicyVersion
+} from '$lib/api/sla-policy.api';
+import { toSlaPolicyDraft, DEFAULT_SLA_POLICY_VIEW } from '$lib/config/sla-policy.defaults';
 import { ApiError, type Result } from '$lib/types/result';
 import {
+	isValidSlaCalendar,
+	isValidSlaConsumptionTriggers,
 	isValidSlaDevelopmentParams,
 	isValidSlaJustification,
 	isValidSlaMatrix,
@@ -14,13 +17,91 @@ import {
 } from '$lib/utils/validations';
 import type {
 	CreateSlaPolicyVersionRequest,
+	ListSlaPolicyVersionsQuery,
+	SlaAssignmentContext,
+	SlaCalendar,
+	SlaConsumptionTrigger,
+	SlaHoliday,
+	SlaHolidayScope,
+	SlaMatrixValues,
+	SlaPolicyActiveResponse,
 	SlaPolicyDraft,
+	SlaPolicyHistoryPage,
+	SlaPolicyHistoryQuery,
 	SlaPolicyLoadError,
-	SlaPolicyVersion
+	SlaPolicyState,
+	SlaPolicyVersionListResponse,
+	SlaPolicyVersionResponse,
+	SlaPolicyView,
+	SlaPriorityId,
+	SlaStageKey,
+	SlaStagePolicy,
+	SlaTarget,
+	SlaTargetStageKey
 } from '$lib/types/sla-policy';
+
+const DEFAULT_PAGE_SIZE = 20;
+const ZERO_MATRIX: SlaMatrixValues = { low: 0, medium: 0, high: 0, critical: 0 };
+
+const PRIORITY_BY_ID: Record<SlaPriorityId, keyof SlaMatrixValues> = {
+	1: 'low',
+	2: 'medium',
+	3: 'high',
+	4: 'critical'
+};
+
+const ID_BY_PRIORITY: Record<keyof SlaMatrixValues, SlaPriorityId> = {
+	low: 1,
+	medium: 2,
+	high: 3,
+	critical: 4
+};
+
+const ASSIGNMENT_CONTEXT_BY_MATRIX_KEY: Record<'triage' | 'mapping', SlaAssignmentContext> = {
+	triage: 'assignment_triage',
+	mapping: 'assignment_mapping'
+};
 
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === 'object' && value !== null;
+}
+
+function isPositiveInt(value: unknown): value is number {
+	return typeof value === 'number' && Number.isInteger(value) && value > 0;
+}
+
+function isNullableString(value: unknown): value is string | null {
+	return value === null || typeof value === 'string';
+}
+
+function isState(value: unknown): value is SlaPolicyState {
+	return value === 'draft' || value === 'active' || value === 'superseded';
+}
+
+function isStageKey(value: unknown): value is SlaStageKey {
+	return (
+		value === 'assignment' ||
+		value === 'triage' ||
+		value === 'mapping' ||
+		value === 'development' ||
+		value === 'homologation'
+	);
+}
+
+function isTargetStageKey(value: unknown): value is SlaTargetStageKey {
+	return isStageKey(value) && value !== 'development';
+}
+
+function isAssignmentContext(value: unknown): value is SlaAssignmentContext {
+	return value === 'assignment_triage' || value === 'assignment_mapping';
+}
+
+function isPriorityId(value: unknown): value is SlaPriorityId {
+	return value === 1 || value === 2 || value === 3 || value === 4;
+}
+
+function isHolidayScope(value: unknown): value is SlaHolidayScope {
+	return value === 'national' || value === 'state' || value === 'municipal';
 }
 
 function toFriendlyLoadError(error: unknown): SlaPolicyLoadError {
@@ -39,29 +120,60 @@ function toFriendlyLoadError(error: unknown): SlaPolicyLoadError {
 				message: 'Nenhuma versão vigente da política de SLA foi encontrada.'
 			};
 		}
-		return {
-			status: error.status,
-			code: error.code,
-			message: error.message || 'Não foi possível carregar a política de SLA.'
-		};
 	}
 	return { message: 'Não foi possível carregar a política de SLA.' };
 }
 
-function toFriendlySaveError(error: unknown): {
-	status?: number;
-	code?: string;
-	message: string;
-	fields?: Record<string, string>;
-} {
+function toFriendlyHistoryError(error: unknown): SlaPolicyLoadError {
+	if (error instanceof ApiError && error.status === 403) {
+		return {
+			status: 403,
+			code: error.code,
+			message: 'Você não tem permissão para visualizar o histórico da política de SLA.'
+		};
+	}
+	return { message: 'Não foi possível carregar o histórico da política de SLA.' };
+}
+
+function toFriendlyActionError(error: unknown, fallbackMessage: string): SlaPolicyLoadError {
+	if (error instanceof ApiError) {
+		if (error.status === 403) {
+			return {
+				status: 403,
+				code: error.code,
+				message: 'Você não tem permissão para ativar a política de SLA.'
+			};
+		}
+		if (error.status === 404) {
+			return {
+				status: 404,
+				code: error.code,
+				message: 'A versão selecionada não foi encontrada.'
+			};
+		}
+		if (error.status === 409) {
+			const message =
+				error.code === 'sla_policy_version_already_active'
+					? 'Essa versão já está vigente.'
+					: error.code === 'sla_policy_version_immutable'
+						? 'Essa versão foi substituída e não pode ser ativada.'
+						: 'Não foi possível ativar a versão. Recarregue a página e tente novamente.';
+			return { status: 409, code: error.code, message };
+		}
+	}
+	return { message: fallbackMessage };
+}
+
+function toFriendlySaveError(error: unknown): SlaPolicyLoadError {
 	if (error instanceof ApiError) {
 		if (error.status === 409) {
-			return {
-				status: 409,
-				code: error.code,
-				message:
-					error.message || 'A política de SLA foi alterada. Recarregue a página e tente novamente.'
-			};
+			const message =
+				error.code === 'sla_enabled_target_conflict'
+					? 'Há metas ativas em etapas desabilitadas. Revise a matriz antes de salvar.'
+					: error.code === 'sla_policy_version_conflict'
+						? 'Outra versão foi criada ao mesmo tempo. Recarregue a página e tente novamente.'
+						: 'Não foi possível salvar a versão por conflito com a política vigente.';
+			return { status: 409, code: error.code, message };
 		}
 		if (error.status === 400) {
 			const raw = (error as ApiError & { fields?: unknown }).fields;
@@ -73,150 +185,431 @@ function toFriendlySaveError(error: unknown): {
 			return {
 				status: 400,
 				code: error.code,
-				message: error.message || 'Revise os campos da política de SLA.',
+				message: 'Revise os campos destacados e tente novamente.',
 				fields
 			};
 		}
-		return {
-			status: error.status,
-			code: error.code,
-			message: error.message || 'Não foi possível salvar a política de SLA.'
-		};
 	}
 	return { message: 'Não foi possível conectar ao servidor.' };
 }
 
-function sanitizeMatrixValues(
-	value: unknown,
-	fallback: Record<'low' | 'medium' | 'high' | 'critical', number>
-) {
-	const source = isRecord(value) ? value : {};
-	const read = (k: 'low' | 'medium' | 'high' | 'critical') => {
-		const n = source[k];
-		if (typeof n === 'number' && Number.isFinite(n) && n >= 0) return n;
-		return fallback[k];
-	};
+function parseDevelopment(raw: unknown): SlaPolicyDraft['development'] | null {
+	if (!isRecord(raw)) return null;
+	const { defaultHours, minHours, maxHours } = raw;
+	if (!isPositiveInt(defaultHours) || !isPositiveInt(minHours) || !isPositiveInt(maxHours)) {
+		return null;
+	}
+	return { defaultHours, minHours, maxHours };
+}
+
+function parseCalendar(raw: unknown): SlaCalendar | null {
+	if (!isValidSlaCalendar(raw) || !isRecord(raw)) return null;
+	if (!Array.isArray(raw.intervals) || !Array.isArray(raw.holidays)) return null;
+
+	const intervals: SlaCalendar['intervals'] = [];
+	for (const item of raw.intervals) {
+		if (!isRecord(item)) return null;
+		const { weekday, startTime, endTime } = item;
+		if (
+			typeof weekday !== 'number' ||
+			typeof startTime !== 'string' ||
+			typeof endTime !== 'string'
+		) {
+			return null;
+		}
+		intervals.push({ weekday, startTime, endTime });
+	}
+
+	const holidays: SlaHoliday[] = [];
+	for (const item of raw.holidays) {
+		if (!isRecord(item)) return null;
+		const { date, scope, scopeValue, description } = item;
+		if (
+			typeof date !== 'string' ||
+			!isHolidayScope(scope) ||
+			!isNullableString(scopeValue) ||
+			typeof description !== 'string'
+		) {
+			return null;
+		}
+		holidays.push({ date, scope, scopeValue, description });
+	}
+
+	return { timezone: raw.timezone as string, intervals, holidays };
+}
+
+function parseTriggers(raw: unknown): SlaConsumptionTrigger[] | null {
+	if (!isValidSlaConsumptionTriggers(raw)) return null;
+	return (raw as SlaConsumptionTrigger[]).map((trigger) => ({
+		stageKey: trigger.stageKey,
+		thresholdPercent: trigger.thresholdPercent
+	}));
+}
+
+function parseStages(raw: unknown): SlaStagePolicy[] | null {
+	if (!Array.isArray(raw) || raw.length !== 5) return null;
+	const stages: SlaStagePolicy[] = [];
+	const seen = new Set<SlaStageKey>();
+	for (const item of raw) {
+		if (!isRecord(item) || !isStageKey(item.stageKey) || typeof item.slaEnabled !== 'boolean') {
+			return null;
+		}
+		if (seen.has(item.stageKey)) return null;
+		seen.add(item.stageKey);
+		stages.push({ stageKey: item.stageKey, slaEnabled: item.slaEnabled });
+	}
+	for (const stage of ['assignment', 'triage', 'mapping', 'development', 'homologation'] as const) {
+		if (!seen.has(stage)) return null;
+	}
+	return stages;
+}
+
+function parseTargets(raw: unknown, stages: SlaStagePolicy[]): SlaTarget[] | null {
+	if (!Array.isArray(raw)) return null;
+	const targets: SlaTarget[] = [];
+	const seen = new Set<string>();
+
+	for (const item of raw) {
+		if (!isRecord(item)) return null;
+		const { stageKey, priorityId, targetMinutes } = item;
+		if (!isTargetStageKey(stageKey) || !isPriorityId(priorityId) || !isPositiveInt(targetMinutes)) {
+			return null;
+		}
+		const context = item.context;
+		const validContext = isAssignmentContext(context) ? context : null;
+		if (stageKey === 'assignment' ? !isAssignmentContext(context) : context !== null) {
+			return null;
+		}
+		const key = `${stageKey}-${validContext ?? 'null'}-${priorityId}`;
+		if (seen.has(key)) return null;
+		seen.add(key);
+		targets.push({ stageKey, context: validContext, priorityId, targetMinutes });
+	}
+
+	for (const stage of stages) {
+		if (!stage.slaEnabled || !isTargetStageKey(stage.stageKey)) continue;
+		const contexts: readonly (SlaAssignmentContext | null)[] =
+			stage.stageKey === 'assignment' ? ['assignment_triage', 'assignment_mapping'] : [null];
+		for (const context of contexts) {
+			for (const priorityId of [1, 2, 3, 4] as const) {
+				if (!seen.has(`${stage.stageKey}-${context ?? 'null'}-${priorityId}`)) return null;
+			}
+		}
+	}
+
+	return targets;
+}
+
+function parseVersion(raw: unknown): SlaPolicyVersionResponse | null {
+	if (!isRecord(raw)) return null;
+	const {
+		versionId,
+		versionNumber,
+		state,
+		justification,
+		createdBy,
+		createdAt,
+		activatedBy,
+		activatedAt,
+		effectiveFrom,
+		cutoverAt
+	} = raw;
+
+	if (
+		!isPositiveInt(versionId) ||
+		!isPositiveInt(versionNumber) ||
+		!isState(state) ||
+		typeof justification !== 'string' ||
+		typeof createdBy !== 'string' ||
+		typeof createdAt !== 'string' ||
+		!isNullableString(activatedBy) ||
+		!isNullableString(activatedAt) ||
+		!isNullableString(effectiveFrom) ||
+		!isNullableString(cutoverAt)
+	) {
+		return null;
+	}
+
+	const stages = parseStages(raw.stages);
+	const development = parseDevelopment(raw.development);
+	const calendar = parseCalendar(raw.calendar);
+	const consumptionTriggers = parseTriggers(raw.consumptionTriggers);
+	if (!stages || !development || !calendar || !consumptionTriggers) return null;
+
+	const targets = parseTargets(raw.targets, stages);
+	if (!targets) return null;
+
 	return {
-		critical: read('critical'),
-		high: read('high'),
-		medium: read('medium'),
-		low: read('low')
+		versionId,
+		versionNumber,
+		state,
+		justification,
+		createdBy,
+		createdAt,
+		activatedBy,
+		activatedAt,
+		effectiveFrom,
+		cutoverAt,
+		stages,
+		targets,
+		development,
+		calendar,
+		consumptionTriggers
 	};
 }
 
-function sanitizeSlaPolicyVersion(raw: unknown): SlaPolicyVersion | null {
+function parseListResponse(raw: unknown): SlaPolicyVersionListResponse | null {
 	if (!isRecord(raw)) return null;
-	const source = raw;
-	const matrixRaw = isRecord(source.matrix) ? source.matrix : {};
-	const assignmentRaw = isRecord(matrixRaw.assignment) ? matrixRaw.assignment : {};
-	const devRaw = isRecord(source.development) ? source.development : {};
-	const enabledRaw = isRecord(source.slaEnabled) ? source.slaEnabled : {};
+	const { data, page, pageSize, total, totalPages } = raw;
+	if (
+		!Array.isArray(data) ||
+		!isPositiveInt(page) ||
+		!isPositiveInt(pageSize) ||
+		typeof total !== 'number' ||
+		total < 0 ||
+		typeof totalPages !== 'number' ||
+		totalPages < 0
+	) {
+		return null;
+	}
 
-	const matrix = {
+	const items: SlaPolicyVersionListResponse['data'] = [];
+	for (const item of data) {
+		if (!isRecord(item)) return null;
+		const {
+			versionId,
+			versionNumber,
+			state,
+			justification,
+			createdBy,
+			createdAt,
+			activatedBy,
+			activatedAt,
+			effectiveFrom,
+			cutoverAt
+		} = item;
+		if (
+			!isPositiveInt(versionId) ||
+			!isPositiveInt(versionNumber) ||
+			!isState(state) ||
+			typeof justification !== 'string' ||
+			typeof createdBy !== 'string' ||
+			typeof createdAt !== 'string' ||
+			!isNullableString(activatedBy) ||
+			!isNullableString(activatedAt) ||
+			!isNullableString(effectiveFrom) ||
+			!isNullableString(cutoverAt)
+		) {
+			return null;
+		}
+		items.push({
+			versionId,
+			versionNumber,
+			state,
+			justification,
+			createdBy,
+			createdAt,
+			activatedBy,
+			activatedAt,
+			effectiveFrom,
+			cutoverAt
+		});
+	}
+
+	return { data: items, page, pageSize, total, totalPages };
+}
+
+function toView(response: SlaPolicyVersionResponse): SlaPolicyView {
+	const matrix: SlaPolicyView['matrix'] = {
 		assignment: {
-			triage: sanitizeMatrixValues(assignmentRaw.triage, DEFAULT_SLA_MATRIX.assignment.triage),
-			mapping: sanitizeMatrixValues(assignmentRaw.mapping, DEFAULT_SLA_MATRIX.assignment.mapping)
+			triage: { ...ZERO_MATRIX },
+			mapping: { ...ZERO_MATRIX }
 		},
-		triage: sanitizeMatrixValues(matrixRaw.triage, DEFAULT_SLA_MATRIX.triage),
-		mapping: sanitizeMatrixValues(matrixRaw.mapping, DEFAULT_SLA_MATRIX.mapping),
-		homologation: sanitizeMatrixValues(matrixRaw.homologation, DEFAULT_SLA_MATRIX.homologation)
+		triage: { ...ZERO_MATRIX },
+		mapping: { ...ZERO_MATRIX },
+		homologation: { ...ZERO_MATRIX }
 	};
+	const slaEnabled = Object.fromEntries(
+		response.stages.map((stage) => [stage.stageKey, stage.slaEnabled])
+	) as SlaPolicyView['slaEnabled'];
 
-	const development = {
-		defaultHours:
-			typeof devRaw.defaultHours === 'number'
-				? devRaw.defaultHours
-				: DEFAULT_SLA_DEVELOPMENT_PARAMS.defaultHours,
-		minHours:
-			typeof devRaw.minHours === 'number'
-				? devRaw.minHours
-				: DEFAULT_SLA_DEVELOPMENT_PARAMS.minHours,
-		maxHours:
-			typeof devRaw.maxHours === 'number'
-				? devRaw.maxHours
-				: DEFAULT_SLA_DEVELOPMENT_PARAMS.maxHours
-	};
-
-	const slaEnabled = {
-		assignment:
-			typeof enabledRaw.assignment === 'boolean'
-				? enabledRaw.assignment
-				: DEFAULT_SLA_STAGE_ENABLED.assignment,
-		triage:
-			typeof enabledRaw.triage === 'boolean' ? enabledRaw.triage : DEFAULT_SLA_STAGE_ENABLED.triage,
-		mapping:
-			typeof enabledRaw.mapping === 'boolean'
-				? enabledRaw.mapping
-				: DEFAULT_SLA_STAGE_ENABLED.mapping,
-		homologation:
-			typeof enabledRaw.homologation === 'boolean'
-				? enabledRaw.homologation
-				: DEFAULT_SLA_STAGE_ENABLED.homologation,
-		development:
-			typeof enabledRaw.development === 'boolean'
-				? enabledRaw.development
-				: DEFAULT_SLA_STAGE_ENABLED.development
-	};
-
-	const calendarRaw = isRecord(source.calendar) ? source.calendar : {};
-	const intervalsRaw = Array.isArray(calendarRaw.businessIntervals)
-		? calendarRaw.businessIntervals
-		: [];
-	const holidaysRaw = Array.isArray(calendarRaw.holidays) ? calendarRaw.holidays : [];
-	const triggersRaw = Array.isArray(source.consumptionTriggers) ? source.consumptionTriggers : [];
+	for (const target of response.targets) {
+		const priority = PRIORITY_BY_ID[target.priorityId as SlaPriorityId];
+		if (!priority) continue;
+		const hours = target.targetMinutes / 60;
+		if (target.stageKey === 'assignment') {
+			const context =
+				target.context === 'assignment_triage'
+					? 'triage'
+					: target.context === 'assignment_mapping'
+						? 'mapping'
+						: null;
+			if (context) matrix.assignment[context][priority] = hours;
+		} else {
+			matrix[target.stageKey][priority] = hours;
+		}
+	}
 
 	return {
-		id: typeof source.id === 'string' ? source.id : 'unknown',
-		status: source.status === 'draft' || source.status === 'superseded' ? source.status : 'active',
-		effectiveAt: typeof source.effectiveAt === 'string' ? source.effectiveAt : null,
-		cutoffAt: typeof source.cutoffAt === 'string' ? source.cutoffAt : null,
-		createdAt: typeof source.createdAt === 'string' ? source.createdAt : null,
-		createdBy: typeof source.createdBy === 'string' ? source.createdBy : null,
-		justification: typeof source.justification === 'string' ? source.justification : null,
+		id: String(response.versionId),
+		versionNumber: response.versionNumber,
+		status: response.state,
+		effectiveAt: response.effectiveFrom,
+		cutoffAt: response.cutoverAt,
+		createdAt: response.createdAt,
+		createdBy: response.createdBy,
+		justification: response.justification,
 		slaEnabled,
 		matrix,
-		development,
-		calendar: {
-			timezone:
-				typeof calendarRaw.timezone === 'string' ? calendarRaw.timezone : 'America/Sao_Paulo',
-			businessIntervals: intervalsRaw
-				.filter(isRecord)
-				.map((i) => ({ start: String(i.start ?? ''), end: String(i.end ?? '') }))
-				.filter((i) => i.start && i.end),
-			holidays: holidaysRaw
-				.filter(isRecord)
-				.map((h) => ({
-					date: String(h.date ?? ''),
-					scope: (h.scope === 'state' || h.scope === 'municipal' ? h.scope : 'national') as
-						'national' | 'state' | 'municipal',
-					description: String(h.description ?? '')
-				}))
-				.filter((h) => h.date)
-		},
-		consumptionTriggers: triggersRaw
-			.filter(isRecord)
-			.map((t) => ({
-				stage: (
-					['assignment', 'triage', 'mapping', 'homologation', 'development'] as const
-				).includes(t.stage as any)
-					? (t.stage as any)
-					: 'triage',
-				thresholdPercent: typeof t.thresholdPercent === 'number' ? t.thresholdPercent : 0
-			}))
-			.filter((t) => t.thresholdPercent > 0)
+		development: response.development,
+		calendar: response.calendar,
+		consumptionTriggers: response.consumptionTriggers
 	};
+}
+
+function normalizeDraftForSave(payload: SlaPolicyDraft): SlaPolicyDraft {
+	const draft = structuredClone(payload);
+	if (!draft.slaEnabled.assignment) {
+		draft.matrix.assignment.triage = { ...ZERO_MATRIX };
+		draft.matrix.assignment.mapping = { ...ZERO_MATRIX };
+	}
+	for (const stage of ['triage', 'mapping', 'homologation'] as const) {
+		if (!draft.slaEnabled[stage]) draft.matrix[stage] = { ...ZERO_MATRIX };
+	}
+	draft.consumptionTriggers = draft.consumptionTriggers.filter(
+		(trigger) => draft.slaEnabled[trigger.stageKey]
+	);
+	draft.justification = draft.justification.trim();
+	return draft;
+}
+
+function toCreateRequest(draft: SlaPolicyDraft): CreateSlaPolicyVersionRequest {
+	const normalized = normalizeDraftForSave(draft);
+	const stages: SlaStagePolicy[] = (
+		['assignment', 'triage', 'mapping', 'development', 'homologation'] as const
+	).map((stageKey) => ({ stageKey, slaEnabled: normalized.slaEnabled[stageKey] }));
+
+	const targets: SlaTarget[] = [];
+	for (const contextKey of ['triage', 'mapping'] as const) {
+		if (!normalized.slaEnabled.assignment) break;
+		for (const priority of Object.keys(
+			normalized.matrix.assignment[contextKey]
+		) as (keyof SlaMatrixValues)[]) {
+			const hours = normalized.matrix.assignment[contextKey][priority];
+			if (hours <= 0) continue;
+			targets.push({
+				stageKey: 'assignment',
+				context: ASSIGNMENT_CONTEXT_BY_MATRIX_KEY[contextKey],
+				priorityId: ID_BY_PRIORITY[priority],
+				targetMinutes: Math.round(hours * 60)
+			});
+		}
+	}
+	for (const stageKey of ['triage', 'mapping', 'homologation'] as const) {
+		if (!normalized.slaEnabled[stageKey]) continue;
+		for (const priority of Object.keys(normalized.matrix[stageKey]) as (keyof SlaMatrixValues)[]) {
+			const hours = normalized.matrix[stageKey][priority];
+			if (hours <= 0) continue;
+			targets.push({
+				stageKey,
+				context: null,
+				priorityId: ID_BY_PRIORITY[priority],
+				targetMinutes: Math.round(hours * 60)
+			});
+		}
+	}
+
+	return {
+		justification: normalized.justification,
+		stages,
+		targets,
+		development: normalized.development,
+		calendar: normalized.calendar,
+		consumptionTriggers: normalized.consumptionTriggers.map((trigger) => ({
+			stageKey: trigger.stageKey,
+			thresholdPercent: trigger.thresholdPercent
+		}))
+	};
+}
+
+function invalidResponse(message: string): Result<never> {
+	console.warn(`[sla-policy] ${message}`);
+	return { ok: false, error: { message } };
 }
 
 export async function loadSlaPolicyStrict(
 	fetchImpl?: typeof fetch
-): Promise<Result<SlaPolicyVersion>> {
+): Promise<Result<SlaPolicyView>> {
 	try {
-		const data = sanitizeSlaPolicyVersion(await fetchSlaPolicy(fetchImpl));
-		if (!data) return { ok: false, error: { message: 'Resposta inválida da política de SLA.' } };
-		return { ok: true, data };
+		const raw = await fetchSlaPolicy(fetchImpl);
+		const parsed = parseVersion(raw as SlaPolicyActiveResponse);
+		if (!parsed) return invalidResponse('Resposta inválida da política de SLA.');
+		if (parsed.state !== 'active') return invalidResponse('A política retornada não está vigente.');
+		return { ok: true, data: toView(parsed) };
 	} catch (error) {
 		console.warn('[sla-policy] Falha ao carregar política de SLA.', error);
 		return { ok: false, error: toFriendlyLoadError(error) };
+	}
+}
+
+export async function loadSlaPolicyHistory(
+	query: SlaPolicyHistoryQuery = {},
+	fetchImpl?: typeof fetch
+): Promise<Result<SlaPolicyHistoryPage>> {
+	try {
+		const apiQuery: ListSlaPolicyVersionsQuery = {
+			page: query.page ?? 1,
+			pageSize: query.pageSize ?? DEFAULT_PAGE_SIZE,
+			state: query.state
+		};
+		const raw = await listSlaPolicyVersions(apiQuery, fetchImpl);
+		const parsed = parseListResponse(raw);
+		if (!parsed) return invalidResponse('Resposta inválida do histórico da política de SLA.');
+		return {
+			ok: true,
+			data: {
+				items: parsed.data,
+				page: parsed.page,
+				pageSize: parsed.pageSize,
+				total: parsed.total,
+				totalPages: parsed.totalPages
+			}
+		};
+	} catch (error) {
+		console.warn('[sla-policy] Falha ao carregar histórico da política de SLA.', error);
+		return { ok: false, error: toFriendlyHistoryError(error) };
+	}
+}
+
+export async function loadSlaPolicyVersionDetail(
+	id: string,
+	fetchImpl?: typeof fetch
+): Promise<Result<SlaPolicyView>> {
+	try {
+		const parsed = parseVersion(await getSlaPolicyVersion(id, fetchImpl));
+		if (!parsed) return invalidResponse('Resposta inválida da versão de SLA.');
+		return { ok: true, data: toView(parsed) };
+	} catch (error) {
+		return {
+			ok: false,
+			error: toFriendlyActionError(error, 'Não foi possível carregar a versão.')
+		};
+	}
+}
+
+export async function activateSlaPolicyVersion(
+	id: string,
+	fetchImpl?: typeof fetch
+): Promise<Result<SlaPolicyView>> {
+	try {
+		const parsed = parseVersion(await requestActivateSlaPolicyVersion(id, fetchImpl));
+		if (!parsed) return invalidResponse('Resposta inválida da versão de SLA.');
+		return { ok: true, data: toView(parsed) };
+	} catch (error) {
+		return {
+			ok: false,
+			error: toFriendlyActionError(error, 'Não foi possível ativar a versão da política de SLA.')
+		};
 	}
 }
 
@@ -224,40 +617,38 @@ export function validateSlaPolicyDraft(draft: SlaPolicyDraft): {
 	valid: boolean;
 	message?: string;
 } {
-	if (!isValidSlaJustification(draft.justification)) {
+	const normalized = normalizeDraftForSave(draft);
+	if (!isValidSlaJustification(normalized.justification)) {
 		return { valid: false, message: 'Informe uma justificativa para a nova versão.' };
 	}
-	if (!isValidSlaStageEnabled(draft.slaEnabled)) {
+	if (!isValidSlaStageEnabled(normalized.slaEnabled)) {
 		return { valid: false, message: 'Configuração de etapas inválida.' };
 	}
-	if (!isValidSlaDevelopmentParams(draft.development)) {
+	if (!isValidSlaDevelopmentParams(normalized.development)) {
 		return {
 			valid: false,
-			message: 'Parâmetros de desenvolvimento inválidos. Use min <= padrão <= max (4h a 160h).'
+			message:
+				'Parâmetros de desenvolvimento inválidos. Use inteiros entre 4h e 160h, com mínimo <= padrão <= máximo.'
 		};
 	}
-	const matrixValidation = isValidSlaMatrix(draft.matrix, draft.slaEnabled);
+	const matrixValidation = isValidSlaMatrix(normalized.matrix, normalized.slaEnabled);
 	if (!matrixValidation.valid) {
 		return { valid: false, message: matrixValidation.message ?? 'Matriz de SLA inválida.' };
+	}
+	const calendarValidation = isValidSlaCalendar(normalized.calendar);
+	if (!calendarValidation.valid) {
+		return { valid: false, message: calendarValidation.message ?? 'Calendário inválido.' };
+	}
+	const triggerValidation = isValidSlaConsumptionTriggers(normalized.consumptionTriggers);
+	if (!triggerValidation.valid) {
+		return { valid: false, message: triggerValidation.message ?? 'Gatilhos de consumo inválidos.' };
 	}
 	return { valid: true };
 }
 
-function normalizeDraftForSave(payload: SlaPolicyDraft): CreateSlaPolicyVersionRequest {
-	const draft = structuredClone(payload);
-	const zero = { low: 0, medium: 0, high: 0, critical: 0 } as const;
-	if (!draft.slaEnabled.assignment) {
-		draft.matrix.assignment.triage = { ...zero };
-		draft.matrix.assignment.mapping = { ...zero };
-	}
-	for (const stage of ['triage', 'mapping', 'homologation'] as const) {
-		if (!draft.slaEnabled[stage]) draft.matrix[stage] = { ...zero };
-	}
-	return { ...draft, justification: draft.justification.trim() };
-}
-
 export async function saveSlaPolicyVersion(
-	payload: SlaPolicyDraft
+	payload: SlaPolicyDraft,
+	fetchImpl?: typeof fetch
 ): Promise<Result<SlaPolicyDraft>> {
 	const validation = validateSlaPolicyDraft(payload);
 	if (!validation.valid) {
@@ -265,36 +656,16 @@ export async function saveSlaPolicyVersion(
 	}
 
 	try {
-		const normalized = normalizeDraftForSave(payload);
-		const data = sanitizeSlaPolicyVersion(await createSlaPolicyVersion(normalized));
-		if (!data) return { ok: false, error: { message: 'Resposta inválida da política de SLA.' } };
-		return {
-			ok: true,
-			data: {
-				justification: '',
-				slaEnabled: structuredClone(data.slaEnabled),
-				matrix: structuredClone(data.matrix),
-				development: structuredClone(data.development)
-			}
-		};
+		const parsed = parseVersion(await createSlaPolicyVersion(toCreateRequest(payload), fetchImpl));
+		if (!parsed) return invalidResponse('Resposta inválida da versão criada.');
+		if (parsed.state !== 'draft') return invalidResponse('A versão criada não está em rascunho.');
+		return { ok: true, data: toSlaPolicyDraft(toView(parsed)) };
 	} catch (error) {
-		const mapped = toFriendlySaveError(error);
-		return { ok: false, error: mapped };
+		console.warn('[sla-policy] Falha ao salvar versão da política de SLA.', error);
+		return { ok: false, error: toFriendlySaveError(error) };
 	}
 }
 
-export function createDefaultSlaPolicyDraft(current?: SlaPolicyVersion | null): SlaPolicyDraft {
-	if (current) return toSlaPolicyDraft(current);
-	return toSlaPolicyDraft({
-		...structuredClone({
-			id: 'default',
-			status: 'active' as const,
-			slaEnabled: DEFAULT_SLA_STAGE_ENABLED,
-			matrix: DEFAULT_SLA_MATRIX,
-			development: DEFAULT_SLA_DEVELOPMENT_PARAMS,
-			calendar: { timezone: 'America/Sao_Paulo', businessIntervals: [], holidays: [] },
-			consumptionTriggers: []
-		}),
-		justification: null
-	} as SlaPolicyVersion);
+export function createDefaultSlaPolicyDraft(current?: SlaPolicyView | null): SlaPolicyDraft {
+	return toSlaPolicyDraft(current ?? DEFAULT_SLA_POLICY_VIEW);
 }

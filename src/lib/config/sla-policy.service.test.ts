@@ -1,29 +1,136 @@
-﻿import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '$lib/types/result';
 import {
+	activateSlaPolicyVersion,
+	loadSlaPolicyHistory,
 	loadSlaPolicyStrict,
 	saveSlaPolicyVersion,
 	validateSlaPolicyDraft
 } from './sla-policy.service';
-import { toSlaPolicyDraft, DEFAULT_SLA_POLICY_VERSION } from './sla-policy.defaults';
+import {
+	DEFAULT_SLA_CALENDAR,
+	DEFAULT_SLA_CONSUMPTION_TRIGGERS,
+	DEFAULT_SLA_DEVELOPMENT_PARAMS,
+	DEFAULT_SLA_MATRIX,
+	DEFAULT_SLA_POLICY_VIEW,
+	DEFAULT_SLA_STAGE_ENABLED,
+	toSlaPolicyDraft
+} from './sla-policy.defaults';
+import type {
+	SlaAssignmentContext,
+	SlaMatrixValues,
+	SlaPolicyActiveResponse,
+	SlaPolicyVersionResponse,
+	SlaPriorityId
+} from '$lib/types/sla-policy';
 
 const mocks = vi.hoisted(() => ({
 	fetchSlaPolicy: vi.fn(),
-	createSlaPolicyVersion: vi.fn()
+	createSlaPolicyVersion: vi.fn(),
+	listSlaPolicyVersions: vi.fn(),
+	activateSlaPolicyVersion: vi.fn()
 }));
 
 vi.mock('$lib/api/sla-policy.api', () => mocks);
+
+const NOW = '2026-12-09T12:00:00.000Z';
+
+function priorityName(id: SlaPriorityId): keyof SlaMatrixValues {
+	return id === 1 ? 'low' : id === 2 ? 'medium' : id === 3 ? 'high' : 'critical';
+}
+
+function versionResponse(
+	state: SlaPolicyVersionResponse['state'] = 'draft'
+): SlaPolicyVersionResponse {
+	const targets = (['assignment', 'triage', 'mapping', 'homologation'] as const).flatMap(
+		(stageKey) =>
+			([1, 2, 3, 4] as const).flatMap((priorityId) => {
+				const contexts: (SlaAssignmentContext | null)[] =
+					stageKey === 'assignment' ? ['assignment_triage', 'assignment_mapping'] : [null];
+				return contexts.map((context) => {
+					const values: SlaMatrixValues =
+						stageKey === 'assignment'
+							? DEFAULT_SLA_MATRIX.assignment[
+									context === 'assignment_triage' ? 'triage' : 'mapping'
+								]
+							: DEFAULT_SLA_MATRIX[stageKey];
+					return {
+						stageKey,
+						context,
+						priorityId,
+						targetMinutes: Math.round(values[priorityName(priorityId)] * 60)
+					};
+				});
+			})
+	);
+
+	return {
+		versionId: 7,
+		versionNumber: 7,
+		state,
+		justification: 'Versão de teste',
+		createdBy: 'mock-admin',
+		createdAt: NOW,
+		activatedBy: state === 'draft' ? null : 'mock-admin',
+		activatedAt: state === 'draft' ? null : NOW,
+		effectiveFrom: state === 'draft' ? null : NOW.slice(0, 10),
+		cutoverAt: state === 'draft' ? null : NOW,
+		stages: (['assignment', 'triage', 'mapping', 'development', 'homologation'] as const).map(
+			(stageKey) => ({ stageKey, slaEnabled: DEFAULT_SLA_STAGE_ENABLED[stageKey] })
+		),
+		targets,
+		development: structuredClone(DEFAULT_SLA_DEVELOPMENT_PARAMS),
+		calendar: structuredClone(DEFAULT_SLA_CALENDAR),
+		consumptionTriggers: structuredClone(DEFAULT_SLA_CONSUMPTION_TRIGGERS)
+	};
+}
+
+function activeResponse(): SlaPolicyActiveResponse {
+	return {
+		...versionResponse('active'),
+		state: 'active' as const,
+		activatedBy: 'mock-admin',
+		activatedAt: NOW,
+		effectiveFrom: NOW.slice(0, 10),
+		cutoverAt: NOW
+	};
+}
 
 describe('sla-policy.service', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
 	});
 
-	it('carrega versão válida', async () => {
-		mocks.fetchSlaPolicy.mockResolvedValue(structuredClone(DEFAULT_SLA_POLICY_VERSION));
+	it('carrega a versão vigente no formato do contrato', async () => {
+		mocks.fetchSlaPolicy.mockResolvedValue(activeResponse());
 		const result = await loadSlaPolicyStrict();
 		expect(result.ok).toBe(true);
-		if (result.ok) expect(result.data.calendar.timezone).toBe('America/Sao_Paulo');
+		if (result.ok) {
+			expect(result.data.status).toBe('active');
+			expect(result.data.calendar.timezone).toBe('America/Sao_Paulo');
+			expect(result.data.matrix.assignment.triage.critical).toBe(4);
+			expect(result.data.consumptionTriggers).toHaveLength(15);
+		}
+	});
+
+	it('rejeita resposta no formato antigo sem aplicar defaults', async () => {
+		mocks.fetchSlaPolicy.mockResolvedValue({
+			id: 'sla-1',
+			status: 'active',
+			matrix: DEFAULT_SLA_MATRIX
+		});
+		const result = await loadSlaPolicyStrict();
+		expect(result).toEqual({
+			ok: false,
+			error: { message: 'Resposta inválida da política de SLA.' }
+		});
+	});
+
+	it('rejeita resposta com state diferente de active na leitura vigente', async () => {
+		mocks.fetchSlaPolicy.mockResolvedValue(versionResponse('draft'));
+		const result = await loadSlaPolicyStrict();
+		expect(result.ok).toBe(false);
+		if (!result.ok) expect(result.error.message).toContain('não está vigente');
 	});
 
 	it('mapeia 403 para mensagem amigável', async () => {
@@ -55,7 +162,7 @@ describe('sla-policy.service', () => {
 	});
 
 	it('bloqueia payload sem justificativa', async () => {
-		const draft = toSlaPolicyDraft(structuredClone(DEFAULT_SLA_POLICY_VERSION));
+		const draft = toSlaPolicyDraft(DEFAULT_SLA_POLICY_VIEW);
 		draft.justification = '   ';
 		const result = await saveSlaPolicyVersion(draft);
 		expect(result.ok).toBe(false);
@@ -63,50 +170,160 @@ describe('sla-policy.service', () => {
 	});
 
 	it('bloqueia min/default/max inválidos', () => {
-		const draft = toSlaPolicyDraft(structuredClone(DEFAULT_SLA_POLICY_VERSION));
+		const draft = toSlaPolicyDraft(DEFAULT_SLA_POLICY_VIEW);
 		draft.development = { minHours: 10, defaultHours: 8, maxHours: 160 };
-		const v = validateSlaPolicyDraft(draft);
-		expect(v.valid).toBe(false);
+		expect(validateSlaPolicyDraft(draft).valid).toBe(false);
 	});
 
-	it('bloqueia etapa desabilitada com meta ativa', () => {
-		const draft = toSlaPolicyDraft(structuredClone(DEFAULT_SLA_POLICY_VERSION));
+	it('aceita e normaliza etapa desabilitada com metas preenchidas', async () => {
+		const draft = toSlaPolicyDraft(DEFAULT_SLA_POLICY_VIEW);
 		draft.justification = 'Ajuste';
 		draft.slaEnabled.triage = false;
-		draft.matrix.triage = { low: 0, medium: 0, high: 0, critical: 0 };
-		const ok = validateSlaPolicyDraft(draft);
-		expect(ok.valid).toBe(true);
+		expect(validateSlaPolicyDraft(draft).valid).toBe(true);
 
-		draft.matrix.triage.low = 8;
-		const bad = validateSlaPolicyDraft(draft);
-		expect(bad.valid).toBe(false);
+		mocks.createSlaPolicyVersion.mockResolvedValue(versionResponse('draft'));
+		const result = await saveSlaPolicyVersion(draft);
+		expect(result.ok).toBe(true);
+		const payload = mocks.createSlaPolicyVersion.mock.calls[0][0];
+		expect(
+			payload.targets.some((target: { stageKey: string }) => target.stageKey === 'triage')
+		).toBe(false);
 	});
 
-	it('envia payload atômico quando válido', async () => {
-		const draft = toSlaPolicyDraft(structuredClone(DEFAULT_SLA_POLICY_VERSION));
+	it('envia o payload atômico exigido pelo contrato', async () => {
+		const draft = toSlaPolicyDraft(DEFAULT_SLA_POLICY_VIEW);
 		draft.justification = 'Ajuste de capacidade';
-		mocks.createSlaPolicyVersion.mockResolvedValue({
-			...structuredClone(DEFAULT_SLA_POLICY_VERSION),
-			justification: 'Ajuste de capacidade'
-		});
+		mocks.createSlaPolicyVersion.mockResolvedValue(versionResponse('draft'));
 
 		const result = await saveSlaPolicyVersion(draft);
 		expect(result.ok).toBe(true);
-		expect(mocks.createSlaPolicyVersion).toHaveBeenCalledTimes(1);
 		const payload = mocks.createSlaPolicyVersion.mock.calls[0][0];
+		expect(Object.keys(payload).sort()).toEqual([
+			'calendar',
+			'consumptionTriggers',
+			'development',
+			'justification',
+			'stages',
+			'targets'
+		]);
 		expect(payload.justification).toBe('Ajuste de capacidade');
-		expect(payload.matrix.assignment.triage.critical).toBe(4);
-		expect(payload.development.defaultHours).toBe(40);
+		expect(payload.stages).toHaveLength(5);
+		expect(payload.targets).toHaveLength(20);
+		expect(payload.targets[0]).toMatchObject({
+			stageKey: 'assignment',
+			context: 'assignment_triage',
+			priorityId: 4,
+			targetMinutes: 240
+		});
+		expect(payload.development).toEqual(DEFAULT_SLA_DEVELOPMENT_PARAMS);
+		expect(payload.calendar.intervals[0]).toEqual({
+			weekday: 1,
+			startTime: '09:00',
+			endTime: '12:00'
+		});
+		expect(payload.consumptionTriggers[0]).toEqual({
+			stageKey: 'assignment',
+			thresholdPercent: 70
+		});
 	});
 
-	it('mapeia 409 como conflito amigável', async () => {
-		const draft = toSlaPolicyDraft(structuredClone(DEFAULT_SLA_POLICY_VERSION));
+	it('trata 409 por código na criação', async () => {
+		const draft = toSlaPolicyDraft(DEFAULT_SLA_POLICY_VIEW);
 		draft.justification = 'Ajuste';
-		mocks.createSlaPolicyVersion.mockRejectedValue(new ApiError(409, 'Conflito', 'conflict'));
+
+		mocks.createSlaPolicyVersion.mockRejectedValueOnce(
+			new ApiError(409, 'Conflito técnico', 'sla_enabled_target_conflict')
+		);
+		const first = await saveSlaPolicyVersion(draft);
+		expect(first).toEqual({
+			ok: false,
+			error: {
+				status: 409,
+				code: 'sla_enabled_target_conflict',
+				message: 'Há metas ativas em etapas desabilitadas. Revise a matriz antes de salvar.'
+			}
+		});
+
+		mocks.createSlaPolicyVersion.mockRejectedValueOnce(
+			new ApiError(409, 'Conflito técnico', 'sla_policy_version_conflict')
+		);
+		const second = await saveSlaPolicyVersion(draft);
+		expect(second.ok).toBe(false);
+		if (!second.ok) expect(second.error.message).toContain('Outra versão');
+	});
+
+	it('exibe campos do erro 400 sem texto técnico', async () => {
+		const draft = toSlaPolicyDraft(DEFAULT_SLA_POLICY_VIEW);
+		draft.justification = 'Ajuste';
+		mocks.createSlaPolicyVersion.mockRejectedValue(
+			Object.assign(new ApiError(400, 'Zod error', 'validation_error'), {
+				fields: { justification: 'Campo obrigatório.' }
+			})
+		);
 		const result = await saveSlaPolicyVersion(draft);
 		expect(result).toEqual({
 			ok: false,
-			error: { status: 409, code: 'conflict', message: 'Conflito' }
+			error: {
+				status: 400,
+				code: 'validation_error',
+				message: 'Revise os campos destacados e tente novamente.',
+				fields: { justification: 'Campo obrigatório.' }
+			}
 		});
+	});
+
+	it('lê o histórico no envelope data/page', async () => {
+		mocks.listSlaPolicyVersions.mockResolvedValue({
+			data: [
+				{
+					versionId: 7,
+					versionNumber: 7,
+					state: 'active',
+					justification: 'Versão vigente',
+					createdBy: 'seed',
+					createdAt: NOW,
+					activatedBy: 'seed',
+					activatedAt: NOW,
+					effectiveFrom: NOW.slice(0, 10),
+					cutoverAt: NOW
+				}
+			],
+			page: 1,
+			pageSize: 20,
+			total: 1,
+			totalPages: 1
+		});
+		const result = await loadSlaPolicyHistory();
+		expect(result.ok).toBe(true);
+		if (result.ok) {
+			expect(result.data.items[0].versionId).toBe(7);
+			expect(result.data.total).toBe(1);
+		}
+	});
+
+	it('trata 409 por código na ativação', async () => {
+		mocks.activateSlaPolicyVersion.mockRejectedValue(
+			new ApiError(409, 'Conflito técnico', 'sla_policy_version_immutable')
+		);
+		const result = await activateSlaPolicyVersion('7');
+		expect(result).toEqual({
+			ok: false,
+			error: {
+				status: 409,
+				code: 'sla_policy_version_immutable',
+				message: 'Essa versão foi substituída e não pode ser ativada.'
+			}
+		});
+	});
+
+	it('valida o draft normalizado para calendário e gatilhos', () => {
+		const draft = toSlaPolicyDraft(DEFAULT_SLA_POLICY_VIEW);
+		draft.justification = 'Ajuste';
+		draft.calendar = { ...draft.calendar, intervals: [] };
+		expect(validateSlaPolicyDraft(draft).message).toContain('intervalo');
+
+		draft.calendar = structuredClone(DEFAULT_SLA_CALENDAR);
+		draft.consumptionTriggers = [{ stageKey: 'triage', thresholdPercent: 101 }];
+		expect(validateSlaPolicyDraft(draft).message).toContain('limiar');
 	});
 });

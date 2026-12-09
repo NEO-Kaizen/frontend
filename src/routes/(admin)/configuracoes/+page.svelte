@@ -67,7 +67,12 @@
 		{/if}
 		{#if data.slaPolicy || data.slaPolicyLoadError}
 			<div class="sla-full">
-				<SlaPolicyCard initial={data.slaPolicy} loadError={data.slaPolicyLoadError} />
+				<SlaPolicyCard
+					initial={data.slaPolicy}
+					loadError={data.slaPolicyLoadError}
+					historyLoadError={data.slaPolicyHistoryLoadError}
+					versions={data.slaPolicyVersions}
+				/>
 			</div>
 		{/if}
 	</div>

@@ -96,6 +96,8 @@ export const OPERATIONAL_AREA_KEYS = [
 	'pending_item:review',
 	'internal_note:read',
 	'internal_note:write',
+	'conversation:read',
+	'conversation:write',
 	'audit:read',
 	'assignee_directory:read',
 	'user:read',
