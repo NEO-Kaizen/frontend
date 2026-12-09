@@ -1,10 +1,11 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import Button from '$lib/components/Button.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import Textarea from '$lib/components/Textarea.svelte';
 	import {
 		loadPrioritizationCriteria,
+		loadPrioritizationSuggestion,
 		submitPrioritization
 	} from '$lib/services/prioritization.service';
 	import { toastState } from '$lib/states/toast.svelte';
@@ -16,12 +17,15 @@
 		savePrioritizationFinal
 	} from '$lib/services/prioritization-draft.service';
 	import {
+		MAX_JUSTIFICATION_LENGTH,
 		MAX_NOTE,
 		type CriterionNote,
 		type CriterionNotes,
 		type PrioritizationCriterion,
-		type PrioritizationResult
+		type PrioritizationResult,
+		type PrioritizationSuggestion
 	} from '$lib/types/prioritization';
+	import PrioritizationSuggestionPanel from './prioritization/PrioritizationSuggestionPanel.svelte';
 
 	interface Props {
 		protocol: string;
@@ -54,6 +58,8 @@
 		onclose
 	}: Props = $props();
 
+	const uid = $props.id();
+	const suggestionButtonId = `suggest-priority-${uid}`;
 	const notesOptions: readonly CriterionNote[] = [1, 2, 3, 4, 5];
 
 	let criteria = $state<PrioritizationCriterion[]>([]);
@@ -64,6 +70,12 @@
 	let missingCriterionIds = $state<string[]>([]);
 	let result = $state<PrioritizationResult | null>(null);
 	let justification = $state('');
+	let suggestion = $state<PrioritizationSuggestion | null>(null);
+	let suggestionError = $state('');
+	let suggestionAnnouncement = $state('');
+	let isSuggesting = $state(false);
+	let isJustificationFromSuggestion = $state(false);
+	let suggestionRequestId = 0;
 
 	const filledCount = $derived(
 		criteria.filter((criterion) => notes[criterion.id] !== undefined).length
@@ -77,6 +89,10 @@
 		loadError = '';
 		missingCriterionIds = [];
 		result = null;
+		suggestion = null;
+		suggestionError = '';
+		suggestionAnnouncement = '';
+		isJustificationFromSuggestion = false;
 
 		const loaded = await loadPrioritizationCriteria();
 
@@ -89,6 +105,7 @@
 				notes = { ...draft.notes };
 				justification = draft.justification;
 				result = draft.result ?? null;
+				isJustificationFromSuggestion = draft.isJustificationFromSuggestion ?? false;
 			} else {
 				const final = loadPrioritizationFinal(protocol);
 				if (final) {
@@ -118,6 +135,7 @@
 		const snapshotNotes = $state.snapshot(notes) as CriterionNotes;
 		const snapshotJust = justification;
 		const snapshotResult = $state.snapshot(result) as PrioritizationResult | null;
+		const snapshotFromSuggestion = isJustificationFromSuggestion;
 		if (isLoading) return;
 		// Não persiste durante salvamento para evitar corrida (handleSubmit gerencia final)
 		if (isSaving) return;
@@ -132,7 +150,8 @@
 		savePrioritizationDraft(protocol, {
 			notes: snapshotNotes,
 			justification: snapshotJust,
-			result: snapshotResult
+			result: snapshotResult,
+			isJustificationFromSuggestion: snapshotFromSuggestion
 		});
 	});
 
@@ -142,6 +161,7 @@
 		notes = {};
 		result = null;
 		justification = '';
+		isJustificationFromSuggestion = false;
 		missingCriterionIds = [];
 		loadError = '';
 		isSaving = false;
@@ -164,6 +184,65 @@
 		}
 	}
 
+	function focusSuggestionTrigger() {
+		tick().then(() => document.getElementById(suggestionButtonId)?.focus());
+	}
+
+	async function handleSuggestPrioritization() {
+		if (isSuggesting || isSaving) return;
+
+		const requestId = ++suggestionRequestId;
+		isSuggesting = true;
+		suggestion = null;
+		suggestionError = '';
+		suggestionAnnouncement = 'Calculando sugestão de prioridade.';
+		// Em "Tentar novamente" o botão do erro é desmontado; mantém o foco no
+		// gatilho que permanece visível durante o cálculo.
+		focusSuggestionTrigger();
+
+		const outcome = await loadPrioritizationSuggestion(protocol);
+
+		if (requestId !== suggestionRequestId) return;
+
+		isSuggesting = false;
+
+		if (outcome.ok) {
+			suggestion = outcome.data;
+			suggestionAnnouncement = `Sugestão de prioridade pronta: ${outcome.data.score} de ${outcome.data.maxScore}, classificação ${outcome.data.classification}.`;
+		} else {
+			suggestionError = outcome.error.message;
+			suggestionAnnouncement =
+				'Não foi possível calcular a sugestão de prioridade. Continue preenchendo as notas manualmente.';
+		}
+	}
+
+	function handleAcceptSuggestion() {
+		if (!suggestion) return;
+
+		notes = { ...suggestion.notes };
+		justification = suggestion.justification;
+		isJustificationFromSuggestion = true;
+		// A sugestão aceita ainda não foi salva; o score só aparece após o PUT.
+		result = null;
+		missingCriterionIds = [];
+		suggestionAnnouncement =
+			'Sugestão aplicada às notas. Revise e clique em Salvar notas para confirmar.';
+		toastState.add('Sugestão aplicada. Revise as notas e salve para confirmar.', 'success');
+	}
+
+	function handleDiscardSuggestion() {
+		suggestion = null;
+		suggestionError = '';
+		suggestionAnnouncement = 'Sugestão descartada.';
+		focusSuggestionTrigger();
+	}
+
+	function handleContinueManually() {
+		suggestionError = '';
+		suggestionAnnouncement = 'Preenchimento manual disponível.';
+		focusSuggestionTrigger();
+	}
+
 	async function handleSubmit(event: SubmitEvent) {
 		event.preventDefault();
 
@@ -181,12 +260,14 @@
 				// A justificativa é a nota de auditoria desta avaliação — recomeça
 				// vazia na próxima (o backend só devolve as notas, não o texto).
 				justification = '';
+				isJustificationFromSuggestion = false;
 				// Persiste final (com result) e limpa rascunho — sobrevive a reload e reabertura sem recalcular
 				clearPrioritizationDraft(protocol);
 				savePrioritizationFinal(protocol, {
 					notes: { ...(notes as CriterionNotes) },
 					justification: '',
-					result: submission.data
+					result: submission.data,
+					isJustificationFromSuggestion: false
 				});
 				onsave?.(submission.data, notes as CriterionNotes);
 				toastState.add(
@@ -253,6 +334,47 @@
 			</p>
 		{/if}
 
+		<div class="suggestion-toolbar">
+			<p class="suggestion-hint">
+				Use uma sugestão automática como ponto de partida ou preencha as notas manualmente.
+			</p>
+			<Button
+				id={suggestionButtonId}
+				type="button"
+				variant="outline"
+				loading={isSuggesting}
+				disabled={isSaving}
+				onclick={handleSuggestPrioritization}
+			>
+				<Icon iconName="suggestion" iconSize="sm" />
+				{isSuggesting ? 'Calculando sugestão...' : 'Sugerir prioridade'}
+			</Button>
+		</div>
+
+		<p class="sr-only" aria-live="polite" aria-atomic="true">{suggestionAnnouncement}</p>
+
+		{#if suggestionError}
+			<div class="suggestion-error" role="alert">
+				<p>{suggestionError}</p>
+				<p class="suggestion-error-hint">Você pode continuar preenchendo as notas manualmente.</p>
+				<div class="suggestion-error-actions">
+					<Button variant="outline" onclick={handleSuggestPrioritization}>Tentar novamente</Button>
+					<Button variant="outline-neutral" onclick={handleContinueManually}>
+						Continuar manualmente
+					</Button>
+				</div>
+			</div>
+		{/if}
+
+		{#if suggestion}
+			<PrioritizationSuggestionPanel
+				{suggestion}
+				existingNotes={notes}
+				onAccept={handleAcceptSuggestion}
+				onDiscard={handleDiscardSuggestion}
+			/>
+		{/if}
+
 		<form onsubmit={handleSubmit} novalidate>
 			<div class="criteria-list">
 				{#each criteria as criterion (criterion.id)}
@@ -293,11 +415,14 @@
 
 			<div class="justification-field">
 				<Textarea
-					label="Justificativa (opcional)"
+					label={isJustificationFromSuggestion
+						? 'Justificativa da sugestão (somente leitura)'
+						: 'Justificativa (opcional)'}
 					placeholder="Registrada no histórico da avaliação"
 					rows={3}
-					maxlength={500}
+					maxlength={MAX_JUSTIFICATION_LENGTH}
 					disabled={isSaving}
+					readonly={isJustificationFromSuggestion}
 					bind:value={justification}
 				/>
 			</div>
@@ -434,6 +559,57 @@
 		font-size: 13px;
 		overflow-wrap: anywhere; /* não deixa o texto alargar o cartão */
 		color: var(--gray);
+	}
+
+	.suggestion-toolbar {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		flex-wrap: wrap;
+		gap: var(--spacing-md);
+		margin-bottom: var(--spacing-md);
+		padding: var(--spacing-sm) var(--spacing-md);
+		border: 1px dashed var(--white-gray);
+		border-radius: var(--radius-sm);
+		background: var(--background-color);
+	}
+
+	.suggestion-hint {
+		flex: 1;
+		min-width: 180px;
+		margin: 0;
+		color: var(--gray);
+		font-size: 13px;
+		line-height: 1.5;
+		overflow-wrap: anywhere;
+	}
+
+	.suggestion-error {
+		margin-bottom: var(--spacing-md);
+		padding: var(--spacing-md);
+		border: 1px solid var(--status-red);
+		border-radius: var(--radius-sm);
+		background: var(--status-red-bg);
+		color: var(--status-red);
+		font-size: 13px;
+		line-height: 1.5;
+	}
+
+	.suggestion-error p {
+		margin: 0;
+		overflow-wrap: anywhere;
+	}
+
+	.suggestion-error-hint {
+		margin-top: var(--spacing-xs) !important;
+		font-weight: 600;
+	}
+
+	.suggestion-error-actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--spacing-sm);
+		margin-top: var(--spacing-sm);
 	}
 
 	.criteria-list {
@@ -594,6 +770,19 @@
 
 		.footer :global(button) {
 			width: 100%;
+		}
+
+		.suggestion-toolbar {
+			flex-direction: column;
+			align-items: stretch;
+		}
+
+		.suggestion-toolbar :global(button) {
+			width: 100%;
+		}
+
+		.suggestion-error-actions {
+			flex-direction: column;
 		}
 	}
 

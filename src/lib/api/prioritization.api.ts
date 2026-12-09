@@ -3,7 +3,9 @@ import { MOCK_DOMAINS } from '$lib/mocks';
 import type {
 	EvaluatePrioritizationRequest,
 	EvaluatePrioritizationResponse,
-	ListCriteriaResponse
+	ListCriteriaResponse,
+	SuggestPrioritizationRequest,
+	SuggestPrioritizationResponse
 } from '$lib/types/prioritization';
 
 const PRIORITIZATION_PATH = '/prioritization';
@@ -38,5 +40,25 @@ export async function savePrioritization(
 	return apiClient<EvaluatePrioritizationResponse>(`${PRIORITIZATION_PATH}/${encoded}/score`, {
 		method: 'PUT',
 		body: JSON.stringify(payload)
+	});
+}
+
+// POST /prioritization/:protocol/suggestion — calcula a sugestão sob demanda.
+// A sugestão é somente leitura e não substitui o PUT de avaliação.
+export async function suggestPrioritization(
+	protocol: string,
+	payload?: SuggestPrioritizationRequest
+): Promise<SuggestPrioritizationResponse> {
+	// DEV inline no ponto de chamada garante a eliminação do mock no build (DCE).
+	if (import.meta.env.DEV && MOCK_DOMAINS && MOCK_DOMAINS.prioritization) {
+		const { suggestPrioritizationMock } = await import('$lib/mocks/prioritization.mock');
+		return suggestPrioritizationMock(protocol, payload);
+	}
+
+	const encoded = encodeURIComponent(protocol);
+
+	return apiClient<SuggestPrioritizationResponse>(`${PRIORITIZATION_PATH}/${encoded}/suggestion`, {
+		method: 'POST',
+		...(payload ? { body: JSON.stringify(payload) } : {})
 	});
 }

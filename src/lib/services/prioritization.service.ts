@@ -1,11 +1,20 @@
-import { getPrioritizationCriteria, savePrioritization } from '$lib/api/prioritization.api';
+import {
+	getPrioritizationCriteria,
+	savePrioritization,
+	suggestPrioritization
+} from '$lib/api/prioritization.api';
 import { ApiError, type Result } from '$lib/types/result';
+import { toApiFailure } from '$lib/utils/api-error';
 import type {
 	CriterionNotes,
 	PrioritizationCriterion,
-	PrioritizationResult
+	PrioritizationResult,
+	PrioritizationSuggestion,
+	SuggestPrioritizationRequest
 } from '$lib/types/prioritization';
 import { MAX_NOTE, MIN_NOTE } from '$lib/types/prioritization';
+
+const MAX_PRELIMINARY_COMPLEXITY_LENGTH = 4000;
 
 type SavePrioritizationError = {
 	status?: number;
@@ -73,6 +82,36 @@ function validateNotes(
 	}
 
 	return { ok: true };
+}
+
+// POST /prioritization/:protocol/suggestion — sugestão automática e
+// não vinculativa. O rascunho da Triagem é opcional: só entra no corpo quando
+// há complexidade preliminar e nunca é fonte de verdade do score.
+export async function loadPrioritizationSuggestion(
+	protocol: string,
+	preliminaryComplexity?: string
+): Promise<Result<PrioritizationSuggestion>> {
+	const trimmedComplexity = preliminaryComplexity?.trim() ?? '';
+
+	if (trimmedComplexity.length > MAX_PRELIMINARY_COMPLEXITY_LENGTH) {
+		return {
+			ok: false,
+			error: {
+				message: 'A complexidade preliminar excede o limite de 4.000 caracteres.'
+			}
+		};
+	}
+
+	const payload: SuggestPrioritizationRequest | undefined = trimmedComplexity
+		? { triageDraft: { preliminaryComplexity: trimmedComplexity } }
+		: undefined;
+
+	try {
+		const data = await suggestPrioritization(protocol, payload);
+		return { ok: true, data: data.suggestion };
+	} catch (error) {
+		return toApiFailure<PrioritizationSuggestion>(error);
+	}
 }
 
 export async function submitPrioritization(
