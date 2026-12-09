@@ -2,8 +2,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '$lib/types/result';
 import {
 	activateSlaPolicyVersion,
+	isSlaVersionId,
 	loadSlaPolicyHistory,
 	loadSlaPolicyStrict,
+	loadSlaPolicyVersionDetail,
+	parseSlaPolicyHistoryQuery,
 	saveSlaPolicyVersion,
 	validateSlaPolicyDraft
 } from './sla-policy.service';
@@ -28,6 +31,7 @@ const mocks = vi.hoisted(() => ({
 	fetchSlaPolicy: vi.fn(),
 	createSlaPolicyVersion: vi.fn(),
 	listSlaPolicyVersions: vi.fn(),
+	getSlaPolicyVersion: vi.fn(),
 	activateSlaPolicyVersion: vi.fn()
 }));
 
@@ -325,5 +329,93 @@ describe('sla-policy.service', () => {
 		draft.calendar = structuredClone(DEFAULT_SLA_CALENDAR);
 		draft.consumptionTriggers = [{ stageKey: 'triage', thresholdPercent: 101 }];
 		expect(validateSlaPolicyDraft(draft).message).toContain('limiar');
+	});
+
+	it('distingue feriados na mesma data por escopo e valor', () => {
+		const draft = toSlaPolicyDraft(DEFAULT_SLA_POLICY_VIEW);
+		draft.justification = 'Ajuste';
+		draft.calendar = {
+			...structuredClone(DEFAULT_SLA_CALENDAR),
+			holidays: [
+				{
+					date: '2026-12-25',
+					scope: 'municipal',
+					scopeValue: 'São Paulo',
+					description: 'Feriado municipal A'
+				},
+				{
+					date: '2026-12-25',
+					scope: 'municipal',
+					scopeValue: 'Campinas',
+					description: 'Feriado municipal B'
+				}
+			]
+		};
+		expect(validateSlaPolicyDraft(draft).valid).toBe(true);
+
+		draft.calendar.holidays[1].scopeValue = 'São Paulo';
+		expect(validateSlaPolicyDraft(draft).message).toContain('duplicados');
+	});
+
+	it('analisa filtro, paginação e identificador de versão da URL', () => {
+		expect(
+			parseSlaPolicyHistoryQuery(new URLSearchParams('state=draft&page=2&pageSize=10'))
+		).toEqual({ state: 'draft', page: 2, pageSize: 10 });
+		expect(
+			parseSlaPolicyHistoryQuery(new URLSearchParams('state=invalido&page=0&pageSize=1000'))
+		).toEqual({});
+		expect(isSlaVersionId('7')).toBe(true);
+		expect(isSlaVersionId('abc')).toBe(false);
+		expect(isSlaVersionId('')).toBe(false);
+	});
+
+	it('repassa filtro e paginação para a API do histórico', async () => {
+		mocks.listSlaPolicyVersions.mockResolvedValue({
+			data: [],
+			page: 2,
+			pageSize: 10,
+			total: 0,
+			totalPages: 1
+		});
+		const result = await loadSlaPolicyHistory({ state: 'draft', page: 2, pageSize: 10 });
+		expect(mocks.listSlaPolicyVersions).toHaveBeenCalledWith(
+			{ state: 'draft', page: 2, pageSize: 10 },
+			undefined
+		);
+		expect(result.ok).toBe(true);
+		if (result.ok) {
+			expect(result.data).toMatchObject({ page: 2, pageSize: 10, total: 0, totalPages: 1 });
+		}
+	});
+
+	it('carrega detalhe da versão e mapeia 404', async () => {
+		mocks.getSlaPolicyVersion.mockResolvedValueOnce(versionResponse('draft'));
+		const ok = await loadSlaPolicyVersionDetail('7');
+		expect(ok.ok).toBe(true);
+		if (ok.ok) {
+			expect(ok.data.id).toBe('7');
+			expect(ok.data.status).toBe('draft');
+			expect(ok.data.calendar.intervals[0].weekday).toBe(1);
+		}
+
+		mocks.getSlaPolicyVersion.mockRejectedValueOnce(
+			new ApiError(404, 'Not found', 'sla_policy_version_not_found')
+		);
+		expect(await loadSlaPolicyVersionDetail('99')).toEqual({
+			ok: false,
+			error: {
+				status: 404,
+				code: 'sla_policy_version_not_found',
+				message: 'A versão selecionada não foi encontrada.'
+			}
+		});
+	});
+
+	it('ativa uma versão e devolve o modelo atualizado', async () => {
+		mocks.activateSlaPolicyVersion.mockResolvedValue(activeResponse());
+		const result = await activateSlaPolicyVersion('7');
+		expect(mocks.activateSlaPolicyVersion).toHaveBeenCalledWith('7', undefined);
+		expect(result.ok).toBe(true);
+		if (result.ok) expect(result.data.status).toBe('active');
 	});
 });

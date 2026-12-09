@@ -3,6 +3,7 @@
 	import {
 		SLA_HOLIDAY_SCOPES,
 		SLA_HOLIDAY_SCOPE_LABELS,
+		SLA_WEEKDAY_LABELS,
 		type SlaCalendar,
 		type SlaCalendarInterval,
 		type SlaHoliday,
@@ -19,16 +20,6 @@
 
 	const uid = $props.id();
 
-	const WEEKDAY_LABELS: Record<number, string> = {
-		1: 'Segunda-feira',
-		2: 'Terça-feira',
-		3: 'Quarta-feira',
-		4: 'Quinta-feira',
-		5: 'Sexta-feira',
-		6: 'Sábado',
-		7: 'Domingo'
-	};
-
 	type IntervalField = 'weekday' | 'startTime' | 'endTime';
 	type HolidayField = 'date' | 'scope' | 'scopeValue' | 'description';
 
@@ -41,7 +32,12 @@
 	}
 
 	function updateHolidays(holidays: SlaHoliday[]): void {
-		onchange({ ...snapshot(), holidays });
+		onchange({
+			...snapshot(),
+			holidays: holidays.map((holiday) =>
+				holiday.scope === 'national' ? { ...holiday, scopeValue: null } : holiday
+			)
+		});
 	}
 
 	function updateInterval(index: number, field: IntervalField, value: number | string): void {
@@ -71,6 +67,13 @@
 			position === index ? { ...holiday, [field]: value } : holiday
 		);
 		updateHolidays(holidays as SlaHoliday[]);
+	}
+
+	function changeHolidayScope(index: number, scope: SlaHolidayScope): void {
+		const holidays = snapshot().holidays.map((holiday, position) =>
+			position === index ? { ...holiday, scope } : holiday
+		);
+		updateHolidays(holidays);
 	}
 
 	function addHoliday(): void {
@@ -122,7 +125,7 @@
 									updateInterval(index, 'weekday', Number(event.currentTarget.value))}
 								aria-label={`Dia do intervalo ${index + 1}`}
 							>
-								{#each Object.entries(WEEKDAY_LABELS) as [weekday, label] (weekday)}
+								{#each Object.entries(SLA_WEEKDAY_LABELS) as [weekday, label] (weekday)}
 									<option value={Number(weekday)}>{label}</option>
 								{/each}
 							</select>
@@ -135,7 +138,7 @@
 								value={interval.startTime}
 								{disabled}
 								oninput={(event) => updateInterval(index, 'startTime', event.currentTarget.value)}
-								aria-label={`Início do intervalo de ${WEEKDAY_LABELS[interval.weekday] ?? index + 1}`}
+								aria-label={`Início do intervalo de ${SLA_WEEKDAY_LABELS[interval.weekday] ?? index + 1}`}
 							/>
 						</label>
 						<label class="sr-field">
@@ -146,7 +149,7 @@
 								value={interval.endTime}
 								{disabled}
 								oninput={(event) => updateInterval(index, 'endTime', event.currentTarget.value)}
-								aria-label={`Fim do intervalo de ${WEEKDAY_LABELS[interval.weekday] ?? index + 1}`}
+								aria-label={`Fim do intervalo de ${SLA_WEEKDAY_LABELS[interval.weekday] ?? index + 1}`}
 							/>
 						</label>
 						<Button
@@ -193,7 +196,7 @@
 								value={holiday.scope}
 								{disabled}
 								onchange={(event) =>
-									updateHoliday(index, 'scope', event.currentTarget.value as SlaHolidayScope)}
+									changeHolidayScope(index, event.currentTarget.value as SlaHolidayScope)}
 								aria-label={`Abrangência do feriado ${index + 1}`}
 							>
 								{#each SLA_HOLIDAY_SCOPES as scope (scope)}
@@ -206,8 +209,9 @@
 							<input
 								class="text"
 								type="text"
-								value={holiday.scopeValue ?? ''}
-								{disabled}
+								value={holiday.scope === 'national' ? '' : (holiday.scopeValue ?? '')}
+								disabled={disabled || holiday.scope === 'national'}
+								required={holiday.scope !== 'national'}
 								oninput={(event) =>
 									updateHoliday(index, 'scopeValue', event.currentTarget.value || null)}
 								aria-label={`Valor da abrangência do feriado ${index + 1}`}

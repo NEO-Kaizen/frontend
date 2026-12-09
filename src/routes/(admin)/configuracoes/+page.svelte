@@ -72,6 +72,10 @@
 					loadError={data.slaPolicyLoadError}
 					historyLoadError={data.slaPolicyHistoryLoadError}
 					versions={data.slaPolicyVersions}
+					historyQuery={data.slaPolicyHistoryQuery}
+					pageInfo={data.slaPolicyHistoryPage}
+					detail={data.slaPolicyVersionDetail}
+					detailError={data.slaPolicyVersionDetailError}
 				/>
 			</div>
 		{/if}

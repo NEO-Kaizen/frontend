@@ -104,6 +104,29 @@ function isHolidayScope(value: unknown): value is SlaHolidayScope {
 	return value === 'national' || value === 'state' || value === 'municipal';
 }
 
+const MAX_PAGE_SIZE = 100;
+
+export function isSlaVersionId(value: unknown): value is string {
+	return typeof value === 'string' && /^[1-9]\d*$/.test(value);
+}
+
+export function parseSlaPolicyHistoryQuery(params: URLSearchParams): SlaPolicyHistoryQuery {
+	const rawState = params.get('state');
+	const rawPage = params.get('page');
+	const rawPageSize = params.get('pageSize');
+	const page = rawPage && isPositiveInt(Number(rawPage)) ? Number(rawPage) : undefined;
+	const parsedPageSize = rawPageSize ? Number(rawPageSize) : undefined;
+
+	return {
+		state: rawState && isState(rawState) ? rawState : undefined,
+		page,
+		pageSize:
+			parsedPageSize && isPositiveInt(parsedPageSize) && parsedPageSize <= MAX_PAGE_SIZE
+				? parsedPageSize
+				: undefined
+	};
+}
+
 function toFriendlyLoadError(error: unknown): SlaPolicyLoadError {
 	if (error instanceof ApiError) {
 		if (error.status === 403) {
@@ -121,6 +144,13 @@ function toFriendlyLoadError(error: unknown): SlaPolicyLoadError {
 			};
 		}
 	}
+	if (error instanceof ApiError) {
+		return {
+			status: error.status,
+			code: error.code,
+			message: 'Não foi possível carregar a política de SLA.'
+		};
+	}
 	return { message: 'Não foi possível carregar a política de SLA.' };
 }
 
@@ -132,16 +162,27 @@ function toFriendlyHistoryError(error: unknown): SlaPolicyLoadError {
 			message: 'Você não tem permissão para visualizar o histórico da política de SLA.'
 		};
 	}
+	if (error instanceof ApiError) {
+		return {
+			status: error.status,
+			code: error.code,
+			message: 'Não foi possível carregar o histórico da política de SLA.'
+		};
+	}
 	return { message: 'Não foi possível carregar o histórico da política de SLA.' };
 }
 
-function toFriendlyActionError(error: unknown, fallbackMessage: string): SlaPolicyLoadError {
+function toFriendlyActionError(
+	error: unknown,
+	fallbackMessage: string,
+	permissionAction: string
+): SlaPolicyLoadError {
 	if (error instanceof ApiError) {
 		if (error.status === 403) {
 			return {
 				status: 403,
 				code: error.code,
-				message: 'Você não tem permissão para ativar a política de SLA.'
+				message: `Você não tem permissão para ${permissionAction}.`
 			};
 		}
 		if (error.status === 404) {
@@ -592,7 +633,11 @@ export async function loadSlaPolicyVersionDetail(
 	} catch (error) {
 		return {
 			ok: false,
-			error: toFriendlyActionError(error, 'Não foi possível carregar a versão.')
+			error: toFriendlyActionError(
+				error,
+				'Não foi possível carregar a versão.',
+				'visualizar a versão da política de SLA'
+			)
 		};
 	}
 }
@@ -608,7 +653,11 @@ export async function activateSlaPolicyVersion(
 	} catch (error) {
 		return {
 			ok: false,
-			error: toFriendlyActionError(error, 'Não foi possível ativar a versão da política de SLA.')
+			error: toFriendlyActionError(
+				error,
+				'Não foi possível ativar a versão da política de SLA.',
+				'ativar a política de SLA'
+			)
 		};
 	}
 }

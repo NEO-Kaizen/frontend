@@ -22,6 +22,17 @@ vi.mock('$lib/config/portal-config.service', () => ({
 }));
 
 vi.mock('$lib/config/sla-policy.service', () => ({
+	isSlaVersionId: (value: unknown) => typeof value === 'string' && /^[1-9]\d*$/.test(value),
+	parseSlaPolicyHistoryQuery: (params: URLSearchParams) => {
+		const state = params.get('state');
+		const page = Number(params.get('page'));
+		const pageSize = Number(params.get('pageSize'));
+		return {
+			...(state === 'draft' || state === 'active' || state === 'superseded' ? { state } : {}),
+			...(Number.isInteger(page) && page > 0 ? { page } : {}),
+			...(Number.isInteger(pageSize) && pageSize > 0 && pageSize <= 100 ? { pageSize } : {})
+		};
+	},
 	loadSlaPolicyStrict: mocks.loadSlaPolicyStrict,
 	loadSlaPolicyHistory: mocks.loadSlaPolicyHistory
 }));

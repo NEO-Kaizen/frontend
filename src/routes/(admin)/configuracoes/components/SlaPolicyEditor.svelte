@@ -54,6 +54,26 @@
 	const validation = $derived(validateSlaPolicyDraft($state.snapshot(section.draft)));
 	const invalid = $derived(!validation.valid);
 
+	function fieldErrorIds(...prefixes: string[]): string | undefined {
+		const ids = Object.entries(saveFieldErrors)
+			.filter(
+				([field]) =>
+					field !== 'justification' &&
+					prefixes.some(
+						(prefix) =>
+							field === prefix || field.startsWith(`${prefix}.`) || field.startsWith(`${prefix}[`)
+					)
+			)
+			.map(([field]) => `${uid}-error-${field}`);
+		return ids.length > 0 ? ids.join(' ') : undefined;
+	}
+
+	const togglesErrorIds = $derived(fieldErrorIds('stages', 'slaEnabled'));
+	const matrixErrorIds = $derived(fieldErrorIds('targets', 'matrix'));
+	const developmentErrorIds = $derived(fieldErrorIds('development'));
+	const calendarErrorIds = $derived(fieldErrorIds('calendar'));
+	const triggersErrorIds = $derived(fieldErrorIds('consumptionTriggers'));
+
 	function assignmentContextKey(context: SlaAssignmentContext): 'triage' | 'mapping' {
 		return context === 'assignment_triage' ? 'triage' : 'mapping';
 	}
@@ -64,6 +84,7 @@
 		value: number
 	): void {
 		if (!Number.isFinite(value) || value < 0) return;
+		draftCreated = false;
 		const matrix = structuredClone($state.snapshot(section.draft.matrix)) as SlaPolicyMatrix;
 		matrix.assignment[context][priority] = value;
 		section.draft = { ...section.draft, matrix };
@@ -75,6 +96,7 @@
 		value: number
 	): void {
 		if (!Number.isFinite(value) || value < 0) return;
+		draftCreated = false;
 		const matrix = structuredClone($state.snapshot(section.draft.matrix)) as SlaPolicyMatrix;
 		matrix[stage][priority] = value;
 		section.draft = { ...section.draft, matrix };
@@ -89,6 +111,7 @@
 	}
 
 	function toggleStage(stage: SlaStageKey, enabled: boolean): void {
+		draftCreated = false;
 		section.draft = {
 			...section.draft,
 			slaEnabled: { ...section.draft.slaEnabled, [stage]: enabled }
@@ -130,6 +153,7 @@
 			id="{uid}-justification"
 			class="textarea"
 			rows="3"
+			maxlength="1000"
 			required
 			value={section.draft.justification}
 			oninput={(e) => {
@@ -155,7 +179,7 @@
 		{/if}
 	</div>
 
-	<fieldset class="toggles">
+	<fieldset class="toggles" aria-describedby={togglesErrorIds}>
 		<legend class="label">SLA habilitado por etapa</legend>
 		<div class="toggle-grid">
 			{#each SLA_STAGES as stage (stage)}
@@ -164,6 +188,7 @@
 						type="checkbox"
 						checked={section.draft.slaEnabled[stage]}
 						onchange={(e) => toggleStage(stage, (e.currentTarget as HTMLInputElement).checked)}
+						aria-invalid={togglesErrorIds ? 'true' : undefined}
 					/>
 					<span>{SLA_STAGE_LABELS[stage]}</span>
 				</label>
@@ -174,7 +199,7 @@
 	<div class="matrix-block">
 		<p class="label">Matriz de metas (horas úteis)</p>
 		<div class="table-wrap">
-			<table class="matrix">
+			<table class="matrix" aria-describedby={matrixErrorIds}>
 				<thead>
 					<tr>
 						<th scope="col">Etapa / contexto</th>
@@ -203,6 +228,7 @@
 												Number((e.currentTarget as HTMLInputElement).value)
 											)}
 										aria-label={`${SLA_ASSIGNMENT_CONTEXT_LABELS[context]} ${SLA_PRIORITY_LABELS[priority]}`}
+										aria-invalid={matrixErrorIds ? 'true' : undefined}
 									/>
 								</td>
 							{/each}
@@ -227,6 +253,7 @@
 												Number((e.currentTarget as HTMLInputElement).value)
 											)}
 										aria-label={`${SLA_STAGE_LABELS[stage]} ${SLA_PRIORITY_LABELS[priority]}`}
+										aria-invalid={matrixErrorIds ? 'true' : undefined}
 									/>
 								</td>
 							{/each}
@@ -252,7 +279,10 @@
 					disabled={!section.draft.slaEnabled.development}
 					oninput={(e) =>
 						updateDev('minHours', Number((e.currentTarget as HTMLInputElement).value))}
-					aria-describedby="{uid}-dev-hint"
+					aria-describedby={developmentErrorIds
+						? `${uid}-dev-hint ${developmentErrorIds}`
+						: `${uid}-dev-hint`}
+					aria-invalid={developmentErrorIds ? 'true' : undefined}
 				/>
 			</label>
 			<label class="field">
@@ -267,7 +297,10 @@
 					disabled={!section.draft.slaEnabled.development}
 					oninput={(e) =>
 						updateDev('defaultHours', Number((e.currentTarget as HTMLInputElement).value))}
-					aria-describedby="{uid}-dev-hint"
+					aria-describedby={developmentErrorIds
+						? `${uid}-dev-hint ${developmentErrorIds}`
+						: `${uid}-dev-hint`}
+					aria-invalid={developmentErrorIds ? 'true' : undefined}
 				/>
 			</label>
 			<label class="field">
@@ -282,7 +315,10 @@
 					disabled={!section.draft.slaEnabled.development}
 					oninput={(e) =>
 						updateDev('maxHours', Number((e.currentTarget as HTMLInputElement).value))}
-					aria-describedby="{uid}-dev-hint"
+					aria-describedby={developmentErrorIds
+						? `${uid}-dev-hint ${developmentErrorIds}`
+						: `${uid}-dev-hint`}
+					aria-invalid={developmentErrorIds ? 'true' : undefined}
 				/>
 			</label>
 		</div>
@@ -291,7 +327,11 @@
 		</p>
 	</div>
 
-	<div class="subeditor">
+	<div
+		class="subeditor"
+		aria-describedby={calendarErrorIds}
+		aria-invalid={calendarErrorIds ? 'true' : undefined}
+	>
 		<p class="label">Calendário de atendimento</p>
 		<SlaCalendarEditor
 			calendar={section.draft.calendar}
@@ -303,7 +343,11 @@
 		/>
 	</div>
 
-	<div class="subeditor">
+	<div
+		class="subeditor"
+		aria-describedby={triggersErrorIds}
+		aria-invalid={triggersErrorIds ? 'true' : undefined}
+	>
 		<p class="label">Gatilhos de consumo</p>
 		<SlaAlertRulesEditor
 			triggers={section.draft.consumptionTriggers}
@@ -323,7 +367,7 @@
 	</div>
 
 	{#each Object.entries(saveFieldErrors).filter(([key]) => key !== 'justification') as [field, message] (field)}
-		<p class="field-error" role="alert">{message}</p>
+		<p id="{uid}-error-{field}" class="field-error" role="alert">{message}</p>
 	{/each}
 
 	<div aria-live="polite">

@@ -3,46 +3,46 @@
 	import { page } from '$app/state';
 	import Button from '$lib/components/Button.svelte';
 	import InfoTip from '$lib/components/InfoTip.svelte';
-	import { activateSlaPolicyVersion } from '$lib/config/sla-policy.service';
 	import { has } from '$lib/services/access.service';
 	import type {
+		SlaPolicyHistoryPage,
+		SlaPolicyHistoryQuery,
 		SlaPolicyLoadError,
 		SlaPolicyVersionSummary,
 		SlaPolicyView
 	} from '$lib/types/sla-policy';
-	import { SLA_POLICY_STATUS_LABELS } from '$lib/types/sla-policy';
+	import { SLA_POLICY_STATUS_LABELS, SLA_WEEKDAY_LABELS } from '$lib/types/sla-policy';
 	import SettingsCard from './SettingsCard.svelte';
 	import SlaPolicyEditor from './SlaPolicyEditor.svelte';
+	import SlaPolicyHistory from './SlaPolicyHistory.svelte';
+
+	type PageInfo = Omit<SlaPolicyHistoryPage, 'items'>;
 
 	interface Props {
 		initial: SlaPolicyView | null;
 		loadError: SlaPolicyLoadError | null;
 		historyLoadError?: SlaPolicyLoadError | null;
 		versions: SlaPolicyVersionSummary[];
+		historyQuery?: SlaPolicyHistoryQuery;
+		pageInfo?: PageInfo | null;
+		detail?: SlaPolicyView | null;
+		detailError?: SlaPolicyLoadError | null;
 	}
 
-	let { initial, loadError, historyLoadError = null, versions }: Props = $props();
+	let {
+		initial,
+		loadError,
+		historyLoadError = null,
+		versions,
+		historyQuery = {},
+		pageInfo = null,
+		detail = null,
+		detailError = null
+	}: Props = $props();
 
 	const canEdit = $derived(has('sla_policy:manage', page.data.user));
 	const loadFailed = $derived(loadError !== null);
 	const readOnly = $derived(loadFailed || !canEdit);
-
-	let activationError = $state<string | null>(null);
-	let activating = $state<number | null>(null);
-
-	async function activate(version: SlaPolicyVersionSummary): Promise<void> {
-		if (!canEdit || version.state !== 'draft') return;
-		activating = version.versionId;
-		activationError = null;
-		const result = await activateSlaPolicyVersion(String(version.versionId));
-		activating = null;
-		if (result.ok) {
-			await invalidateAll();
-			return;
-		}
-		activationError =
-			result.error.message || 'Não foi possível ativar a versão da política de SLA.';
-	}
 </script>
 
 <SettingsCard
@@ -92,7 +92,9 @@
 					<span class="k">Expediente</span>
 					<span class="v">
 						{initial.calendar.intervals
-							.map((i) => `${i.weekday}: ${i.startTime}-${i.endTime}`)
+							.map(
+								(i) => `${SLA_WEEKDAY_LABELS[i.weekday] ?? i.weekday}: ${i.startTime}-${i.endTime}`
+							)
 							.join(' / ') || '—'}
 					</span>
 				</div>
@@ -108,53 +110,15 @@
 		<SlaPolicyEditor {initial} {loadFailed} {readOnly} />
 	{/key}
 
-	{#if historyLoadError}
-		<div class="state-box error" aria-live="polite">
-			<p><strong>Não foi possível carregar o histórico de versões da política de SLA.</strong></p>
-			<p>{historyLoadError.message}</p>
-			<Button variant="outline-neutral" onclick={() => invalidateAll()}>Tentar novamente</Button>
-		</div>
-	{/if}
-
-	{#if versions.length > 0}
-		<section class="versions" aria-label="Histórico de versões da política de SLA">
-			<h3 class="versions-title">Versões da política</h3>
-			<ul class="version-list">
-				{#each versions as version (version.versionId)}
-					<li class="version-row">
-						<div class="version-info">
-							<span class="version-title">Versão {version.versionNumber}</span>
-							<span class="version-status">{SLA_POLICY_STATUS_LABELS[version.state]}</span>
-							<span class="version-meta">{version.justification}</span>
-							<span class="version-meta">Criada por {version.createdBy} em {version.createdAt}</span
-							>
-							{#if version.effectiveFrom}
-								<span class="version-meta">Vigência: {version.effectiveFrom}</span>
-							{/if}
-							{#if version.cutoverAt}
-								<span class="version-meta">Data de corte: {version.cutoverAt}</span>
-							{/if}
-						</div>
-						{#if version.state === 'draft' && canEdit}
-							<Button
-								variant="outline-neutral"
-								onclick={() => activate(version)}
-								disabled={activating !== null}
-							>
-								Ativar
-							</Button>
-						{/if}
-					</li>
-				{/each}
-			</ul>
-		</section>
-	{/if}
-
-	<div aria-live="polite">
-		{#if activationError}
-			<p class="activation-error">{activationError}</p>
-		{/if}
-	</div>
+	<SlaPolicyHistory
+		{versions}
+		{historyQuery}
+		{pageInfo}
+		loadError={historyLoadError}
+		{detail}
+		{detailError}
+		{canEdit}
+	/>
 </SettingsCard>
 
 <style>
@@ -200,60 +164,6 @@
 		font-size: 14px;
 		color: var(--text-color-primary);
 		word-break: break-word;
-	}
-	.versions {
-		display: flex;
-		flex-direction: column;
-		gap: var(--spacing-sm);
-		padding-top: var(--spacing-md);
-		border-top: 1px solid var(--white-gray);
-	}
-	.versions-title {
-		margin: 0;
-		font: var(--label);
-		color: var(--text-color-primary);
-	}
-	.version-list {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-		display: flex;
-		flex-direction: column;
-		gap: var(--spacing-sm);
-	}
-	.version-row {
-		display: flex;
-		align-items: flex-start;
-		justify-content: space-between;
-		gap: var(--spacing-md);
-		flex-wrap: wrap;
-		padding: var(--spacing-sm);
-		border: 1px solid var(--white-gray);
-		border-radius: var(--radius-sm);
-	}
-	.version-info {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-		gap: var(--spacing-xs) var(--spacing-md);
-		min-width: 0;
-	}
-	.version-title {
-		font: var(--label);
-		color: var(--text-color-primary);
-	}
-	.version-status {
-		font-size: 13px;
-		color: var(--gray);
-	}
-	.version-meta {
-		font-size: 13px;
-		color: var(--text-color-primary);
-		word-break: break-word;
-	}
-	.activation-error {
-		margin: 0;
-		font-size: 13px;
-		color: var(--status-red);
 	}
 	@media (max-width: 900px) {
 		.summary-grid {

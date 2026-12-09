@@ -80,6 +80,16 @@ export interface SlaCalendarInterval {
 	endTime: string;
 }
 
+export const SLA_WEEKDAY_LABELS: Record<number, string> = {
+	1: 'Segunda-feira',
+	2: 'Terça-feira',
+	3: 'Quarta-feira',
+	4: 'Quinta-feira',
+	5: 'Sexta-feira',
+	6: 'Sábado',
+	7: 'Domingo'
+};
+
 export type SlaHolidayScope = 'national' | 'state' | 'municipal';
 
 export const SLA_HOLIDAY_SCOPES = ['national', 'state', 'municipal'] as const;

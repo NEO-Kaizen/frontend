@@ -59,6 +59,12 @@
 </script>
 
 <div class="alert-editor">
+	<p class="notice">
+		70% indicador visual de atenção; 90% notificação ao responsável pelo ciclo; 100% responsável e
+		Administradores e marcação do vencimento. Cada limiar dispara no máximo uma vez por ciclo, sem
+		escalonamento automático.
+	</p>
+
 	{#each SLA_STAGES as stage (stage)}
 		<div class="stage-row">
 			<div class="stage-header">
@@ -112,6 +118,12 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--spacing-sm);
+	}
+	.notice {
+		margin: 0;
+		font-size: 12px;
+		color: var(--gray);
+		line-height: 1.5;
 	}
 	.stage-row {
 		display: grid;
