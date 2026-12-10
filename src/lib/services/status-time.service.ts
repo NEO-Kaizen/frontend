@@ -10,6 +10,7 @@ import {
 } from '$lib/types/audit';
 import { ApiError, type Result } from '$lib/types/result';
 import type { StatusInterval, StatusTimeEntry, StatusTimesResponse } from '$lib/types/status-time';
+import { isDuration, isIsoDate, isRecord } from '$lib/utils/validations';
 
 // RF13 — tempo por Status e auditoria por protocolo. Os dados externos são
 // validados antes de chegar à UI: payload fora do contrato vira erro, nunca
@@ -120,29 +121,6 @@ function readStatusFromJson(value: string | null): string | null {
 }
 
 // ---- Validação do payload ----
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-	return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-// ISO 8601 UTC do contrato (`2026-11-20T14:22:45.736Z`). `Date.parse` sozinho
-// aceita formatos locais e datas inexistentes (`2026-02-30` vira 02/03): o
-// formato é conferido por regex e a data, pela volta via `toISOString()`.
-const ISO_UTC_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
-
-function isIsoDate(value: unknown): value is string {
-	if (typeof value !== 'string' || !ISO_UTC_PATTERN.test(value)) return false;
-
-	const time = Date.parse(value);
-	if (Number.isNaN(time)) return false;
-
-	// Compara até os segundos — a fração de milissegundos pode ter 1 a 3 dígitos.
-	return new Date(time).toISOString().slice(0, 19) === value.slice(0, 19);
-}
-
-function isDuration(value: unknown): value is number {
-	return typeof value === 'number' && Number.isInteger(value) && value >= 0;
-}
 
 function isNullableString(value: unknown): value is string | null {
 	return value === null || typeof value === 'string';

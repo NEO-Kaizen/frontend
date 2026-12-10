@@ -264,6 +264,32 @@ export function isFutureOrToday(value: string, reference: string): boolean {
 	return value >= reference;
 }
 
+// ---- Validação de payloads da API ----
+
+export function isRecord(value: unknown): value is Record<string, unknown> {
+	return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+// ISO 8601 UTC dos contratos (`2026-11-20T14:22:45.736Z`). `Date.parse` sozinho
+// aceita formatos locais e datas inexistentes (`2026-02-30` vira 02/03): o
+// formato é conferido por regex e a data, pela volta via `toISOString()`.
+const ISO_UTC_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
+
+export function isIsoDate(value: unknown): value is string {
+	if (typeof value !== 'string' || !ISO_UTC_PATTERN.test(value)) return false;
+
+	const time = Date.parse(value);
+	if (Number.isNaN(time)) return false;
+
+	// Compara até os segundos — a fração de milissegundos pode ter 1 a 3 dígitos.
+	return new Date(time).toISOString().slice(0, 19) === value.slice(0, 19);
+}
+
+// Duração em milissegundos inteiros e não negativos, como nos contratos de tempo.
+export function isDuration(value: unknown): value is number {
+	return typeof value === 'number' && Number.isInteger(value) && value >= 0;
+}
+
 export const PROTOCOL_STRUCTURE_PATTERN = /^[A-Za-z0-9]{1,10}-[A-Za-z0-9]{4}-[A-Za-z0-9]{4}$/;
 
 export function isProtocol(value: string): boolean {

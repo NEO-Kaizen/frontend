@@ -11,6 +11,7 @@
 	import Icon from '$lib/components/Icon.svelte';
 	import { exportQueueCsv } from '$lib/services/report.service';
 	import { has } from '$lib/services/access.service';
+	import { downloadBlob } from '$lib/utils/download';
 	import { notifyError } from '$lib/utils/feedback';
 	import {
 		ALL_FILTER,
@@ -294,19 +295,6 @@
 		return filters;
 	}
 
-	function startDownload(blob: Blob, filename: string): void {
-		const objectUrl = URL.createObjectURL(blob);
-		const anchor = document.createElement('a');
-		anchor.href = objectUrl;
-		anchor.download = filename;
-		anchor.hidden = true;
-		document.body.append(anchor);
-		anchor.click();
-		anchor.remove();
-		// Mantém a URL válida até o navegador efetivamente iniciar o download.
-		setTimeout(() => URL.revokeObjectURL(objectUrl), 0);
-	}
-
 	async function handleExport(): Promise<void> {
 		if (isExporting || isFetching || !canExport || !hasExportableRows) return;
 
@@ -319,7 +307,7 @@
 			return;
 		}
 
-		startDownload(result.data.blob, result.data.filename);
+		downloadBlob(result.data.blob, result.data.filename);
 	}
 </script>
 

@@ -79,6 +79,13 @@ export async function apiFetch(
 	return response;
 }
 
+// Nome do arquivo de um download (`Content-Disposition: ...; filename="x.csv"`).
+export function readDownloadFilename(response: Response, fallback: string): string {
+	const disposition = response.headers.get('content-disposition');
+	const match = disposition?.match(/filename="([^"]+)"/i);
+	return match?.[1] ?? fallback;
+}
+
 // FormData sem Content-Type: o browser gera o boundary do multipart.
 export async function apiClient<T>(
 	path: string,
