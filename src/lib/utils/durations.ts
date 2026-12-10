@@ -41,3 +41,8 @@ export function intervalDurationMilliseconds(
 
 	return Math.max(0, end - start);
 }
+
+// Duração opcional: `null` (sem amostra) exibe `---`, como os demais campos sem valor.
+export function formatOptionalDuration(milliseconds: number | null): string {
+	return milliseconds === null ? '---' : formatDuration(milliseconds);
+}

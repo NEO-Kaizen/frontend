@@ -30,6 +30,7 @@
 	const TRACKING_PATH = resolve('/(public)/acompanhar');
 	const QUEUE_PATH = resolve('/(admin)/fila');
 	const DASHBOARD_PATH = resolve('/(admin)/dashboard');
+	const SLA_REPORT_PATH = resolve('/(admin)/relatorios/sla');
 	const LOGS_PATH = resolve('/(admin)/historico-de-logs');
 	const USERS_PATH = resolve('/(admin)/usuarios');
 	const SETTINGS_PATH = resolve('/(admin)/configuracoes');
@@ -63,6 +64,7 @@
 
 		if (has('reports:read', currentUser)) {
 			items.push({ name: 'Dashboard', icon: 'queueChart', href: DASHBOARD_PATH });
+			items.push({ name: 'Relatório de SLA', icon: 'schedule', href: SLA_REPORT_PATH });
 		}
 
 		if (has('audit:read', currentUser)) {
