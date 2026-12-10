@@ -25,6 +25,7 @@ type MockDomains = {
 	notifications: true;
 	statusTimes: true;
 	duplicates: true;
+	slaReport: true;
 };
 export const MOCK_DOMAINS: false | MockDomains =
 	dev &&
@@ -45,5 +46,6 @@ export const MOCK_DOMAINS: false | MockDomains =
 		auditHistory: true,
 		notifications: true,
 		statusTimes: true,
-		duplicates: true
+		duplicates: true,
+		slaReport: true
 	} as const);
