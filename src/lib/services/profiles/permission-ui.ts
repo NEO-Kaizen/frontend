@@ -170,6 +170,14 @@ export const PERMISSION_UI: Record<PermissionKey, PermissionUiEntry> = {
 	'prioritization_config:manage': {
 		label: 'Gerenciar configuração de priorização',
 		description: 'Alterar critérios e pesos da priorização.'
+	},
+	'sla_policy:read': {
+		label: 'Consultar política de SLA',
+		description: 'Ver a versão vigente e o histórico da política de SLA.'
+	},
+	'sla_policy:manage': {
+		label: 'Gerenciar política de SLA',
+		description: 'Criar e ativar versões da política de SLA.'
 	}
 };
 
@@ -191,7 +199,8 @@ export const RESOURCE_LABELS: Readonly<Record<string, string>> = {
 	category: 'Categorias',
 	status: 'Status',
 	portal_setting: 'Configurações do portal',
-	prioritization_config: 'Configuração de priorização'
+	prioritization_config: 'Configuração de priorização',
+	sla_policy: 'Política de SLA'
 };
 
 export function humanizePermission(value: string): string {

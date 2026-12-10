@@ -38,7 +38,9 @@ export const PERMISSION_KEYS = [
 	'portal_setting:read',
 	'portal_setting:manage',
 	'prioritization_config:read',
-	'prioritization_config:manage'
+	'prioritization_config:manage',
+	'sla_policy:read',
+	'sla_policy:manage'
 ] as const;
 
 export type PermissionKey = (typeof PERMISSION_KEYS)[number];
@@ -70,7 +72,9 @@ export const GLOBAL_PERMISSION_KEYS = [
 	'portal_setting:read',
 	'portal_setting:manage',
 	'prioritization_config:read',
-	'prioritization_config:manage'
+	'prioritization_config:manage',
+	'sla_policy:read',
+	'sla_policy:manage'
 ] as const satisfies readonly PermissionKey[];
 
 export const OPERATIONAL_AREA_KEYS = [
@@ -118,7 +122,8 @@ export const PORTAL_READ_KEYS = [
 	'category:read',
 	'status:read',
 	'portal_setting:read',
-	'prioritization_config:read'
+	'prioritization_config:read',
+	'sla_policy:read'
 ] as const satisfies readonly PermissionKey[];
 
 export const PORTAL_MANAGE_KEYS = [
@@ -126,7 +131,8 @@ export const PORTAL_MANAGE_KEYS = [
 	'category:manage',
 	'status:manage',
 	'portal_setting:manage',
-	'prioritization_config:manage'
+	'prioritization_config:manage',
+	'sla_policy:manage'
 ] as const satisfies readonly PermissionKey[];
 
 export const PORTAL_ACCESS_KEYS = [

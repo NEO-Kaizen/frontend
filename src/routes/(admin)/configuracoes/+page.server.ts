@@ -2,6 +2,13 @@ import {
 	loadDuplicateDetectionStrict,
 	loadPortalConfigStrict
 } from '$lib/config/portal-config.service';
+import {
+	isSlaVersionId,
+	loadSlaPolicyHistory,
+	loadSlaPolicyStrict,
+	loadSlaPolicyVersionDetail,
+	parseSlaPolicyHistoryQuery
+} from '$lib/config/sla-policy.service';
 import { guardAny, hasAny } from '$lib/services/access.service';
 import { PORTAL_ACCESS_KEYS } from '$lib/types/permission';
 import type { PageServerLoad } from './$types';
@@ -15,23 +22,58 @@ import type { PageServerLoad } from './$types';
 export const load: PageServerLoad = async ({ locals, url, fetch }) => {
 	guardAny(PORTAL_ACCESS_KEYS, locals.user, url.pathname);
 
-	// A configuração de duplicidade não faz parte da projeção pública. Só é
-	// buscada por quem tem a chave da seção; sem a chave, o card não aparece.
-	const canReadDuplicates = hasAny(['portal_setting:read', 'portal_setting:manage'], locals.user);
+	// Cada seção é buscada apenas por quem tem a chave correspondente; sem a
+	// chave, o card não aparece e nenhuma requisição é feita.
+	const canReadPortalConfig = hasAny(['portal_setting:read', 'portal_setting:manage'], locals.user);
+	const canReadSlaPolicy = hasAny(['sla_policy:read', 'sla_policy:manage'], locals.user);
 
-	const [result, duplicateResult] = await Promise.all([
-		loadPortalConfigStrict(fetch),
-		canReadDuplicates ? loadDuplicateDetectionStrict(fetch) : Promise.resolve(null)
-	]);
+	const historyQuery = parseSlaPolicyHistoryQuery(url.searchParams);
+	const requestedVersionId = url.searchParams.get('versao');
+	const versionId = isSlaVersionId(requestedVersionId) ? requestedVersionId : null;
 
-	const portalConfigResult = result.ok
-		? { portalConfig: result.data, portalConfigLoadError: null }
-		: { portalConfigLoadError: result.error };
+	const [portalResult, duplicateResult, slaResult, slaHistoryResult, slaDetailResult] =
+		await Promise.all([
+			canReadPortalConfig ? loadPortalConfigStrict(fetch) : Promise.resolve(null),
+			canReadPortalConfig ? loadDuplicateDetectionStrict(fetch) : Promise.resolve(null),
+			canReadSlaPolicy ? loadSlaPolicyStrict(fetch) : Promise.resolve(null),
+			canReadSlaPolicy ? loadSlaPolicyHistory(historyQuery, fetch) : Promise.resolve(null),
+			canReadSlaPolicy && versionId
+				? loadSlaPolicyVersionDetail(versionId, fetch)
+				: Promise.resolve(null)
+		]);
+
+	const portalConfigResult =
+		portalResult?.ok === true
+			? { portalConfig: portalResult.data, portalConfigLoadError: null }
+			: portalResult && !portalResult.ok
+				? { portalConfigLoadError: portalResult.error }
+				: {};
 
 	return {
 		...portalConfigResult,
 		duplicateDetection: duplicateResult?.ok ? duplicateResult.data : null,
 		duplicateDetectionLoadError:
-			duplicateResult && !duplicateResult.ok ? duplicateResult.error : null
+			duplicateResult && !duplicateResult.ok ? duplicateResult.error : null,
+		slaPolicy: slaResult?.ok ? slaResult.data : null,
+		slaPolicyLoadError: slaResult && !slaResult.ok ? slaResult.error : null,
+		slaPolicyVersions: slaHistoryResult?.ok ? slaHistoryResult.data.items : [],
+		slaPolicyHistoryQuery: historyQuery,
+		slaPolicyHistoryPage: slaHistoryResult?.ok
+			? {
+					page: slaHistoryResult.data.page,
+					pageSize: slaHistoryResult.data.pageSize,
+					total: slaHistoryResult.data.total,
+					totalPages: slaHistoryResult.data.totalPages
+				}
+			: null,
+		slaPolicyHistoryLoadError:
+			slaHistoryResult && !slaHistoryResult.ok ? slaHistoryResult.error : null,
+		slaPolicyVersionDetail: slaDetailResult?.ok ? slaDetailResult.data : null,
+		slaPolicyVersionDetailError:
+			requestedVersionId && !versionId
+				? { message: 'Identificador de versão inválido.' }
+				: slaDetailResult && !slaDetailResult.ok
+					? slaDetailResult.error
+					: null
 	};
 };

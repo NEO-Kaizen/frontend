@@ -10,6 +10,8 @@
 		details?: Snippet;
 		confirmLabel?: string;
 		cancelLabel?: string;
+		/** Desabilita a ação de confirmação (ex.: enquanto o detalhe carrega). */
+		confirmDisabled?: boolean;
 		onConfirm: () => void;
 		onClose: () => void;
 	}
@@ -21,6 +23,7 @@
 		details,
 		confirmLabel = 'Confirmar',
 		cancelLabel = 'Cancelar',
+		confirmDisabled = false,
 		onConfirm,
 		onClose
 	}: Props = $props();
@@ -75,7 +78,9 @@
 
 		<div class="actions">
 			<Button variant="outline-neutral" onclick={onClose}>{cancelLabel}</Button>
-			<Button variant="primary" onclick={onConfirm}>{confirmLabel}</Button>
+			<Button variant="primary" disabled={confirmDisabled} onclick={onConfirm}>
+				{confirmLabel}
+			</Button>
 		</div>
 	</div>
 </dialog>
