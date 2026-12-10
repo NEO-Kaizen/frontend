@@ -22,14 +22,20 @@
 	.login-page {
 		width: 100%;
 		flex: 1;
+		min-width: 0;
+		min-height: 0;
 		display: flex;
 		flex-direction: column;
 		align-items: center;
-		overflow: hidden;
+		justify-content: center;
+		padding: clamp(24px, 5vh, 64px) var(--spacing-md);
 	}
 
 	.content-container {
-		flex: 1;
+		width: 100%;
+		max-width: 1120px;
+		margin: 0;
+		padding: 0;
 		display: flex;
 		justify-content: center;
 		align-items: center;
@@ -49,5 +55,11 @@
 		color: var(--on-primary);
 		text-align: center;
 		font: var(--label);
+	}
+
+	@media (max-width: 560px) {
+		.login-page {
+			padding: var(--spacing-md) var(--spacing-sm);
+		}
 	}
 </style>

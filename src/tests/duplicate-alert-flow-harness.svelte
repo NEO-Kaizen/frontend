@@ -26,6 +26,7 @@
 </script>
 
 <button type="button" onclick={resolveDecision}>resolve</button>
+<button type="button" onclick={() => flow.review()}>review</button>
 <button type="button" onclick={() => flow.acceptDuplicates()}>accept</button>
 <button type="button" onclick={() => flow.setPendingDestination(4)}>pending</button>
 <button type="button" onclick={() => (demand = { ...demand, title: 'Título revisado' })}

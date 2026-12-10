@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { downloadBlob } from './download';
+import { triggerBlobDownload } from './download-file';
 
-describe('downloadBlob', () => {
+describe('triggerBlobDownload', () => {
 	afterEach(() => {
 		vi.useRealTimers();
 		vi.unstubAllGlobals();
@@ -17,7 +17,7 @@ describe('downloadBlob', () => {
 		const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
 
 		const blob = new Blob(['a;b'], { type: 'text/csv' });
-		downloadBlob(blob, 'relatorio.csv');
+		triggerBlobDownload(blob, 'relatorio.csv');
 
 		expect(createObjectURL).toHaveBeenCalledWith(blob);
 		expect(click).toHaveBeenCalledOnce();

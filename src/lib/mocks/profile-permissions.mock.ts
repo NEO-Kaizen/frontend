@@ -38,7 +38,7 @@ export function buildProfilePermissions(
 export const ALL_PERMISSIONS: Permission[] = PERMISSION_KEYS.map((key) => ({
 	key,
 	custody:
-		key === 'request:track' || key === 'pending_item:respond'
+		key === 'request:track' || key === 'pending_item:respond' || key === 'conversation:reply'
 			? 'own'
 			: (GLOBAL_PERMISSION_KEYS as readonly string[]).includes(key)
 				? 'global'
@@ -47,12 +47,12 @@ export const ALL_PERMISSIONS: Permission[] = PERMISSION_KEYS.map((key) => ({
 
 export const SELF_SERVICE_PERMISSIONS = buildProfilePermissions({
 	global: ['request:create'],
-	own: ['request:track', 'pending_item:respond']
+	own: ['request:track', 'pending_item:respond', 'conversation:reply']
 });
 
 export const ANALYST_PERMISSIONS = buildProfilePermissions({
 	global: ['request:create', 'assignee_directory:read'],
-	own: ['request:track', 'pending_item:respond'],
+	own: ['request:track', 'pending_item:respond', 'conversation:reply'],
 	assigned: [
 		'request:read',
 		'request:write',
@@ -67,13 +67,15 @@ export const ANALYST_PERMISSIONS = buildProfilePermissions({
 		'pending_item:write',
 		'pending_item:review',
 		'internal_note:read',
-		'internal_note:write'
+		'internal_note:write',
+		'conversation:read',
+		'conversation:write'
 	]
 });
 
 export const VIEWER_PERMISSIONS = buildProfilePermissions({
 	global: ['request:create', 'reports:read', 'assignee_directory:read'],
-	own: ['request:track', 'pending_item:respond'],
+	own: ['request:track', 'pending_item:respond', 'conversation:reply'],
 	all: [
 		'request:read',
 		'queue:read',
@@ -83,6 +85,7 @@ export const VIEWER_PERMISSIONS = buildProfilePermissions({
 		'pending_item:read',
 		'internal_note:read',
 		'internal_note:write',
+		'conversation:read',
 		'audit:read'
 	]
 });

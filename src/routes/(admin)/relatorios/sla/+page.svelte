@@ -8,7 +8,7 @@
 	import { has } from '$lib/services/access.service';
 	import { exportSlaReportCsv } from '$lib/services/sla-report.service';
 	import { formatDateTime } from '$lib/utils/dates';
-	import { downloadBlob } from '$lib/utils/download';
+	import { triggerBlobDownload } from '$lib/utils/download-file';
 	import { notifyError } from '$lib/utils/feedback';
 	import AccumulationTable from './components/AccumulationTable.svelte';
 	import ActiveFilters from './components/ActiveFilters.svelte';
@@ -74,7 +74,7 @@
 			return;
 		}
 
-		downloadBlob(result.data.blob, result.data.filename);
+		triggerBlobDownload(result.data.blob, result.data.filename);
 	}
 </script>
 

@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import AppTopBar from './AppTopBar.svelte';
+import AppSidebar from './AppSidebar.svelte';
 import type { SessionUser } from '$lib/types/auth';
 
 const mocks = vi.hoisted(() => ({
@@ -11,6 +11,8 @@ const mocks = vi.hoisted(() => ({
 				platformName: 'MAAT fictício',
 				statuses: [],
 				assets: {
+					faviconLightUrl: '/favicon-light.svg',
+					faviconDarkUrl: '/favicon-dark.svg',
 					logoLightUrl: '/logo-light.svg',
 					logoDarkUrl: '/logo-dark.svg',
 					logoUsePrimaryColor: false,
@@ -25,10 +27,12 @@ const mocks = vi.hoisted(() => ({
 	goto: vi.fn(),
 	afterNavigate: vi.fn(),
 	getHomePath: vi.fn(),
-	hasAny: vi.fn(() => false),
-	can: vi.fn(() => false),
+	has: vi.fn(),
+	hasAny: vi.fn(),
+	can: vi.fn(),
 	getThemeMode: vi.fn(() => 'light'),
-	toggleTheme: vi.fn()
+	toggleTheme: vi.fn(),
+	logoutNow: vi.fn()
 }));
 
 vi.mock('$app/state', () => ({ page: mocks.page }));
@@ -51,12 +55,16 @@ vi.mock('$app/paths', () => ({
 vi.mock('$lib/services/request.service', () => ({ searchRequests: mocks.searchRequests }));
 vi.mock('$lib/services/access.service', () => ({
 	getHomePath: mocks.getHomePath,
+	has: mocks.has,
 	hasAny: mocks.hasAny,
 	can: mocks.can
 }));
 vi.mock('$lib/states/theme.svelte', () => ({
 	getThemeMode: mocks.getThemeMode,
 	toggleTheme: mocks.toggleTheme
+}));
+vi.mock('$lib/states/session-idle.svelte', () => ({
+	sessionIdleState: { logoutNow: mocks.logoutNow }
 }));
 vi.mock('$lib/utils/api-assets', () => ({
 	resolveApiAssetUrl: (url?: string | null) => url ?? ''
@@ -84,31 +92,58 @@ const analista: SessionUser = {
 const visualizador: SessionUser = {
 	...solicitante,
 	id: 'usuario-ficticio-3',
-	profile: { id: '3', name: 'Visualizador', isRoot: false }
+	profile: { id: '3', name: 'Visualizador', isRoot: false },
+	permissions: []
+};
+
+const gestor: SessionUser = {
+	...solicitante,
+	id: 'usuario-ficticio-4',
+	profile: { id: '4', name: 'Gestor', isRoot: false },
+	permissions: [
+		{ key: 'request:create', custody: 'own' },
+		{ key: 'request:track', custody: 'own' },
+		{ key: 'queue:read', custody: 'all' },
+		{ key: 'reports:read', custody: 'global' },
+		{ key: 'audit:read', custody: 'all' },
+		{ key: 'user:read', custody: 'global' },
+		{ key: 'profile:read', custody: 'global' },
+		{ key: 'portal_setting:read', custody: 'global' }
+	]
 };
 
 const emptyPage = { data: [], page: 1, pageSize: 5, total: 0, totalPages: 0 };
 
-function renderTopBar(
-	user: SessionUser | null,
-	canSearchQueue = false,
-	canTrack = false,
-	pathname = '/acompanhar',
-	homePath?: string
-) {
+function hasPermission(user: SessionUser | null, key: string): boolean {
+	return user?.permissions.some((permission) => permission.key === key) ?? false;
+}
+
+function canWithCustody(user: SessionUser | null, key: string, custody: string): boolean {
+	return (
+		user?.permissions.some(
+			(permission) => permission.key === key && permission.custody === custody
+		) ?? false
+	);
+}
+
+function renderSidebar(user: SessionUser | null, pathname = '/acompanhar', homePath?: string) {
 	mocks.page.data.user = user;
 	mocks.page.url = new URL(pathname, 'http://localhost');
-	mocks.hasAny.mockReturnValue(canSearchQueue);
-	mocks.can.mockReturnValue(canTrack);
 	mocks.getHomePath.mockReturnValue(
-		homePath ?? (canSearchQueue ? '/fila' : canTrack ? '/acompanhar' : null)
+		homePath ??
+			(hasPermission(user, 'queue:read')
+				? '/fila'
+				: hasPermission(user, 'request:track')
+					? '/acompanhar'
+					: null)
 	);
 
-	render(AppTopBar, {
+	render(AppSidebar, {
 		props: {
-			onMenu: vi.fn(),
-			onToggleSidebar: vi.fn(),
-			showMenu: false
+			isOpen: false,
+			onClose: vi.fn(),
+			isNotificationCenterOpen: false,
+			onToggleNotificationCenter: vi.fn()
 		}
 	});
 }
@@ -122,15 +157,77 @@ async function submitSearch(term: string) {
 	await fireEvent.submit(screen.getByRole('search'));
 }
 
-describe('AppTopBar — identidade do Perfil', () => {
+beforeEach(() => {
+	vi.clearAllMocks();
+	mocks.goto.mockResolvedValue(undefined);
+	mocks.getThemeMode.mockReturnValue('light');
+	mocks.logoutNow.mockResolvedValue(undefined);
+	mocks.has.mockImplementation((key: string, user: SessionUser | null) => hasPermission(user, key));
+	mocks.hasAny.mockImplementation((keys: readonly string[], user: SessionUser | null) =>
+		keys.some((key) => hasPermission(user, key))
+	);
+	mocks.can.mockImplementation((key: string, custody: string, user: SessionUser | null) =>
+		canWithCustody(user, key, custody)
+	);
+});
+
+describe('AppSidebar — identidade do Perfil', () => {
 	it('exibe o nome real do Perfil da sessão autenticada', () => {
-		renderTopBar(visualizador);
+		renderSidebar(visualizador);
 
 		expect(screen.getByText('Visualizador')).toBeInTheDocument();
 	});
+
+	it('mantém o nome e o perfil no nome acessível do link de usuário', () => {
+		renderSidebar(visualizador);
+
+		expect(screen.getByRole('link', { name: /Pessoa Fictícia/ })).toHaveTextContent('Visualizador');
+	});
 });
 
-describe('AppTopBar — busca global', () => {
+describe('AppSidebar — navegação por permissões', () => {
+	it('mostra a CTA apenas para quem pode criar solicitação ou para visitantes', () => {
+		renderSidebar(visualizador);
+		expect(screen.queryByRole('link', { name: 'Nova Solicitação' })).not.toBeInTheDocument();
+
+		renderSidebar(null);
+		expect(screen.getAllByRole('link', { name: 'Nova Solicitação' }).length).toBeGreaterThan(0);
+
+		renderSidebar({ ...solicitante, permissions: [{ key: 'request:create', custody: 'own' }] });
+		expect(screen.getAllByRole('link', { name: 'Nova Solicitação' }).length).toBeGreaterThan(0);
+	});
+
+	it('explica a falta de permissões quando não há busca, CTA nem itens de navegação', () => {
+		renderSidebar(visualizador);
+
+		expect(
+			screen.getByText('Seu perfil não possui permissões de acesso. Fale com um administrador.')
+		).toBeInTheDocument();
+	});
+
+	it('esconde a busca para autenticado sem acesso à fila nem ao acompanhamento', () => {
+		renderSidebar(visualizador);
+
+		expect(screen.queryByRole('search')).not.toBeInTheDocument();
+	});
+
+	it('exibe os itens dos perfis internos conforme as permissões', () => {
+		renderSidebar(gestor, '/fila');
+
+		for (const name of [
+			'Acompanhamento',
+			'Fila Centralizada',
+			'Dashboard',
+			'Histórico de Logs',
+			'Gerenciar Usuários',
+			'Configurações'
+		]) {
+			expect(screen.getByRole('link', { name })).toBeInTheDocument();
+		}
+	});
+});
+
+describe('AppSidebar — busca global', () => {
 	it.each([
 		{
 			id: 'C05-T01',
@@ -160,7 +257,7 @@ describe('AppTopBar — busca global', () => {
 
 			mocks.searchRequests.mockReturnValueOnce(respostaPendente);
 
-			renderTopBar(solicitante, false, true, '/acompanhar');
+			renderSidebar(solicitante, '/acompanhar');
 
 			const chamadas = mocks.afterNavigate.mock.calls;
 			const ultimaChamada = chamadas[chamadas.length - 1];
@@ -217,12 +314,6 @@ describe('AppTopBar — busca global', () => {
 		}
 	);
 
-	beforeEach(() => {
-		vi.clearAllMocks();
-		mocks.goto.mockResolvedValue(undefined);
-		mocks.getThemeMode.mockReturnValue('light');
-	});
-
 	it('mostra alerta sem detalhes técnicos e repete a busca após falha transitória', async () => {
 		mocks.searchRequests
 			.mockResolvedValueOnce({
@@ -235,7 +326,7 @@ describe('AppTopBar — busca global', () => {
 			})
 			.mockResolvedValueOnce({ ok: true, data: emptyPage });
 
-		renderTopBar(null);
+		renderSidebar(null);
 		await submitSearch('pessoa@exemplo.invalid');
 
 		const alert = await screen.findByRole('alert');
@@ -258,7 +349,7 @@ describe('AppTopBar — busca global', () => {
 				error: { status: 404, retryable: false, message: 'Solicitação não encontrada.' }
 			});
 
-			renderTopBar(solicitante, false, true);
+			renderSidebar(solicitante);
 			await submitSearch(protocol);
 
 			expect(await screen.findByRole('alert')).toHaveTextContent(
@@ -281,7 +372,7 @@ describe('AppTopBar — busca global', () => {
 			error: { status: 404, retryable: false, message: 'Solicitação não encontrada.' }
 		});
 
-		renderTopBar(solicitante, false, true, '/solicitacao');
+		renderSidebar(solicitante, '/solicitacao');
 		await submitSearch('MAAT-RF2A-AAA2');
 
 		expect(await screen.findByRole('alert')).toHaveTextContent('Solicitação não encontrada.');
@@ -294,7 +385,7 @@ describe('AppTopBar — busca global', () => {
 			error: { status: 404, retryable: false, message: 'Solicitação não encontrada.' }
 		});
 
-		renderTopBar(solicitante, false, true, '/acompanhar', '/dashboard');
+		renderSidebar(solicitante, '/acompanhar', '/dashboard');
 
 		await submitSearch('MAAT-RF2A-AAA2');
 
@@ -308,7 +399,7 @@ describe('AppTopBar — busca global', () => {
 			error: { status: 404, retryable: false, message: 'Solicitação não encontrada.' }
 		});
 
-		renderTopBar(null);
+		renderSidebar(null);
 		await submitSearch('MAAT-RF2A-AAA2');
 
 		expect(await screen.findByRole('alert')).toHaveTextContent('Solicitação não encontrada.');
@@ -321,7 +412,7 @@ describe('AppTopBar — busca global', () => {
 			error: { status: 404, retryable: false, message: 'Feedback original.' }
 		});
 
-		renderTopBar(solicitante, false, true);
+		renderSidebar(solicitante);
 		await submitSearch('pessoa@exemplo.invalid');
 
 		expect(await screen.findByRole('alert')).toHaveTextContent('Feedback original.');
@@ -337,7 +428,7 @@ describe('AppTopBar — busca global', () => {
 			}
 		});
 
-		renderTopBar(solicitante, false, true);
+		renderSidebar(solicitante);
 		await submitSearch('MAAT-RF2A-AAA2');
 
 		expect(await screen.findByRole('alert')).toHaveTextContent('Feedback original.');
@@ -358,7 +449,7 @@ describe('AppTopBar — busca global', () => {
 			error: { retryable: false, message: 'Informe um protocolo ou e-mail válido.' }
 		});
 
-		renderTopBar(null);
+		renderSidebar(null);
 		await submitSearch('sem-formato');
 
 		expect(await screen.findByRole('alert')).toHaveTextContent(
@@ -375,7 +466,7 @@ describe('AppTopBar — busca global', () => {
 			})
 		);
 
-		renderTopBar(null);
+		renderSidebar(null);
 		const input = searchInput();
 		input.focus();
 		await submitSearch('pessoa@exemplo.invalid');
@@ -389,17 +480,11 @@ describe('AppTopBar — busca global', () => {
 	});
 
 	it('perfis internos navegam para a fila sem usar a busca pública', async () => {
-		renderTopBar(analista, true);
+		renderSidebar(analista, '/fila');
 		await submitSearch('termo interno');
 
 		expect(mocks.searchRequests).not.toHaveBeenCalled();
 		expect(mocks.goto).toHaveBeenCalledWith('/fila?search=termo+interno');
 		expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-	});
-
-	it('esconde a busca para autenticado sem acesso à fila nem ao acompanhamento', async () => {
-		renderTopBar({ ...solicitante, permissions: [] }, false, false);
-
-		expect(screen.queryByRole('search')).not.toBeInTheDocument();
 	});
 });

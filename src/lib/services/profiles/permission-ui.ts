@@ -95,6 +95,18 @@ export const PERMISSION_UI: Record<PermissionKey, PermissionUiEntry> = {
 		label: 'Adicionar observações internas',
 		description: 'Adicionar novas observações internas.'
 	},
+	'conversation:read': {
+		label: 'Ler a Conversa',
+		description: 'Ler o histórico da Conversa e baixar seus anexos.'
+	},
+	'conversation:write': {
+		label: 'Escrever na Conversa',
+		description: 'Enviar Mensagens, liberar ou bloquear a resposta e moderar a Conversa.'
+	},
+	'conversation:reply': {
+		label: 'Responder a Conversa',
+		description: 'Responder à Conversa quando a resposta estiver liberada.'
+	},
 	'audit:read': {
 		label: 'Consultar auditoria',
 		description: 'Ver o histórico de auditoria das operações.'
@@ -170,6 +182,7 @@ export const RESOURCE_LABELS: Readonly<Record<string, string>> = {
 	prioritization: 'Priorização',
 	pending_item: 'Pendências',
 	internal_note: 'Observações internas',
+	conversation: 'Conversa',
 	audit: 'Auditoria',
 	assignee_directory: 'Diretório de responsáveis',
 	user: 'Usuários',

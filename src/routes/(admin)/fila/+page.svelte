@@ -11,8 +11,8 @@
 	import Icon from '$lib/components/Icon.svelte';
 	import { exportQueueCsv } from '$lib/services/report.service';
 	import { has } from '$lib/services/access.service';
-	import { downloadBlob } from '$lib/utils/download';
 	import { notifyError } from '$lib/utils/feedback';
+	import { triggerBlobDownload } from '$lib/utils/download-file';
 	import {
 		ALL_FILTER,
 		DEFAULT_SORT_BY,
@@ -307,7 +307,7 @@
 			return;
 		}
 
-		downloadBlob(result.data.blob, result.data.filename);
+		triggerBlobDownload(result.data.blob, result.data.filename);
 	}
 </script>
 
