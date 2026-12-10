@@ -83,7 +83,6 @@
 <button
 	type="button"
 	class="notification-bell"
-	class:is-error={isError}
 	aria-label={ariaLabel}
 	aria-busy={isLoading}
 	aria-haspopup="dialog"
@@ -98,11 +97,12 @@
 			data-testid="notification-badge-skeleton"
 			aria-hidden="true"
 		></span>
+	{:else if isError}
+		<span class="badge-error" data-testid="notification-badge-error" aria-hidden="true">!</span>
 	{:else if hasUnread}
-		<span class="badge" role="status" aria-live="polite">{displayCount}</span>
-	{/if}
-	{#if isError}
-		<span class="error-dot" aria-hidden="true"></span>
+		<span class="badge" data-testid="notification-badge" role="status" aria-live="polite"
+			>{displayCount}</span
+		>
 	{/if}
 </button>
 
@@ -119,18 +119,12 @@
 		background-color: transparent;
 		color: var(--primary-color);
 		cursor: pointer;
-		transition:
-			background-color var(--motion-duration) var(--motion-easing),
-			border-color var(--motion-duration) var(--motion-easing);
+		transition: background-color var(--motion-duration) var(--motion-easing);
 	}
 
 	.notification-bell:hover,
 	.notification-bell:focus-visible {
 		background-color: var(--tint);
-	}
-
-	.notification-bell.is-error {
-		border-color: var(--status-yellow);
 	}
 
 	.badge-skeleton {
@@ -167,13 +161,20 @@
 		line-height: 1;
 	}
 
-	.error-dot {
+	.badge-error {
 		position: absolute;
-		top: 2px;
-		right: 2px;
-		width: 10px;
-		height: 10px;
+		top: -4px;
+		right: -4px;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 20px;
+		height: 20px;
 		border-radius: 100%;
-		background-color: var(--status-yellow);
+		background-color: var(--status-red);
+		color: var(--on-dark);
+		font-size: 12px;
+		font-weight: 700;
+		line-height: 1;
 	}
 </style>
