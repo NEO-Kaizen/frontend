@@ -173,7 +173,8 @@ O proxy externo só roteia o prefixo `/server03`, então staging vive **dentro**
 location /staging/api/ {
     proxy_pass http://127.0.0.1:3001/;
     proxy_http_version 1.1;
-    proxy_set_header Connection "";
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $connection_upgrade;
     proxy_set_header Host <host-publico>;
     proxy_set_header X-Forwarded-Proto https;
     proxy_cookie_path / /server03/staging/;
@@ -191,6 +192,23 @@ location /staging/ {
 ```
 
 E, dentro do `server { }` do vhost `:80`: `include /etc/nginx/snippets/frontend-staging.conf;`
+
+As locations que fazem proxy para o **backend** (`/staging/api/` acima, o `/api/` de produção no
+vhost `:80` e os `/api/` das entradas por VPN `:4189` e `:4193`) repassam o upgrade do WebSocket da
+Conversa (RF21, `GET /ws/conversation`): sem `Upgrade`/`Connection: upgrade` o Node nunca emite o
+evento `upgrade` e quem responde ao handshake é o Express com 404. O `map` é definido **uma única
+vez**, no contexto `http` (por exemplo em `/etc/nginx/conf.d/websocket-upgrade-map.conf`):
+
+```nginx
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+```
+
+Aplicação manual, com backup prévio do arquivo alterado: `sudo nginx -t && sudo systemctl reload
+nginx`. Locations do **frontend** mantêm `proxy_set_header Connection "";`. Diagnóstico completo e
+evidências por camada: NEO-Kaizen/backend#335.
 
 `proxy_cookie_path` é obrigatório: staging e produção compartilham o host, então o `session_id` de
 staging precisa de um `Path` próprio (`/server03/staging/`) para não sobrescrever a sessão de produção.
