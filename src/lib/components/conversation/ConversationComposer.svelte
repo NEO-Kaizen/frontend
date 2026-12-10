@@ -16,10 +16,10 @@
 	} from '$lib/constants/conversation-files';
 	import { resolveConversationFileMime } from '$lib/utils/conversation-file';
 	import {
-		findReference,
-		referenceKey,
-		toReferenceRequest
-	} from '$lib/services/conversation.service';
+		insertReferenceToken,
+		syncReferenceRequestsToContent
+	} from '$lib/utils/conversation-reference-content';
+	import { referenceKey, toReferenceRequest } from '$lib/services/conversation.service';
 	import { validateConversationAttachmentSelection } from '$lib/services/conversation-attachments';
 	import type { Result } from '$lib/types/result';
 
@@ -63,7 +63,6 @@
 	);
 	const errorMessage = $derived(localError);
 	const remainingSlots = $derived(CONVERSATION_MAX_ATTACHMENTS - attachments.length);
-	const selectedReferenceKeys = $derived(new Set(references.map(referenceKey)));
 	const filteredCatalog = $derived.by(() => {
 		const query = referenceQuery.trim().toLowerCase();
 
@@ -106,36 +105,37 @@
 	}
 
 	function selectReference(reference: ConversationReference): void {
+		// Tokens apagados do texto saem do estado na hora, não só no envio —
+		// senão o limite abaixo contaria Referências que já não estão no texto.
+		references = syncReferenceRequestsToContent(content, references, catalog);
 		const request = toReferenceRequest(reference);
-		const key = referenceKey(request);
+		const isNewReference = references.every(
+			(candidate) => referenceKey(candidate) !== referenceKey(request)
+		);
 
-		if (!selectedReferenceKeys.has(key)) {
-			if (references.length >= CONVERSATION_MAX_REFERENCES) {
-				localError = `Use no máximo ${CONVERSATION_MAX_REFERENCES} Referências por Mensagem.`;
-				return;
-			}
-			references = [...references, request];
+		if (isNewReference && references.length >= CONVERSATION_MAX_REFERENCES) {
+			localError = `Use no máximo ${CONVERSATION_MAX_REFERENCES} Referências por Mensagem.`;
+			return;
 		}
 
-		// Remove o `#consulta` que abriu o seletor e reposiciona o cursor.
-		const before = content.slice(0, hashStart);
-		const after = content.slice(hashEnd);
-		content = `${before}${after}`;
+		// A Referência entra no texto como token legível (`#Nome`) no lugar do
+		// `#consulta` que abriu o seletor; o payload continua estruturado.
+		const inserted = insertReferenceToken(content, hashStart, hashEnd, reference.name);
+
+		if (inserted.content.length > CONVERSATION_MAX_MESSAGE_LENGTH) {
+			localError = `A Mensagem deve ter no máximo ${CONVERSATION_MAX_MESSAGE_LENGTH} caracteres.`;
+			return;
+		}
+
+		if (isNewReference) references = [...references, request];
+		content = inserted.content;
 		pickerOpen = false;
 		referenceQuery = '';
 
 		void Promise.resolve().then(() => {
 			textarea?.focus();
-			const position = before.length;
-			textarea?.setSelectionRange(position, position);
+			textarea?.setSelectionRange(inserted.cursor, inserted.cursor);
 		});
-	}
-
-	function removeReference(reference: ConversationReferenceRequest): void {
-		references = references.filter(
-			(candidate) =>
-				!(candidate.type === reference.type && candidate.targetId === reference.targetId)
-		);
 	}
 
 	function openFilePicker(): void {
@@ -173,7 +173,8 @@
 		localError = null;
 		const result = await onSend({
 			content,
-			references,
+			// Referência só entra no payload se o token dela continua no texto.
+			references: syncReferenceRequestsToContent(content, references, catalog),
 			attachments
 		});
 
@@ -278,7 +279,7 @@
 								selectReference(reference);
 							}}
 						>
-							<span class="reference-option-name"># {reference.name}</span>
+							<span class="reference-option-name">#{reference.name}</span>
 							{#if reference.value}
 								<span class="reference-option-value">{reference.value}</span>
 							{/if}
@@ -291,28 +292,6 @@
 
 	{#if disabled && disabledReason}
 		<p id="conversation-composer-reason" class="composer-reason">{disabledReason}</p>
-	{/if}
-
-	{#if references.length > 0}
-		<ul class="selected-references" aria-label="Referências selecionadas">
-			{#each references as reference (referenceKey(reference))}
-				{@const catalogItem = findReference(catalog, reference)}
-				<li class="selected-reference">
-					<span># {catalogItem?.name ?? reference.targetId}</span>
-					{#if catalogItem?.value}
-						<span class="selected-reference-value">{catalogItem.value}</span>
-					{/if}
-					<button
-						type="button"
-						class="remove-reference"
-						onclick={() => removeReference(reference)}
-						aria-label={`Remover referência ${catalogItem?.name ?? reference.targetId}`}
-					>
-						<Icon iconName="close" iconSize="sm" />
-					</button>
-				</li>
-			{/each}
-		</ul>
 	{/if}
 
 	{#if attachments.length > 0}
@@ -473,46 +452,6 @@
 		font-family: var(--font-inter);
 		font-size: 12px;
 		color: var(--gray);
-	}
-
-	.selected-references {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 6px;
-		list-style: none;
-		margin: 0;
-		padding: 0;
-	}
-
-	.selected-reference {
-		display: inline-flex;
-		align-items: center;
-		gap: 4px;
-		padding: 3px 6px 3px 9px;
-		border: 1px solid var(--border-color);
-		border-radius: 999px;
-		background: var(--surface);
-		color: var(--secondary-color);
-		font-family: var(--font-inter);
-		font-size: 12px;
-	}
-
-	.selected-reference-value {
-		color: var(--gray);
-		font-size: 11px;
-		max-width: 160px;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-
-	.remove-reference {
-		display: inline-flex;
-		border: none;
-		background: none;
-		color: var(--gray);
-		cursor: pointer;
-		padding: 0;
 	}
 
 	.composer textarea {
