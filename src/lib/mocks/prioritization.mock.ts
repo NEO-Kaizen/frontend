@@ -1,9 +1,18 @@
-import type {
-	CriterionNotes,
-	EvaluatePrioritizationResponse,
-	ListCriteriaResponse,
-	PrioritizationCriterion,
-	PrioritizationLevel
+import { ApiError } from '$lib/types/result';
+import {
+	MAX_NOTE,
+	MIN_NOTE,
+	type CriterionNote,
+	type CriterionNotes,
+	type EvaluatePrioritizationResponse,
+	type ListCriteriaResponse,
+	type PrioritizationCriterion,
+	type PrioritizationLevel,
+	type PrioritizationSuggestion,
+	type PrioritizationSuggestionCriterion,
+	type PrioritizationSuggestionSource,
+	type SuggestPrioritizationRequest,
+	type SuggestPrioritizationResponse
 } from '$lib/types/prioritization';
 
 const mockCriteria: PrioritizationCriterion[] = [
@@ -81,5 +90,185 @@ export function savePrioritizationMock(
 		classification,
 		calculatedAt: new Date().toISOString(),
 		calculatedBy: 103
+	});
+}
+
+// ---- Sugestão de prioridade (RF30) ----
+
+// Justificativa fixa das regras v1 (637 caracteres), a mesma devolvida pelo
+// backend. Fica somente leitura na UI e cabe no limite de 1.000.
+export const PRIORITIZATION_SUGGESTION_JUSTIFICATION =
+	'impacto_operacional = operationalImpact (10) + perceivedCriticality (5); risco_operacional = hasManualControls (10) + mainRisks (5); urgencia = desiredDeadline (10) + executionFrequency (5); volumetria = approximateVolume (10) + peopleInvolved (5); esforco_manual = estimatedMonthlyEffort (10) + averageDuration (5); impacto_cliente = clientImpact (10) + operationalImpact (5); prazo_regulatorio = desiredDeadline (10) + mainRisks (5); areas_impactadas = dependsOnOtherAreas (10) + otherAreasDetail (5); alinhamento_estrategico = justification (10) + requestType (5); complexidade_estimada = preliminaryComplexity (10) + processSteps (5)';
+
+const PRIMARY_SIGNAL_WEIGHT = 10;
+const SECONDARY_SIGNAL_WEIGHT = 5;
+
+type MockSuggestionSource = {
+	field: string;
+	score: CriterionNote;
+	isDefault?: boolean;
+};
+
+const MOCK_SUGGESTION_SOURCES: Record<
+	string,
+	{ primary: MockSuggestionSource; secondary: MockSuggestionSource }
+> = {
+	impacto_operacional: {
+		primary: { field: 'operationalImpact', score: 4 },
+		secondary: { field: 'perceivedCriticality', score: 4 }
+	},
+	risco_operacional: {
+		primary: { field: 'hasManualControls', score: 5 },
+		secondary: { field: 'mainRisks', score: 3, isDefault: true }
+	},
+	urgencia: {
+		primary: { field: 'desiredDeadline', score: 5 },
+		secondary: { field: 'executionFrequency', score: 5 }
+	},
+	volumetria: {
+		primary: { field: 'approximateVolume', score: 4 },
+		secondary: { field: 'peopleInvolved', score: 2 }
+	},
+	esforco_manual: {
+		primary: { field: 'estimatedMonthlyEffort', score: 3, isDefault: true },
+		secondary: { field: 'averageDuration', score: 3, isDefault: true }
+	},
+	impacto_cliente: {
+		primary: { field: 'clientImpact', score: 3, isDefault: true },
+		secondary: { field: 'operationalImpact', score: 4 }
+	},
+	prazo_regulatorio: {
+		primary: { field: 'desiredDeadline', score: 5 },
+		secondary: { field: 'mainRisks', score: 3, isDefault: true }
+	},
+	areas_impactadas: {
+		primary: { field: 'dependsOnOtherAreas', score: 3 },
+		secondary: { field: 'otherAreasDetail', score: 3, isDefault: true }
+	},
+	alinhamento_estrategico: {
+		primary: { field: 'justification', score: 3, isDefault: true },
+		secondary: { field: 'requestType', score: 4 }
+	},
+	complexidade_estimada: {
+		primary: { field: 'preliminaryComplexity', score: 3, isDefault: true },
+		secondary: { field: 'processSteps', score: 3, isDefault: true }
+	}
+};
+
+function buildSuggestionSource(
+	source: MockSuggestionSource,
+	weight: number
+): PrioritizationSuggestionSource {
+	return {
+		field: source.field,
+		weight,
+		score: source.score,
+		isDefault: source.isDefault ?? false
+	};
+}
+
+function buildSuggestionCriterion(
+	criterion: PrioritizationCriterion,
+	sources: PrioritizationSuggestionSource[]
+): PrioritizationSuggestionCriterion {
+	const activeSources = sources.filter((source) => !source.isDefault);
+	const isDefault = activeSources.length === 0;
+	const totalWeight = activeSources.reduce((total, source) => total + source.weight, 0);
+	const weightedScore = activeSources.reduce(
+		(total, source) => total + source.weight * source.score,
+		0
+	);
+	const note = isDefault
+		? (3 as CriterionNote)
+		: (Math.min(
+				MAX_NOTE,
+				Math.max(MIN_NOTE, Math.round(weightedScore / totalWeight))
+			) as CriterionNote);
+
+	return {
+		id: criterion.id,
+		name: criterion.name,
+		weight: criterion.weight,
+		note,
+		isDefault,
+		sources
+	};
+}
+
+function buildSuggestion(preliminaryComplexity: string | undefined): PrioritizationSuggestion {
+	const hasDraftComplexity = Boolean(preliminaryComplexity?.trim());
+	const criteria = mockCriteria.map((criterion) => {
+		const fixture = MOCK_SUGGESTION_SOURCES[criterion.id];
+		const sources = [
+			buildSuggestionSource(fixture.primary, PRIMARY_SIGNAL_WEIGHT),
+			buildSuggestionSource(fixture.secondary, SECONDARY_SIGNAL_WEIGHT)
+		];
+
+		if (criterion.id === 'complexidade_estimada') {
+			sources[0] = {
+				field: 'preliminaryComplexity',
+				weight: PRIMARY_SIGNAL_WEIGHT,
+				score: hasDraftComplexity ? 5 : 3,
+				isDefault: !hasDraftComplexity
+			};
+		}
+
+		return buildSuggestionCriterion(criterion, sources);
+	});
+
+	const notes = Object.fromEntries(
+		criteria.map((criterion) => [criterion.id, criterion.note])
+	) as Record<string, CriterionNote>;
+	const { score, classification } = computePrioritizationResult(notes);
+
+	return {
+		notes,
+		score,
+		maxScore: mockCriteria.length * MAX_NOTE,
+		classification,
+		justification: PRIORITIZATION_SUGGESTION_JUSTIFICATION,
+		rulesVersion: 'rules-v1',
+		criteria
+	};
+}
+
+export type PrioritizationSuggestionMockScenario = 'success' | 'error';
+
+let suggestionScenario: PrioritizationSuggestionMockScenario = 'success';
+
+// Hook de desenvolvimento/teste: alterna sucesso e erro sem mudar o contrato
+// consumido pela API.
+export function __setPrioritizationSuggestionMockScenario(
+	next: PrioritizationSuggestionMockScenario
+): void {
+	suggestionScenario = next;
+}
+
+export function __resetPrioritizationSuggestionMockScenario(): void {
+	suggestionScenario = 'success';
+}
+
+const MOCK_SUGGESTION_LATENCY_MS = 400;
+
+function delaySuggestion<T>(value: T): Promise<T> {
+	return new Promise((resolve) => setTimeout(() => resolve(value), MOCK_SUGGESTION_LATENCY_MS));
+}
+
+export function suggestPrioritizationMock(
+	protocol: string,
+	payload?: SuggestPrioritizationRequest
+): Promise<SuggestPrioritizationResponse> {
+	return delaySuggestion(undefined).then(() => {
+		if (suggestionScenario === 'error') {
+			throw new ApiError(
+				500,
+				'Não foi possível calcular a sugestão de prioridade. Continue preenchendo manualmente.'
+			);
+		}
+
+		return {
+			protocol,
+			suggestion: structuredClone(buildSuggestion(payload?.triageDraft?.preliminaryComplexity))
+		};
 	});
 }

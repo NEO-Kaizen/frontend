@@ -3,6 +3,10 @@ export type CriterionNote = 1 | 2 | 3 | 4 | 5;
 export const MIN_NOTE: CriterionNote = 1;
 export const MAX_NOTE: CriterionNote = 5;
 
+// Limite do campo de justificativa do PUT de avaliação (RF30/spec #321):
+// o texto fixo completo da sugestão (637 caracteres) precisa caber.
+export const MAX_JUSTIFICATION_LENGTH = 1000;
+
 // Critério de priorização (tabela `criteria`).
 export interface PrioritizationCriterion {
 	id: string; // chave oficial snake_case (D-O1)
@@ -49,4 +53,48 @@ export interface EvaluatePrioritizationResponse {
 	classification: PrioritizationLevel;
 	calculatedAt: string;
 	calculatedBy: number;
+}
+
+// ---- Sugestão de prioridade (RF30, contrato backend#321) ----
+
+// Sinal de priorização usado como evidência da Nota sugerida. `score` é a
+// conversão do sinal para a escala 1..5; `isDefault` marca ausência de
+// evidência (Nota neutra 3).
+export interface PrioritizationSuggestionSource {
+	field: string;
+	weight: number;
+	score: number;
+	isDefault: boolean;
+}
+
+export interface PrioritizationSuggestionCriterion {
+	id: string;
+	name: string;
+	weight: number;
+	note: CriterionNote;
+	isDefault: boolean;
+	sources: PrioritizationSuggestionSource[];
+}
+
+export interface PrioritizationSuggestion {
+	notes: CriterionNotes;
+	score: number;
+	maxScore: number;
+	classification: PrioritizationLevel;
+	justification: string;
+	rulesVersion: string;
+	criteria: PrioritizationSuggestionCriterion[];
+}
+
+// POST /prioritization/:protocol/suggestion — corpo opcional e estrito.
+// O rascunho só é enviado quando há complexidade preliminar preenchida.
+export interface SuggestPrioritizationRequest {
+	triageDraft?: {
+		preliminaryComplexity?: string;
+	};
+}
+
+export interface SuggestPrioritizationResponse {
+	protocol: string;
+	suggestion: PrioritizationSuggestion;
 }
