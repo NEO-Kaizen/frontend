@@ -6,4 +6,4 @@
 
 {@render children()}
 
-<Footer />
+<Footer variant="full" />

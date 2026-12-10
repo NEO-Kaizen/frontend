@@ -214,14 +214,6 @@
 		outline-offset: 2px;
 	}
 
-	/* Reserva o espaço do trilho fixo da sidebar. A expansão por hover
-	   sobrepõe o conteúdo sem deslocá-lo. */
-	@media (hover: hover) and (pointer: fine) and (min-width: 1025px) {
-		.app-shell:not(.app-shell--no-sidebar) {
-			padding-left: var(--sidebar-width-compact);
-		}
-	}
-
 	@media (max-width: 1024px) {
 		.app-shell__mobile-bar {
 			position: sticky;

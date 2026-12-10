@@ -100,6 +100,7 @@ O frontend deve:
 | `02-Arquitetura-Frontend.md`        | Camadas e fluxo da aplicação                  |
 | `03-Padrões-de-Desenvolvimento.md`  | Regras de TypeScript, Svelte e nomenclatura   |
 | `adr/0001-alcada-por-permissoes.md` | Regra de alçada administrativa por permissões |
+| `rf26-footer.md`                    | Rodapé completo na home e no modo público     |
 
 ---
 

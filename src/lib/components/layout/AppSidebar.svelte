@@ -1011,13 +1011,10 @@
 	}
 
 	@media (hover: hover) and (pointer: fine) and (min-width: 1025px) {
-		/* Fixa a sidebar para que a expansão por hover/foco aconteça como
-		   sobreposição, sem reflow do conteúdo. O trilho compacto é reservado
-		   pelo `padding-left` do `.app-shell`. */
+		/* Mantém o trilho compacto em fluxo: a expansão por hover/foco
+		   empurra o conteúdo em vez de sobrepô-lo. */
 		.sidebar {
-			position: fixed;
-			inset: 0 auto 0 0;
-			z-index: 50;
+			position: sticky;
 
 			width: var(--sidebar-width-compact);
 			padding-inline: var(--spacing-md);
