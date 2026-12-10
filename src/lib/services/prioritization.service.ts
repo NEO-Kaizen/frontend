@@ -86,7 +86,8 @@ function validateNotes(
 
 // POST /prioritization/:protocol/suggestion — sugestão automática e
 // não vinculativa. O rascunho da Triagem é opcional: só entra no corpo quando
-// há complexidade preliminar e nunca é fonte de verdade do score.
+// há complexidade preliminar e nunca é fonte de verdade do score. A UI do F1
+// não o envia; a integração com o rascunho fica no F2 (#389).
 export async function loadPrioritizationSuggestion(
 	protocol: string,
 	preliminaryComplexity?: string

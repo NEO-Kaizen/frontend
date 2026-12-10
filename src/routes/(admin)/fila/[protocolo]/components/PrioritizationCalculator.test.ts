@@ -59,7 +59,7 @@ describe('PrioritizationCalculator — sugestão de prioridade', () => {
 		drafts.loadPrioritizationFinal.mockReturnValue(null);
 	});
 
-	it('aceita a sugestão sem salvar e descarta sem alterar as notas', async () => {
+	it('aceita a sugestão sem salvar e o descarte mantém as notas aplicadas', async () => {
 		renderCalculator();
 		await openSuggestion();
 
@@ -81,6 +81,9 @@ describe('PrioritizationCalculator — sugestão de prioridade', () => {
 			screen.queryByRole('heading', { name: 'Sugestão de prioridade' })
 		).not.toBeInTheDocument();
 		expect(note4).toBeChecked();
+		await waitFor(() =>
+			expect(screen.getByRole('button', { name: 'Sugerir prioridade' })).toHaveFocus()
+		);
 	});
 
 	it('confirma antes de substituir notas existentes', async () => {
@@ -115,6 +118,9 @@ describe('PrioritizationCalculator — sugestão de prioridade', () => {
 
 		const loadingButton = screen.getByRole('button', { name: 'Calculando sugestão...' });
 		expect(loadingButton).toHaveAttribute('aria-busy', 'true');
+		await waitFor(() =>
+			expect(screen.getByRole('group', { name: 'Ações da sugestão de prioridade' })).toHaveFocus()
+		);
 
 		resolveSuggestion({ ok: false, error: { message: 'Falha ao calcular a sugestão.' } });
 
@@ -124,6 +130,31 @@ describe('PrioritizationCalculator — sugestão de prioridade', () => {
 		expect(
 			screen.getByRole('radio', { name: 'Nota 1 para Impacto operacional' })
 		).not.toBeDisabled();
+		await waitFor(() =>
+			expect(screen.getByRole('button', { name: 'Tentar novamente' })).toHaveFocus()
+		);
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Continuar manualmente' }));
+		await waitFor(() =>
+			expect(screen.getByRole('button', { name: 'Sugerir prioridade' })).toHaveFocus()
+		);
+	});
+
+	it('restaura a justificativa fixa somente leitura a partir do rascunho', async () => {
+		drafts.loadPrioritizationDraft.mockReturnValue({
+			notes: { impacto_operacional: 4 },
+			justification: PRIORITIZATION_SUGGESTION_FIXTURE.justification,
+			result: null,
+			isJustificationFromSuggestion: true
+		});
+
+		renderCalculator();
+
+		const justification = await screen.findByLabelText(
+			'Justificativa da sugestão (somente leitura)'
+		);
+		expect(justification).toHaveValue(PRIORITIZATION_SUGGESTION_FIXTURE.justification);
+		expect(justification).toHaveAttribute('readonly');
 	});
 
 	it('mantém o resultado salvo fora da sugestão até o PUT', async () => {

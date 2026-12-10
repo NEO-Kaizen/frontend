@@ -8,11 +8,12 @@
 	interface Props {
 		suggestion: PrioritizationSuggestion;
 		existingNotes?: CriterionNotes;
+		isSaving?: boolean;
 		onAccept: () => void;
 		onDiscard: () => void;
 	}
 
-	let { suggestion, existingNotes = {}, onAccept, onDiscard }: Props = $props();
+	let { suggestion, existingNotes = {}, isSaving = false, onAccept, onDiscard }: Props = $props();
 
 	const SOURCE_LABELS: Record<string, string> = {
 		operationalImpact: 'Impacto operacional',
@@ -146,8 +147,12 @@
 	<p class="rules-version">Regras: {suggestion.rulesVersion}</p>
 
 	<div class="actions">
-		<Button type="button" variant="outline-neutral" onclick={onDiscard}>Descartar</Button>
-		<Button type="button" variant="primary" onclick={handleAcceptClick}>Aceitar sugestão</Button>
+		<Button type="button" variant="outline-neutral" disabled={isSaving} onclick={onDiscard}>
+			Descartar
+		</Button>
+		<Button type="button" variant="primary" disabled={isSaving} onclick={handleAcceptClick}>
+			Aceitar sugestão
+		</Button>
 	</div>
 </section>
 

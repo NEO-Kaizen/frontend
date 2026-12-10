@@ -5,7 +5,6 @@
 	import Textarea from '$lib/components/Textarea.svelte';
 	import {
 		loadPrioritizationCriteria,
-		loadPrioritizationSuggestion,
 		submitPrioritization
 	} from '$lib/services/prioritization.service';
 	import { toastState } from '$lib/states/toast.svelte';
@@ -22,10 +21,10 @@
 		type CriterionNote,
 		type CriterionNotes,
 		type PrioritizationCriterion,
-		type PrioritizationResult,
-		type PrioritizationSuggestion
+		type PrioritizationResult
 	} from '$lib/types/prioritization';
 	import PrioritizationSuggestionPanel from './prioritization/PrioritizationSuggestionPanel.svelte';
+	import { createPrioritizationSuggestionFlow } from './prioritization/prioritization-suggestion-flow.svelte';
 
 	interface Props {
 		protocol: string;
@@ -60,6 +59,7 @@
 
 	const uid = $props.id();
 	const suggestionButtonId = `suggest-priority-${uid}`;
+	const suggestionToolbarId = `suggestion-toolbar-${uid}`;
 	const notesOptions: readonly CriterionNote[] = [1, 2, 3, 4, 5];
 
 	let criteria = $state<PrioritizationCriterion[]>([]);
@@ -70,12 +70,25 @@
 	let missingCriterionIds = $state<string[]>([]);
 	let result = $state<PrioritizationResult | null>(null);
 	let justification = $state('');
-	let suggestion = $state<PrioritizationSuggestion | null>(null);
-	let suggestionError = $state('');
-	let suggestionAnnouncement = $state('');
-	let isSuggesting = $state(false);
 	let isJustificationFromSuggestion = $state(false);
-	let suggestionRequestId = 0;
+
+	const suggestionFlow = createPrioritizationSuggestionFlow({
+		getProtocol: () => protocol,
+		onAccept: (accepted) => {
+			notes = { ...accepted.notes };
+			justification = accepted.justification;
+			isJustificationFromSuggestion = true;
+			// A sugestão aceita ainda não foi salva; o score só aparece após o PUT.
+			result = null;
+			missingCriterionIds = [];
+			toastState.add('Sugestão aplicada. Revise as notas e salve para confirmar.', 'success');
+		}
+	});
+	const suggestion = $derived(suggestionFlow.suggestion);
+	const suggestionError = $derived(suggestionFlow.error);
+	const suggestionAnnouncement = $derived(suggestionFlow.announcement);
+	const isSuggesting = $derived(suggestionFlow.isSuggesting);
+	const suggestionRetryId = `suggestion-retry-${uid}`;
 
 	const filledCount = $derived(
 		criteria.filter((criterion) => notes[criterion.id] !== undefined).length
@@ -89,9 +102,7 @@
 		loadError = '';
 		missingCriterionIds = [];
 		result = null;
-		suggestion = null;
-		suggestionError = '';
-		suggestionAnnouncement = '';
+		suggestionFlow.reset();
 		isJustificationFromSuggestion = false;
 
 		const loaded = await loadPrioritizationCriteria();
@@ -188,58 +199,40 @@
 		tick().then(() => document.getElementById(suggestionButtonId)?.focus());
 	}
 
+	function focusSuggestionToolbar() {
+		tick().then(() => document.getElementById(suggestionToolbarId)?.focus());
+	}
+
+	// O botão de retry nasce depois do erro; devolve o foco para ele em vez de
+	// tentar focar o gatilho enquanto ele está desabilitado pelo loading.
+	$effect(() => {
+		// Durante o salvamento o retry fica desabilitado; quando ele termina, o
+		// effect roda de novo e devolve o foco ao botão habilitado.
+		if (!suggestionError || isSaving) return;
+		tick().then(() => document.getElementById(suggestionRetryId)?.focus());
+	});
+
 	async function handleSuggestPrioritization() {
-		if (isSuggesting || isSaving) return;
-
-		const requestId = ++suggestionRequestId;
-		isSuggesting = true;
-		suggestion = null;
-		suggestionError = '';
-		suggestionAnnouncement = 'Calculando sugestão de prioridade.';
-		// Em "Tentar novamente" o botão do erro é desmontado; mantém o foco no
-		// gatilho que permanece visível durante o cálculo.
-		focusSuggestionTrigger();
-
-		const outcome = await loadPrioritizationSuggestion(protocol);
-
-		if (requestId !== suggestionRequestId) return;
-
-		isSuggesting = false;
-
-		if (outcome.ok) {
-			suggestion = outcome.data;
-			suggestionAnnouncement = `Sugestão de prioridade pronta: ${outcome.data.score} de ${outcome.data.maxScore}, classificação ${outcome.data.classification}.`;
-		} else {
-			suggestionError = outcome.error.message;
-			suggestionAnnouncement =
-				'Não foi possível calcular a sugestão de prioridade. Continue preenchendo as notas manualmente.';
-		}
+		if (isSaving) return;
+		const request = suggestionFlow.suggest();
+		// Durante o loading o gatilho fica disabled; o toolbar focável mantém
+		// o contexto até a sugestão (painel) ou o erro (retry) assumir o foco.
+		focusSuggestionToolbar();
+		await request;
 	}
 
 	function handleAcceptSuggestion() {
-		if (!suggestion) return;
-
-		notes = { ...suggestion.notes };
-		justification = suggestion.justification;
-		isJustificationFromSuggestion = true;
-		// A sugestão aceita ainda não foi salva; o score só aparece após o PUT.
-		result = null;
-		missingCriterionIds = [];
-		suggestionAnnouncement =
-			'Sugestão aplicada às notas. Revise e clique em Salvar notas para confirmar.';
-		toastState.add('Sugestão aplicada. Revise as notas e salve para confirmar.', 'success');
+		if (isSaving) return;
+		suggestionFlow.accept();
 	}
 
 	function handleDiscardSuggestion() {
-		suggestion = null;
-		suggestionError = '';
-		suggestionAnnouncement = 'Sugestão descartada.';
+		suggestionFlow.discard();
 		focusSuggestionTrigger();
 	}
 
 	function handleContinueManually() {
-		suggestionError = '';
-		suggestionAnnouncement = 'Preenchimento manual disponível.';
+		suggestionFlow.continueManually();
 		focusSuggestionTrigger();
 	}
 
@@ -334,7 +327,13 @@
 			</p>
 		{/if}
 
-		<div class="suggestion-toolbar">
+		<div
+			id={suggestionToolbarId}
+			class="suggestion-toolbar"
+			role="group"
+			aria-label="Ações da sugestão de prioridade"
+			tabindex="-1"
+		>
 			<p class="suggestion-hint">
 				Use uma sugestão automática como ponto de partida ou preencha as notas manualmente.
 			</p>
@@ -358,8 +357,15 @@
 				<p>{suggestionError}</p>
 				<p class="suggestion-error-hint">Você pode continuar preenchendo as notas manualmente.</p>
 				<div class="suggestion-error-actions">
-					<Button variant="outline" onclick={handleSuggestPrioritization}>Tentar novamente</Button>
-					<Button variant="outline-neutral" onclick={handleContinueManually}>
+					<Button
+						id={suggestionRetryId}
+						variant="outline"
+						disabled={isSaving}
+						onclick={handleSuggestPrioritization}
+					>
+						Tentar novamente
+					</Button>
+					<Button variant="outline-neutral" disabled={isSaving} onclick={handleContinueManually}>
 						Continuar manualmente
 					</Button>
 				</div>
@@ -370,6 +376,7 @@
 			<PrioritizationSuggestionPanel
 				{suggestion}
 				existingNotes={notes}
+				{isSaving}
 				onAccept={handleAcceptSuggestion}
 				onDiscard={handleDiscardSuggestion}
 			/>
@@ -572,6 +579,15 @@
 		border: 1px dashed var(--white-gray);
 		border-radius: var(--radius-sm);
 		background: var(--background-color);
+	}
+
+	.suggestion-toolbar:focus {
+		outline: none;
+	}
+
+	.suggestion-toolbar:focus-visible {
+		outline: 2px solid var(--secondary-color);
+		outline-offset: 2px;
 	}
 
 	.suggestion-hint {

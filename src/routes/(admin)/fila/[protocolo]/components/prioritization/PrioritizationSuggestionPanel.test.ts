@@ -79,4 +79,19 @@ describe('PrioritizationSuggestionPanel', () => {
 		expect(onDiscard).toHaveBeenCalledTimes(1);
 		expect(onAccept).not.toHaveBeenCalled();
 	});
+
+	it('desabilita as ações durante o salvamento', () => {
+		render(PrioritizationSuggestionPanel, {
+			props: {
+				suggestion: PRIORITIZATION_SUGGESTION_FIXTURE,
+				existingNotes: {},
+				isSaving: true,
+				onAccept: vi.fn(),
+				onDiscard: vi.fn()
+			}
+		});
+
+		expect(screen.getByRole('button', { name: 'Aceitar sugestão' })).toBeDisabled();
+		expect(screen.getByRole('button', { name: 'Descartar' })).toBeDisabled();
+	});
 });
