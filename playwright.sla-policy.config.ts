@@ -26,10 +26,16 @@ export default defineConfig({
 		...devices['Desktop Chrome']
 	},
 	webServer: {
-		command: `npm run build && npm run preview -- --host localhost --port ${E2E_SLA_FRONTEND_PORT} --strictPort`,
+		command: `npm run build && npm run preview -- --host ${E2E_SLA_API_ORIGIN.hostname} --port ${E2E_SLA_FRONTEND_PORT} --strictPort`,
 		url: E2E_SLA_FRONTEND_ORIGIN,
 		reuseExistingServer: false,
 		timeout: 180_000,
-		env: { ...process.env, PUBLIC_API_URL: E2E_SLA_API_ORIGIN.origin }
+		env: {
+			...process.env,
+			PUBLIC_API_URL: E2E_SLA_API_ORIGIN.origin,
+			// Sem isso, um API_INTERNAL_URL de .env reescreveria os fetches SSR
+			// para o backend real e a suíte deixaria de ser determinística.
+			API_INTERNAL_URL: E2E_SLA_API_ORIGIN.origin
+		}
 	}
 });

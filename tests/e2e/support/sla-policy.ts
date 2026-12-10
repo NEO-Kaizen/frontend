@@ -1,13 +1,44 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import {
+	DEFAULT_SLA_CALENDAR,
+	DEFAULT_SLA_CONSUMPTION_TRIGGERS
+} from '../../../src/lib/config/sla-policy.defaults';
 import type {
 	SlaPolicyActiveResponse,
 	SlaPolicyVersionResponse,
 	SlaPolicyVersionSummary
 } from '../../../src/lib/types/sla-policy';
 
-export const E2E_SLA_API_ORIGIN = new URL(process.env.E2E_SLA_API_URL ?? 'http://localhost:43173');
+function parseLoopbackOrigin(value: string): URL {
+	let origin: URL;
+	try {
+		origin = new URL(value);
+	} catch {
+		throw new Error(
+			`Use E2E_SLA_API_URL com localhost/127.0.0.1 e porta explícita (atual: ${value}).`
+		);
+	}
+	if (!['localhost', '127.0.0.1'].includes(origin.hostname) || !origin.port) {
+		throw new Error(
+			`Use E2E_SLA_API_URL com localhost/127.0.0.1 e porta explícita (atual: ${value}).`
+		);
+	}
+	return origin;
+}
+
+export const E2E_SLA_API_ORIGIN = parseLoopbackOrigin(
+	process.env.E2E_SLA_API_URL ?? 'http://localhost:43173'
+);
 export const E2E_SLA_FRONTEND_PORT = Number(process.env.E2E_SLA_FRONTEND_PORT ?? 5174);
-export const E2E_SLA_FRONTEND_ORIGIN = `http://localhost:${E2E_SLA_FRONTEND_PORT}`;
+
+if (!Number.isInteger(E2E_SLA_FRONTEND_PORT) || E2E_SLA_FRONTEND_PORT <= 0) {
+	throw new Error(
+		`Use E2E_SLA_FRONTEND_PORT com uma porta válida (atual: ${process.env.E2E_SLA_FRONTEND_PORT}).`
+	);
+}
+
+// App e mock precisam compartilhar o host para o cookie de sessão ser same-site.
+export const E2E_SLA_FRONTEND_ORIGIN = `http://${E2E_SLA_API_ORIGIN.hostname}:${E2E_SLA_FRONTEND_PORT}`;
 
 export const SLA_SESSION_COOKIE = 'session_id';
 
@@ -78,14 +109,8 @@ function makeVersion(
 			)
 		],
 		development: { defaultHours: 40, minHours: 4, maxHours: 160 },
-		calendar: {
-			timezone: 'America/Sao_Paulo',
-			intervals: [{ weekday: 1, startTime: '09:00', endTime: '18:00' }],
-			holidays: []
-		},
-		consumptionTriggers: (
-			['assignment', 'triage', 'mapping', 'development', 'homologation'] as const
-		).map((stageKey) => ({ stageKey, thresholdPercent: 90 }))
+		calendar: structuredClone(DEFAULT_SLA_CALENDAR),
+		consumptionTriggers: structuredClone(DEFAULT_SLA_CONSUMPTION_TRIGGERS)
 	};
 }
 
@@ -166,6 +191,7 @@ export class SlaPolicyMockApi {
 
 	stop(): Promise<void> {
 		if (!this.server?.listening) return Promise.resolve();
+		this.server.closeAllConnections();
 		return new Promise((resolve, reject) => {
 			this.server?.close((error) => (error ? reject(error) : resolve()));
 		});
