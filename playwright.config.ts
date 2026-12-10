@@ -5,9 +5,13 @@ const apiUrl = process.env.E2E_API_URL ?? 'http://localhost:3000';
 
 export default defineConfig({
 	testDir: './tests/e2e',
-	// RF16 (#271) e RF23 (#346/#347) têm mocks de API e portas próprias e rodam
-	// respectivamente via playwright.rf16.config.ts e playwright.rf23.config.ts.
-	testIgnore: ['**/tracking-duplicates.spec.ts', '**/session-idle.spec.ts'],
+	// RF16 (#271), RF23 (#346/#347) e RF15 (#373) têm mocks de API e portas
+	// próprias e rodam via playwright.rf16/rf23/rf15.config.ts.
+	testIgnore: [
+		'**/tracking-duplicates.spec.ts',
+		'**/session-idle.spec.ts',
+		'**/sla-report.spec.ts'
+	],
 	fullyParallel: false,
 	forbidOnly: !!process.env.CI,
 	retries: 0,

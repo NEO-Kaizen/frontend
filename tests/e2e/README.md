@@ -6,6 +6,8 @@
 - `npm run test:e2e:rf16` — roda somente a suíte RF16, com mock de API próprio.
 - `npm run test:e2e:rf23` — roda somente a suíte RF23 (#346/#347), com mock de
   API e relógio controlado, sem backend.
+- `npm run test:e2e:rf15` — roda somente a suíte RF15 (#373), relatório de SLA
+  e gargalos, com mock de API próprio, sem backend.
 - `npm run test:e2e:ui` — UI mode das demais suítes.
 - `npm run test:e2e:rf16:ui` — UI mode da suíte RF16.
 
@@ -45,6 +47,25 @@ A suíte roda pelo `playwright.rf23.config.ts` e está explicitamente listada no
 `testIgnore` do `playwright.config.ts` principal (junto com a suíte RF16), para
 que `npm run test:e2e` não a colete com as portas/API erradas. O job `e2e-rf23`
 do CI instala o Chromium e executa `npm run test:e2e:rf23`.
+
+## RF15 (#373)
+
+A suíte `tests/e2e/sla-report.spec.ts` sobe um mock HTTP próprio (padrão
+`http://localhost:43173`) que responde `/auth/me`, `/reports/sla` e
+`/reports/sla.csv` com massa fictícia. O valor do cookie `session_id` escolhe o
+perfil (`gestor`, `visualizador` ou `analista`). Cobre: seções e destaque do
+maior acúmulo, período que muda só os tempos, categoria que muda tempos e
+acúmulo, 422 com mensagem do servidor, exportação CSV com os filtros aplicados,
+protocolos sem link para quem não acessa a fila e bloqueio de perfil sem
+`reports:read`.
+
+Variáveis:
+
+- `E2E_RF15_API_PORT` — porta do mock de API; padrão `43173`.
+- `E2E_RF15_FRONTEND_PORT` — porta do app; padrão `5198`.
+
+A suíte roda pelo `playwright.rf15.config.ts` e está no `testIgnore` do
+`playwright.config.ts` principal.
 
 As demais suítes usam `E2E_API_URL` (padrão `http://localhost:3000`), que pode
 apontar para o backend real. A suíte RF16 é excluída do `playwright.config.ts`
