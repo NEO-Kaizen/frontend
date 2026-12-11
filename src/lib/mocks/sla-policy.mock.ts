@@ -8,6 +8,7 @@ import {
 } from '$lib/config/sla-policy.defaults';
 import {
 	SLA_ASSIGNMENT_CONTEXTS,
+	SLA_PRIORITY_BY_ID,
 	SLA_PRIORITY_IDS,
 	SLA_TARGET_STAGES
 } from '$lib/types/sla-policy';
@@ -18,8 +19,7 @@ import type {
 	SlaMatrixValues,
 	SlaPolicyActiveResponse,
 	SlaPolicyVersionListResponse,
-	SlaPolicyVersionResponse,
-	SlaPriorityId
+	SlaPolicyVersionResponse
 } from '$lib/types/sla-policy';
 
 const MOCK_LATENCY_MS = 250;
@@ -42,7 +42,7 @@ function factoryVersion(versionId: number, justification: string | null): SlaPol
 					stageKey === 'assignment'
 						? DEFAULT_SLA_MATRIX.assignment[context === 'assignment_triage' ? 'triage' : 'mapping']
 						: DEFAULT_SLA_MATRIX[stageKey];
-				const hours = values[priorityName(priorityId)];
+				const hours = values[SLA_PRIORITY_BY_ID[priorityId]];
 				return {
 					stageKey,
 					context,
@@ -70,10 +70,6 @@ function factoryVersion(versionId: number, justification: string | null): SlaPol
 		calendar: structuredClone(DEFAULT_SLA_CALENDAR),
 		consumptionTriggers: structuredClone(DEFAULT_SLA_CONSUMPTION_TRIGGERS)
 	};
-}
-
-function priorityName(id: SlaPriorityId): keyof SlaMatrixValues {
-	return id === 1 ? 'low' : id === 2 ? 'medium' : id === 3 ? 'high' : 'critical';
 }
 
 function delay(): Promise<void> {

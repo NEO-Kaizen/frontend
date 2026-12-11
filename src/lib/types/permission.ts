@@ -122,8 +122,7 @@ export const PORTAL_READ_KEYS = [
 	'category:read',
 	'status:read',
 	'portal_setting:read',
-	'prioritization_config:read',
-	'sla_policy:read'
+	'prioritization_config:read'
 ] as const satisfies readonly PermissionKey[];
 
 export const PORTAL_MANAGE_KEYS = [
@@ -131,7 +130,15 @@ export const PORTAL_MANAGE_KEYS = [
 	'category:manage',
 	'status:manage',
 	'portal_setting:manage',
-	'prioritization_config:manage',
+	'prioritization_config:manage'
+] as const satisfies readonly PermissionKey[];
+
+// Política de SLA fora dos conjuntos de portal: nenhum perfil ganha
+// sla_policy:* por inferência a partir de PORTAL_READ/MANAGE_KEYS (ex.: perfil
+// customizado de leitura de portal). As chaves entram explicitamente nos
+// guards da página de Configurações, ao lado de PORTAL_ACCESS_KEYS.
+export const SLA_POLICY_ACCESS_KEYS = [
+	'sla_policy:read',
 	'sla_policy:manage'
 ] as const satisfies readonly PermissionKey[];
 

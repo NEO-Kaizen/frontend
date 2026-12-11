@@ -32,6 +32,11 @@ export default defineConfig({
 		url: `http://localhost:${port}`,
 		reuseExistingServer: false,
 		timeout: 120_000,
-		env: { ...process.env, PUBLIC_API_URL: apiUrl }
+		env: {
+			...process.env,
+			PUBLIC_API_URL: apiUrl,
+			// A suíte padrão exercita a API real (E2E_API_URL); mocks internos de dev ficariam ligados.
+			PUBLIC_MOCKS_ENABLED: 'false'
+		}
 	}
 });

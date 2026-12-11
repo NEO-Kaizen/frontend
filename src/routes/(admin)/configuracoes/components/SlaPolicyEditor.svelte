@@ -9,6 +9,7 @@
 	import { SectionState } from '$lib/states/section.svelte';
 	import type {
 		SlaAssignmentContext,
+		SlaMatrixValues,
 		SlaPolicyDraft,
 		SlaPolicyMatrix,
 		SlaPolicyView,
@@ -104,6 +105,7 @@
 
 	function updateDev(field: 'defaultHours' | 'minHours' | 'maxHours', value: number): void {
 		if (!Number.isFinite(value)) return;
+		draftCreated = false;
 		section.draft = {
 			...section.draft,
 			development: { ...section.draft.development, [field]: value }
@@ -112,10 +114,20 @@
 
 	function toggleStage(stage: SlaStageKey, enabled: boolean): void {
 		draftCreated = false;
-		section.draft = {
-			...section.draft,
-			slaEnabled: { ...section.draft.slaEnabled, [stage]: enabled }
-		};
+		const draft = structuredClone($state.snapshot(section.draft)) as SlaPolicyDraft;
+		draft.slaEnabled[stage] = enabled;
+		if (!enabled) {
+			// Desligar zera a matriz visivelmente: sem meta ativa, o draft cru
+			// continua válido e nada é descartado silenciosamente no salvamento.
+			const zeroMatrix: SlaMatrixValues = { low: 0, medium: 0, high: 0, critical: 0 };
+			if (stage === 'assignment') {
+				draft.matrix.assignment.triage = { ...zeroMatrix };
+				draft.matrix.assignment.mapping = { ...zeroMatrix };
+			} else if (stage === 'triage' || stage === 'mapping' || stage === 'homologation') {
+				draft.matrix[stage] = { ...zeroMatrix };
+			}
+		}
+		section.draft = draft;
 	}
 
 	async function handleSave(): Promise<void> {
@@ -137,8 +149,14 @@
 		{loadFailed}
 		{readOnly}
 		onSave={handleSave}
-		onCancel={() => section.reset()}
-		onRestoreDefaults={() => section.restoreDefaults()}
+		onCancel={() => {
+			section.reset();
+			draftCreated = false;
+		}}
+		onRestoreDefaults={() => {
+			section.restoreDefaults();
+			draftCreated = false;
+		}}
 	/>
 </div>
 

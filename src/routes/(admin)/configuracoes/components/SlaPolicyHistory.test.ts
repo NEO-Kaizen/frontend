@@ -289,9 +289,13 @@ describe('SlaPolicyHistory', () => {
 		await fireEvent.click(screen.getByRole('button', { name: 'Ativar' }));
 
 		expect(mocks.loadSlaPolicyVersionDetail).not.toHaveBeenCalled();
+		expect(within(confirmation()).getByText('Vigência: —')).toBeInTheDocument();
+		expect(within(confirmation()).getByText('Data de corte: —')).toBeInTheDocument();
 		expect(
-			within(confirmation()).getAllByText(/Será registrada pelo backend na ativação/)
-		).toHaveLength(2);
+			within(confirmation()).getByText(
+				'Vigência e data de corte são registradas pelo backend no momento da ativação.'
+			)
+		).toBeInTheDocument();
 		expect(
 			within(confirmation()).getByText(
 				'A ativação torna esta versão vigente e marca a anterior como substituída. A versão é imutável.'

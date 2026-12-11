@@ -1,4 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import type { SlaPriorityId } from '../../src/lib/types/sla-policy';
 import {
 	E2E_SLA_API_ORIGIN,
 	E2E_SLA_FRONTEND_ORIGIN,
@@ -88,7 +89,7 @@ test.describe('RF10 #367 — Política de SLA', () => {
 			targets: {
 				stageKey: string;
 				context: string | null;
-				priorityId: number;
+				priorityId: SlaPriorityId;
 				targetMinutes: number;
 			}[];
 			development: { defaultHours: number; minHours: number; maxHours: number };

@@ -56,6 +56,20 @@ export const SLA_PRIORITY_IDS = [1, 2, 3, 4] as const;
 
 export type SlaPriorityId = (typeof SLA_PRIORITY_IDS)[number];
 
+export const SLA_PRIORITY_BY_ID: Record<SlaPriorityId, SlaPriority> = {
+	1: 'low',
+	2: 'medium',
+	3: 'high',
+	4: 'critical'
+};
+
+export const SLA_PRIORITY_ID_BY_PRIORITY: Record<SlaPriority, SlaPriorityId> = {
+	low: 1,
+	medium: 2,
+	high: 3,
+	critical: 4
+};
+
 export interface SlaStagePolicy {
 	stageKey: SlaStageKey;
 	slaEnabled: boolean;
@@ -64,7 +78,7 @@ export interface SlaStagePolicy {
 export interface SlaTarget {
 	stageKey: SlaTargetStageKey;
 	context: SlaAssignmentContext | null;
-	priorityId: number;
+	priorityId: SlaPriorityId;
 	targetMinutes: number;
 }
 

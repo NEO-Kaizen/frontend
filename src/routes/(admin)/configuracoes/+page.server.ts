@@ -10,7 +10,7 @@ import {
 	parseSlaPolicyHistoryQuery
 } from '$lib/config/sla-policy.service';
 import { guardAny, hasAny } from '$lib/services/access.service';
-import { PORTAL_ACCESS_KEYS } from '$lib/types/permission';
+import { PORTAL_ACCESS_KEYS, SLA_POLICY_ACCESS_KEYS } from '$lib/types/permission';
 import type { PageServerLoad } from './$types';
 
 // Leitura autoritativa da configuração para a tela de admin: o `hooks.server`
@@ -20,7 +20,7 @@ import type { PageServerLoad } from './$types';
 // nenhum `portalConfig` é retornado (vale o do layout) e a flag
 // `portalConfigLoadError` bloqueia edição/salvamento nos cards.
 export const load: PageServerLoad = async ({ locals, url, fetch }) => {
-	guardAny(PORTAL_ACCESS_KEYS, locals.user, url.pathname);
+	guardAny([...PORTAL_ACCESS_KEYS, ...SLA_POLICY_ACCESS_KEYS], locals.user, url.pathname);
 
 	// Cada seção é buscada apenas por quem tem a chave correspondente; sem a
 	// chave, o card não aparece e nenhuma requisição é feita.

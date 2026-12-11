@@ -3,10 +3,11 @@ import {
 	DEFAULT_SLA_CALENDAR,
 	DEFAULT_SLA_CONSUMPTION_TRIGGERS
 } from '../../../src/lib/config/sla-policy.defaults';
-import type {
-	SlaPolicyActiveResponse,
-	SlaPolicyVersionResponse,
-	SlaPolicyVersionSummary
+import {
+	SLA_PRIORITY_IDS,
+	type SlaPolicyActiveResponse,
+	type SlaPolicyVersionResponse,
+	type SlaPolicyVersionSummary
 } from '../../../src/lib/types/sla-policy';
 
 function parseLoopbackOrigin(value: string): URL {
@@ -43,7 +44,6 @@ export const E2E_SLA_FRONTEND_ORIGIN = `http://${E2E_SLA_API_ORIGIN.hostname}:${
 export const SLA_SESSION_COOKIE = 'session_id';
 
 const FIXED_NOW = '2026-12-09T12:00:00.000Z';
-const PRIORITY_IDS = [1, 2, 3, 4] as const;
 
 const corsHeaders = {
 	'Access-Control-Allow-Origin': E2E_SLA_FRONTEND_ORIGIN,
@@ -92,7 +92,7 @@ function makeVersion(
 		),
 		targets: [
 			...(['assignment_triage', 'assignment_mapping'] as const).flatMap((context) =>
-				PRIORITY_IDS.map((priorityId) => ({
+				SLA_PRIORITY_IDS.map((priorityId) => ({
 					stageKey: 'assignment' as const,
 					context,
 					priorityId,
@@ -100,7 +100,7 @@ function makeVersion(
 				}))
 			),
 			...(['triage', 'mapping', 'homologation'] as const).flatMap((stageKey) =>
-				PRIORITY_IDS.map((priorityId) => ({
+				SLA_PRIORITY_IDS.map((priorityId) => ({
 					stageKey,
 					context: null,
 					priorityId,

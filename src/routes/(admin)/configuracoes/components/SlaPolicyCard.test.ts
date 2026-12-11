@@ -9,12 +9,13 @@ import {
 	DEFAULT_SLA_POLICY_VIEW,
 	DEFAULT_SLA_STAGE_ENABLED
 } from '$lib/config/sla-policy.defaults';
-import type {
-	SlaAssignmentContext,
-	SlaMatrixValues,
-	SlaPolicyVersionResponse,
-	SlaPolicyView,
-	SlaPriorityId
+import {
+	SLA_PRIORITY_BY_ID,
+	SLA_PRIORITY_IDS,
+	type SlaAssignmentContext,
+	type SlaMatrixValues,
+	type SlaPolicyVersionResponse,
+	type SlaPolicyView
 } from '$lib/types/sla-policy';
 
 type SaveService = typeof import('$lib/config/sla-policy.service').saveSlaPolicyVersion;
@@ -86,14 +87,10 @@ const NOW = '2026-12-09T12:00:00.000Z';
 
 const INITIAL_VIEW: SlaPolicyView = structuredClone(DEFAULT_SLA_POLICY_VIEW);
 
-function priorityName(id: SlaPriorityId): keyof SlaMatrixValues {
-	return id === 1 ? 'low' : id === 2 ? 'medium' : id === 3 ? 'high' : 'critical';
-}
-
 function versionResponse(state: SlaPolicyVersionResponse['state']): SlaPolicyVersionResponse {
 	const targets = (['assignment', 'triage', 'mapping', 'homologation'] as const).flatMap(
 		(stageKey) =>
-			([1, 2, 3, 4] as const).flatMap((priorityId) => {
+			SLA_PRIORITY_IDS.flatMap((priorityId) => {
 				const contexts: (SlaAssignmentContext | null)[] =
 					stageKey === 'assignment' ? ['assignment_triage', 'assignment_mapping'] : [null];
 				return contexts.map((context) => {
@@ -107,7 +104,7 @@ function versionResponse(state: SlaPolicyVersionResponse['state']): SlaPolicyVer
 						stageKey,
 						context,
 						priorityId,
-						targetMinutes: Math.round(values[priorityName(priorityId)] * 60)
+						targetMinutes: Math.round(values[SLA_PRIORITY_BY_ID[priorityId]] * 60)
 					};
 				});
 			})
@@ -217,6 +214,11 @@ describe('SlaPolicyCard', () => {
 		expect(payload.targets.length).toBeGreaterThan(0);
 		expect(payload.calendar.intervals[0].weekday).toBe(1);
 		expect(await screen.findByText(/Versão criada como rascunho/)).toBeInTheDocument();
+
+		await fireEvent.input(screen.getByLabelText('Mínimo (h)'), { target: { value: '5' } });
+		await waitFor(() => {
+			expect(screen.queryByText(/Versão criada como rascunho/)).not.toBeInTheDocument();
+		});
 	});
 
 	it('mostra validação contínua para desenvolvimento inválido', async () => {
@@ -255,6 +257,8 @@ describe('SlaPolicyCard', () => {
 			target: { value: 'Desativar triagem' }
 		});
 		await fireEvent.click(screen.getByRole('checkbox', { name: 'Triagem' }));
+		expect(screen.getByLabelText('Triagem Baixa')).toHaveValue(0);
+		expect(screen.getByLabelText('Triagem Baixa')).toBeDisabled();
 		await fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
 
 		await waitFor(() => {

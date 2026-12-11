@@ -79,6 +79,16 @@
 		cutoffAt: string | null;
 	} | null>(null);
 
+	// Vigência/corte exibidos na confirmação vêm do backend: o detalhe buscado
+	// ao abrir o diálogo é autoritativo; o resumo da lista só entra se o
+	// detalhe não carregou. No rascunho, o backend ainda não os registrou.
+	const activationEffectiveFrom = $derived(
+		activationDetail ? activationDetail.effectiveAt : (activationVersion?.effectiveFrom ?? null)
+	);
+	const activationCutoverAt = $derived(
+		activationDetail ? activationDetail.cutoffAt : (activationVersion?.cutoverAt ?? null)
+	);
+
 	function buildParams(overrides: Record<string, string | null>): string {
 		const params = new SvelteURLSearchParams(page.url.searchParams);
 
@@ -355,10 +365,13 @@
 		<div class="confirmation-details">
 			<p>Versão: {activationVersion?.versionNumber ?? '—'}</p>
 			<p>Justificativa: {activationVersion?.justification ?? '—'}</p>
-			<p>Vigência: {activationDetail?.effectiveAt ?? 'Será registrada pelo backend na ativação'}</p>
-			<p>
-				Data de corte: {activationDetail?.cutoffAt ?? 'Será registrada pelo backend na ativação'}
-			</p>
+			<p>Vigência: {activationEffectiveFrom ?? '—'}</p>
+			<p>Data de corte: {activationCutoverAt ?? '—'}</p>
+			{#if !detailLoading && (!activationEffectiveFrom || !activationCutoverAt)}
+				<p class="confirmation-note">
+					Vigência e data de corte são registradas pelo backend no momento da ativação.
+				</p>
+			{/if}
 			<div aria-live="polite">
 				{#if activationError}
 					<p class="confirmation-error">{activationError}</p>
@@ -554,6 +567,11 @@
 	}
 	.confirmation-error {
 		color: var(--status-red);
+	}
+	.confirmation-note {
+		margin: 0;
+		font-size: 12px;
+		color: var(--gray);
 	}
 	.activation-result {
 		display: flex;

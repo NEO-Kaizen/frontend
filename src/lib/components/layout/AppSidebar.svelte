@@ -4,7 +4,7 @@
 	import AssetImage from '$lib/components/AssetImage.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import { getHomePath, has, hasAny } from '$lib/services/access.service';
-	import { PORTAL_ACCESS_KEYS } from '$lib/types/permission';
+	import { PORTAL_ACCESS_KEYS, SLA_POLICY_ACCESS_KEYS } from '$lib/types/permission';
 	import { sessionIdleState } from '$lib/states/session-idle.svelte';
 	import type { IconName } from '$lib/types/icons';
 
@@ -73,7 +73,7 @@
 			items.push({ name: 'Gerenciar Usuários', icon: 'manageUsers', href: USERS_PATH });
 		}
 
-		if (hasAny(PORTAL_ACCESS_KEYS, currentUser)) {
+		if (hasAny([...PORTAL_ACCESS_KEYS, ...SLA_POLICY_ACCESS_KEYS], currentUser)) {
 			items.push({ name: 'Configurações', icon: 'settings', href: SETTINGS_PATH });
 		}
 

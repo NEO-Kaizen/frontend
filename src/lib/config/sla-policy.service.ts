@@ -15,47 +15,36 @@ import {
 	isValidSlaMatrix,
 	isValidSlaStageEnabled
 } from '$lib/utils/validations';
-import type {
-	CreateSlaPolicyVersionRequest,
-	ListSlaPolicyVersionsQuery,
-	SlaAssignmentContext,
-	SlaCalendar,
-	SlaConsumptionTrigger,
-	SlaHoliday,
-	SlaHolidayScope,
-	SlaMatrixValues,
-	SlaPolicyActiveResponse,
-	SlaPolicyDraft,
-	SlaPolicyHistoryPage,
-	SlaPolicyHistoryQuery,
-	SlaPolicyLoadError,
-	SlaPolicyState,
-	SlaPolicyVersionListResponse,
-	SlaPolicyVersionResponse,
-	SlaPolicyView,
-	SlaPriorityId,
-	SlaStageKey,
-	SlaStagePolicy,
-	SlaTarget,
-	SlaTargetStageKey
+import {
+	SLA_PRIORITY_BY_ID,
+	SLA_PRIORITY_ID_BY_PRIORITY,
+	SLA_PRIORITY_IDS,
+	type CreateSlaPolicyVersionRequest,
+	type ListSlaPolicyVersionsQuery,
+	type SlaAssignmentContext,
+	type SlaCalendar,
+	type SlaConsumptionTrigger,
+	type SlaHoliday,
+	type SlaHolidayScope,
+	type SlaMatrixValues,
+	type SlaPolicyActiveResponse,
+	type SlaPolicyDraft,
+	type SlaPolicyHistoryPage,
+	type SlaPolicyHistoryQuery,
+	type SlaPolicyLoadError,
+	type SlaPolicyState,
+	type SlaPolicyVersionListResponse,
+	type SlaPolicyVersionResponse,
+	type SlaPolicyView,
+	type SlaPriorityId,
+	type SlaStageKey,
+	type SlaStagePolicy,
+	type SlaTarget,
+	type SlaTargetStageKey
 } from '$lib/types/sla-policy';
 
 const DEFAULT_PAGE_SIZE = 20;
 const ZERO_MATRIX: SlaMatrixValues = { low: 0, medium: 0, high: 0, critical: 0 };
-
-const PRIORITY_BY_ID: Record<SlaPriorityId, keyof SlaMatrixValues> = {
-	1: 'low',
-	2: 'medium',
-	3: 'high',
-	4: 'critical'
-};
-
-const ID_BY_PRIORITY: Record<keyof SlaMatrixValues, SlaPriorityId> = {
-	low: 1,
-	medium: 2,
-	high: 3,
-	critical: 4
-};
 
 const ASSIGNMENT_CONTEXT_BY_MATRIX_KEY: Record<'triage' | 'mapping', SlaAssignmentContext> = {
 	triage: 'assignment_triage',
@@ -97,7 +86,7 @@ function isAssignmentContext(value: unknown): value is SlaAssignmentContext {
 }
 
 function isPriorityId(value: unknown): value is SlaPriorityId {
-	return value === 1 || value === 2 || value === 3 || value === 4;
+	return typeof value === 'number' && (SLA_PRIORITY_IDS as readonly number[]).includes(value);
 }
 
 function isHolidayScope(value: unknown): value is SlaHolidayScope {
@@ -127,111 +116,127 @@ export function parseSlaPolicyHistoryQuery(params: URLSearchParams): SlaPolicyHi
 	};
 }
 
+interface FriendlySlaErrorRule {
+	status: number;
+	code?: string;
+	message: string;
+}
+
+interface FriendlySlaErrorOptions {
+	fallbackMessage: string;
+	permissionMessage?: string;
+	rules?: readonly FriendlySlaErrorRule[];
+	includeApiErrorStatus?: boolean;
+}
+
+// Cascata única status/code -> mensagem amigável das operações de SLA; cada
+// função abaixo só declara as regras próprias (403, códigos de negócio, 400).
+function toFriendlySlaError(error: unknown, options: FriendlySlaErrorOptions): SlaPolicyLoadError {
+	if (error instanceof ApiError) {
+		const rule = options.rules?.find(
+			(candidate) =>
+				candidate.status === error.status &&
+				(candidate.code === undefined || candidate.code === error.code)
+		);
+		if (rule) return { status: error.status, code: error.code, message: rule.message };
+		if (error.status === 403 && options.permissionMessage) {
+			return { status: 403, code: error.code, message: options.permissionMessage };
+		}
+		if (options.includeApiErrorStatus) {
+			return { status: error.status, code: error.code, message: options.fallbackMessage };
+		}
+	}
+	return { message: options.fallbackMessage };
+}
+
 function toFriendlyLoadError(error: unknown): SlaPolicyLoadError {
-	if (error instanceof ApiError) {
-		if (error.status === 403) {
-			return {
-				status: 403,
-				code: error.code,
-				message: 'Você não tem permissão para visualizar a política de SLA.'
-			};
-		}
-		if (error.status === 404 && error.code === 'sla_policy_no_active_version') {
-			return {
+	return toFriendlySlaError(error, {
+		fallbackMessage: 'Não foi possível carregar a política de SLA.',
+		permissionMessage: 'Você não tem permissão para visualizar a política de SLA.',
+		rules: [
+			{
 				status: 404,
-				code: error.code,
+				code: 'sla_policy_no_active_version',
 				message: 'Nenhuma versão vigente da política de SLA foi encontrada.'
-			};
-		}
-	}
-	if (error instanceof ApiError) {
-		return {
-			status: error.status,
-			code: error.code,
-			message: 'Não foi possível carregar a política de SLA.'
-		};
-	}
-	return { message: 'Não foi possível carregar a política de SLA.' };
+			}
+		],
+		includeApiErrorStatus: true
+	});
 }
 
 function toFriendlyHistoryError(error: unknown): SlaPolicyLoadError {
-	if (error instanceof ApiError && error.status === 403) {
-		return {
-			status: 403,
-			code: error.code,
-			message: 'Você não tem permissão para visualizar o histórico da política de SLA.'
-		};
-	}
-	if (error instanceof ApiError) {
-		return {
-			status: error.status,
-			code: error.code,
-			message: 'Não foi possível carregar o histórico da política de SLA.'
-		};
-	}
-	return { message: 'Não foi possível carregar o histórico da política de SLA.' };
+	return toFriendlySlaError(error, {
+		fallbackMessage: 'Não foi possível carregar o histórico da política de SLA.',
+		permissionMessage: 'Você não tem permissão para visualizar o histórico da política de SLA.',
+		includeApiErrorStatus: true
+	});
 }
 
 function toFriendlyActionError(
 	error: unknown,
 	fallbackMessage: string,
-	permissionAction: string
+	permissionAction: string,
+	conflictFallbackMessage = 'Não foi possível ativar a versão. Recarregue a página e tente novamente.'
 ): SlaPolicyLoadError {
-	if (error instanceof ApiError) {
-		if (error.status === 403) {
-			return {
-				status: 403,
-				code: error.code,
-				message: `Você não tem permissão para ${permissionAction}.`
-			};
-		}
-		if (error.status === 404) {
-			return {
-				status: 404,
-				code: error.code,
-				message: 'A versão selecionada não foi encontrada.'
-			};
-		}
-		if (error.status === 409) {
-			const message =
-				error.code === 'sla_policy_version_already_active'
-					? 'Essa versão já está vigente.'
-					: error.code === 'sla_policy_version_immutable'
-						? 'Essa versão foi substituída e não pode ser ativada.'
-						: 'Não foi possível ativar a versão. Recarregue a página e tente novamente.';
-			return { status: 409, code: error.code, message };
-		}
-	}
-	return { message: fallbackMessage };
+	return toFriendlySlaError(error, {
+		fallbackMessage,
+		permissionMessage: `Você não tem permissão para ${permissionAction}.`,
+		rules: [
+			{ status: 404, message: 'A versão selecionada não foi encontrada.' },
+			{
+				status: 409,
+				code: 'sla_policy_version_already_active',
+				message: 'Essa versão já está vigente.'
+			},
+			{
+				status: 409,
+				code: 'sla_policy_version_immutable',
+				message: 'Essa versão foi substituída e não pode ser ativada.'
+			},
+			{
+				status: 409,
+				message: conflictFallbackMessage
+			}
+		]
+	});
 }
 
 function toFriendlySaveError(error: unknown): SlaPolicyLoadError {
-	if (error instanceof ApiError) {
-		if (error.status === 409) {
-			const message =
-				error.code === 'sla_enabled_target_conflict'
-					? 'Há metas ativas em etapas desabilitadas. Revise a matriz antes de salvar.'
-					: error.code === 'sla_policy_version_conflict'
-						? 'Outra versão foi criada ao mesmo tempo. Recarregue a página e tente novamente.'
-						: 'Não foi possível salvar a versão por conflito com a política vigente.';
-			return { status: 409, code: error.code, message };
-		}
-		if (error.status === 400) {
-			const raw = (error as ApiError & { fields?: unknown }).fields;
-			const fields = isRecord(raw)
-				? (Object.fromEntries(
-						Object.entries(raw).filter(([, v]) => typeof v === 'string')
-					) as Record<string, string>)
-				: undefined;
-			return {
-				status: 400,
-				code: error.code,
-				message: 'Revise os campos destacados e tente novamente.',
-				fields
-			};
-		}
+	if (error instanceof ApiError && error.status === 400) {
+		const raw = (error as ApiError & { fields?: unknown }).fields;
+		const fields = isRecord(raw)
+			? (Object.fromEntries(Object.entries(raw).filter(([, v]) => typeof v === 'string')) as Record<
+					string,
+					string
+				>)
+			: undefined;
+		return {
+			status: 400,
+			code: error.code,
+			message: 'Revise os campos destacados e tente novamente.',
+			fields
+		};
 	}
-	return { message: 'Não foi possível conectar ao servidor.' };
+	return toFriendlySlaError(error, {
+		fallbackMessage: 'Não foi possível conectar ao servidor.',
+		permissionMessage: 'Você não tem permissão para salvar a política de SLA.',
+		rules: [
+			{
+				status: 409,
+				code: 'sla_enabled_target_conflict',
+				message: 'Há metas ativas em etapas desabilitadas. Revise a matriz antes de salvar.'
+			},
+			{
+				status: 409,
+				code: 'sla_policy_version_conflict',
+				message: 'Outra versão foi criada ao mesmo tempo. Recarregue a página e tente novamente.'
+			},
+			{
+				status: 409,
+				message: 'Não foi possível salvar a versão por conflito com a política vigente.'
+			}
+		]
+	});
 }
 
 function parseDevelopment(raw: unknown): SlaPolicyDraft['development'] | null {
@@ -332,7 +337,7 @@ function parseTargets(raw: unknown, stages: SlaStagePolicy[]): SlaTarget[] | nul
 		const contexts: readonly (SlaAssignmentContext | null)[] =
 			stage.stageKey === 'assignment' ? ['assignment_triage', 'assignment_mapping'] : [null];
 		for (const context of contexts) {
-			for (const priorityId of [1, 2, 3, 4] as const) {
+			for (const priorityId of SLA_PRIORITY_IDS) {
 				if (!seen.has(`${stage.stageKey}-${context ?? 'null'}-${priorityId}`)) return null;
 			}
 		}
@@ -475,8 +480,7 @@ function toView(response: SlaPolicyVersionResponse): SlaPolicyView {
 	) as SlaPolicyView['slaEnabled'];
 
 	for (const target of response.targets) {
-		const priority = PRIORITY_BY_ID[target.priorityId as SlaPriorityId];
-		if (!priority) continue;
+		const priority = SLA_PRIORITY_BY_ID[target.priorityId];
 		const hours = target.targetMinutes / 60;
 		if (target.stageKey === 'assignment') {
 			const context =
@@ -541,7 +545,7 @@ function toCreateRequest(draft: SlaPolicyDraft): CreateSlaPolicyVersionRequest {
 			targets.push({
 				stageKey: 'assignment',
 				context: ASSIGNMENT_CONTEXT_BY_MATRIX_KEY[contextKey],
-				priorityId: ID_BY_PRIORITY[priority],
+				priorityId: SLA_PRIORITY_ID_BY_PRIORITY[priority],
 				targetMinutes: Math.round(hours * 60)
 			});
 		}
@@ -554,7 +558,7 @@ function toCreateRequest(draft: SlaPolicyDraft): CreateSlaPolicyVersionRequest {
 			targets.push({
 				stageKey,
 				context: null,
-				priorityId: ID_BY_PRIORITY[priority],
+				priorityId: SLA_PRIORITY_ID_BY_PRIORITY[priority],
 				targetMinutes: Math.round(hours * 60)
 			});
 		}
@@ -636,7 +640,8 @@ export async function loadSlaPolicyVersionDetail(
 			error: toFriendlyActionError(
 				error,
 				'Não foi possível carregar a versão.',
-				'visualizar a versão da política de SLA'
+				'visualizar a versão da política de SLA',
+				'Não foi possível carregar a versão. Recarregue a página e tente novamente.'
 			)
 		};
 	}
@@ -666,29 +671,31 @@ export function validateSlaPolicyDraft(draft: SlaPolicyDraft): {
 	valid: boolean;
 	message?: string;
 } {
-	const normalized = normalizeDraftForSave(draft);
-	if (!isValidSlaJustification(normalized.justification)) {
+	// Valida o draft cru: normalizar aqui zeraria metas de etapas desabilitadas
+	// e esconderia a regra "slaEnabled=false sem meta ativa". A normalização
+	// acontece apenas na montagem do payload (toCreateRequest).
+	if (!isValidSlaJustification(draft.justification)) {
 		return { valid: false, message: 'Informe uma justificativa para a nova versão.' };
 	}
-	if (!isValidSlaStageEnabled(normalized.slaEnabled)) {
+	if (!isValidSlaStageEnabled(draft.slaEnabled)) {
 		return { valid: false, message: 'Configuração de etapas inválida.' };
 	}
-	if (!isValidSlaDevelopmentParams(normalized.development)) {
+	if (!isValidSlaDevelopmentParams(draft.development)) {
 		return {
 			valid: false,
 			message:
 				'Parâmetros de desenvolvimento inválidos. Use inteiros entre 4h e 160h, com mínimo <= padrão <= máximo.'
 		};
 	}
-	const matrixValidation = isValidSlaMatrix(normalized.matrix, normalized.slaEnabled);
+	const matrixValidation = isValidSlaMatrix(draft.matrix, draft.slaEnabled);
 	if (!matrixValidation.valid) {
 		return { valid: false, message: matrixValidation.message ?? 'Matriz de SLA inválida.' };
 	}
-	const calendarValidation = isValidSlaCalendar(normalized.calendar);
+	const calendarValidation = isValidSlaCalendar(draft.calendar);
 	if (!calendarValidation.valid) {
 		return { valid: false, message: calendarValidation.message ?? 'Calendário inválido.' };
 	}
-	const triggerValidation = isValidSlaConsumptionTriggers(normalized.consumptionTriggers);
+	const triggerValidation = isValidSlaConsumptionTriggers(draft.consumptionTriggers);
 	if (!triggerValidation.valid) {
 		return { valid: false, message: triggerValidation.message ?? 'Gatilhos de consumo inválidos.' };
 	}

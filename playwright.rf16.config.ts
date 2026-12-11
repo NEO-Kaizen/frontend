@@ -34,6 +34,11 @@ export default defineConfig({
 		url: E2E_FRONTEND_ORIGIN,
 		reuseExistingServer: false,
 		timeout: 120_000,
-		env: { ...process.env, PUBLIC_API_URL: E2E_MOCK_API_ORIGIN.origin }
+		env: {
+			...process.env,
+			PUBLIC_API_URL: E2E_MOCK_API_ORIGIN.origin,
+			// Sem isto, os mocks internos de dev interceptam as chamadas do mock HTTP da suíte.
+			PUBLIC_MOCKS_ENABLED: 'false'
+		}
 	}
 });

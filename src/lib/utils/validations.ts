@@ -1,6 +1,7 @@
 import type { AssetKey, PortalCategory, PortalStatus } from '$lib/types/portal-config';
 import {
 	SLA_HOLIDAY_SCOPES,
+	SLA_PRIORITIES,
 	SLA_STAGES,
 	type SlaHolidayScope,
 	type SlaStageKey
@@ -372,18 +373,16 @@ export function isValidSlaDevelopmentParams(
 	);
 }
 
-const PRIORITIES = ['low', 'medium', 'high', 'critical'] as const;
-
 function isValidMatrixValues(value: unknown): boolean {
 	if (typeof value !== 'object' || value === null) return false;
 	const v = value as Record<string, unknown>;
-	return PRIORITIES.every((p) => isValidSlaHours(v[p]));
+	return SLA_PRIORITIES.every((p) => isValidSlaHours(v[p]));
 }
 
 function hasNoActiveMatrixValues(value: unknown): boolean {
 	if (typeof value !== 'object' || value === null) return true;
 	const v = value as Record<string, unknown>;
-	return PRIORITIES.every((p) => isNoSlaHours(v[p]));
+	return SLA_PRIORITIES.every((p) => isNoSlaHours(v[p]));
 }
 
 export function isValidSlaMatrix(

@@ -19,12 +19,13 @@ import {
 	DEFAULT_SLA_STAGE_ENABLED,
 	toSlaPolicyDraft
 } from './sla-policy.defaults';
-import type {
-	SlaAssignmentContext,
-	SlaMatrixValues,
-	SlaPolicyActiveResponse,
-	SlaPolicyVersionResponse,
-	SlaPriorityId
+import {
+	SLA_PRIORITY_BY_ID,
+	SLA_PRIORITY_IDS,
+	type SlaAssignmentContext,
+	type SlaMatrixValues,
+	type SlaPolicyActiveResponse,
+	type SlaPolicyVersionResponse
 } from '$lib/types/sla-policy';
 
 const mocks = vi.hoisted(() => ({
@@ -39,16 +40,12 @@ vi.mock('$lib/api/sla-policy.api', () => mocks);
 
 const NOW = '2026-12-09T12:00:00.000Z';
 
-function priorityName(id: SlaPriorityId): keyof SlaMatrixValues {
-	return id === 1 ? 'low' : id === 2 ? 'medium' : id === 3 ? 'high' : 'critical';
-}
-
 function versionResponse(
 	state: SlaPolicyVersionResponse['state'] = 'draft'
 ): SlaPolicyVersionResponse {
 	const targets = (['assignment', 'triage', 'mapping', 'homologation'] as const).flatMap(
 		(stageKey) =>
-			([1, 2, 3, 4] as const).flatMap((priorityId) => {
+			SLA_PRIORITY_IDS.flatMap((priorityId) => {
 				const contexts: (SlaAssignmentContext | null)[] =
 					stageKey === 'assignment' ? ['assignment_triage', 'assignment_mapping'] : [null];
 				return contexts.map((context) => {
@@ -62,7 +59,7 @@ function versionResponse(
 						stageKey,
 						context,
 						priorityId,
-						targetMinutes: Math.round(values[priorityName(priorityId)] * 60)
+						targetMinutes: Math.round(values[SLA_PRIORITY_BY_ID[priorityId]] * 60)
 					};
 				});
 			})
@@ -179,11 +176,25 @@ describe('sla-policy.service', () => {
 		expect(validateSlaPolicyDraft(draft).valid).toBe(false);
 	});
 
-	it('aceita e normaliza etapa desabilitada com metas preenchidas', async () => {
+	it('rejeita etapa desabilitada com meta ativa no draft cru', async () => {
 		const draft = toSlaPolicyDraft(DEFAULT_SLA_POLICY_VIEW);
 		draft.justification = 'Ajuste';
 		draft.slaEnabled.triage = false;
-		expect(validateSlaPolicyDraft(draft).valid).toBe(true);
+
+		const validation = validateSlaPolicyDraft(draft);
+		expect(validation.valid).toBe(false);
+		expect(validation.message).toContain('desabilitada não pode ter meta ativa');
+
+		const result = await saveSlaPolicyVersion(draft);
+		expect(result.ok).toBe(false);
+		expect(mocks.createSlaPolicyVersion).not.toHaveBeenCalled();
+	});
+
+	it('salva etapa desabilitada com a matriz zerada, sem metas nem gatilhos para a etapa', async () => {
+		const draft = toSlaPolicyDraft(DEFAULT_SLA_POLICY_VIEW);
+		draft.justification = 'Ajuste';
+		draft.slaEnabled.triage = false;
+		draft.matrix.triage = { low: 0, medium: 0, high: 0, critical: 0 };
 
 		mocks.createSlaPolicyVersion.mockResolvedValue(versionResponse('draft'));
 		const result = await saveSlaPolicyVersion(draft);
@@ -191,6 +202,11 @@ describe('sla-policy.service', () => {
 		const payload = mocks.createSlaPolicyVersion.mock.calls[0][0];
 		expect(
 			payload.targets.some((target: { stageKey: string }) => target.stageKey === 'triage')
+		).toBe(false);
+		expect(
+			payload.consumptionTriggers.some(
+				(trigger: { stageKey: string }) => trigger.stageKey === 'triage'
+			)
 		).toBe(false);
 	});
 
@@ -254,6 +270,21 @@ describe('sla-policy.service', () => {
 		const second = await saveSlaPolicyVersion(draft);
 		expect(second.ok).toBe(false);
 		if (!second.ok) expect(second.error.message).toContain('Outra versão');
+	});
+
+	it('mapeia 403 ao salvar para mensagem de permissão', async () => {
+		const draft = toSlaPolicyDraft(DEFAULT_SLA_POLICY_VIEW);
+		draft.justification = 'Ajuste';
+		mocks.createSlaPolicyVersion.mockRejectedValue(new ApiError(403, 'Forbidden', 'forbidden'));
+		const result = await saveSlaPolicyVersion(draft);
+		expect(result).toEqual({
+			ok: false,
+			error: {
+				status: 403,
+				code: 'forbidden',
+				message: 'Você não tem permissão para salvar a política de SLA.'
+			}
+		});
 	});
 
 	it('exibe campos do erro 400 sem texto técnico', async () => {
@@ -409,6 +440,16 @@ describe('sla-policy.service', () => {
 				message: 'A versão selecionada não foi encontrada.'
 			}
 		});
+
+		mocks.getSlaPolicyVersion.mockRejectedValueOnce(
+			new ApiError(409, 'Conflict', 'unexpected_conflict')
+		);
+		const conflict = await loadSlaPolicyVersionDetail('7');
+		expect(conflict.ok).toBe(false);
+		if (!conflict.ok) {
+			expect(conflict.error.message).toContain('Não foi possível carregar a versão');
+			expect(conflict.error.message).not.toContain('ativar');
+		}
 	});
 
 	it('ativa uma versão e devolve o modelo atualizado', async () => {
