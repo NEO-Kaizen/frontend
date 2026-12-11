@@ -8,8 +8,9 @@
 	import { isConversationNotification } from '$lib/services/notification.service';
 	import { notificationState } from '$lib/states/notification.svelte';
 	import { notifyError } from '$lib/utils/feedback';
+	import { trapFocus } from '$lib/utils/focus-trap';
 	import type { NotificationItem } from '$lib/types/notification';
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 
 	interface Props {
 		onClose: () => void;
@@ -21,10 +22,17 @@
 
 	let markingId = $state<string | null>(null);
 	let isMarkingAll = $state(false);
+	let panelElement = $state<HTMLDivElement | null>(null);
+	let closeButton = $state<HTMLButtonElement | null>(null);
 
 	onMount(() => {
 		void notificationState.loadCenter();
+		void tick().then(() => closeButton?.focus());
 	});
+
+	function handlePanelKeydown(event: KeyboardEvent): void {
+		trapFocus(event, panelElement);
+	}
 
 	function handleKeydown(event: KeyboardEvent): void {
 		if (event.key === 'Escape') {
@@ -89,6 +97,7 @@
 <button
 	type="button"
 	class="center-backdrop"
+	tabindex="-1"
 	aria-label="Fechar centro de notificações"
 	onclick={onClose}
 ></button>
@@ -98,6 +107,9 @@
 	role="dialog"
 	aria-modal="true"
 	aria-label="Centro de notificações"
+	tabindex="-1"
+	bind:this={panelElement}
+	onkeydown={handlePanelKeydown}
 >
 	<header class="center-header">
 		<h2 class="center-title">Notificações</h2>
@@ -115,6 +127,7 @@
 				type="button"
 				class="close-btn"
 				aria-label="Fechar centro de notificações"
+				bind:this={closeButton}
 				onclick={onClose}
 			>
 				<Icon iconName="close" iconSize="sm" />
@@ -173,7 +186,7 @@
 	.center-backdrop {
 		position: fixed;
 		inset: 0;
-		z-index: 40;
+		z-index: 70;
 		background-color: transparent;
 		border: none;
 		padding: 0;
@@ -184,7 +197,7 @@
 		position: fixed;
 		top: 76px;
 		right: 24px;
-		z-index: 41;
+		z-index: 71;
 		display: flex;
 		flex-direction: column;
 		width: min(380px, calc(100vw - 48px));

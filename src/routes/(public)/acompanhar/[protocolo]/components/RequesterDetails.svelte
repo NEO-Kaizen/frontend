@@ -632,9 +632,9 @@
 
 	.edit-toolbar {
 		position: sticky;
-		/* 72px = min-height do .topbar fixo (AppTopBar.svelte), para não ficar
-		   escondida atrás do cabeçalho ao rolar. */
-		top: 72px;
+		/* No desktop não há mais topbar; no mobile a barra de menu do shell
+		   ocupa 56px e o toolbar precisa parar abaixo dela. */
+		top: 0;
 		z-index: 10;
 		/* Fundo opaco + padding completo: cobre o conteúdo que rola por baixo
 		   sem encostar nos botões. */
@@ -647,6 +647,12 @@
 		padding: var(--spacing-sm) var(--spacing-md);
 		border-bottom: 1px solid var(--white-gray);
 		box-shadow: var(--regular-shadow);
+	}
+
+	@media (max-width: 1024px) {
+		.edit-toolbar {
+			top: var(--mobile-bar-height);
+		}
 	}
 
 	.edit-toolbar__actions {

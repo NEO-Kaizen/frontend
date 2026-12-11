@@ -1,36 +1,31 @@
 <script lang="ts">
 	import Icon from '$lib/components/Icon.svelte';
-	import NotificationCenter from '$lib/components/NotificationCenter.svelte';
 	import { isConversationNotification } from '$lib/services/notification.service';
 	import { conversationPresence } from '$lib/states/conversation-presence.svelte';
 	import { notificationState } from '$lib/states/notification.svelte';
 	import { notifyInfo } from '$lib/utils/feedback';
-	import { onDestroy } from 'svelte';
-	import { untrack } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
 
 	interface Props {
 		userId: string | null;
+		isCenterOpen?: boolean;
+		onToggle?: () => void;
 	}
 
-	let { userId }: Props = $props();
+	let { userId, isCenterOpen = false, onToggle }: Props = $props();
 
-	let isCenterOpen = $state(false);
 	// Cada chegada é tratada uma única vez. Sem isso, mudar a presença da
 	// Conversa reexecuta o efeito e repete um toast antigo que já foi suprimido.
 	let handledArrivalId = '';
 
-	// Sino abre/fecha o Centro. Em erro, o clique também tenta recuperar o
-	// canal e o contador a partir do banco (o Centro tem retry próprio).
+	// O estado do Centro fica no AppShell; o sino apenas aciona o toggle.
+	// Em erro, o clique também tenta recuperar o canal e o contador do banco.
 	function handleClick(): void {
 		if (notificationState.status === 'error') {
 			void notificationState.refresh();
 		}
 
-		isCenterOpen = !isCenterOpen;
-	}
-
-	function handleClose(): void {
-		isCenterOpen = false;
+		onToggle?.();
 	}
 
 	$effect(() => {
@@ -88,7 +83,6 @@
 <button
 	type="button"
 	class="notification-bell"
-	class:is-error={isError}
 	aria-label={ariaLabel}
 	aria-busy={isLoading}
 	aria-haspopup="dialog"
@@ -103,17 +97,14 @@
 			data-testid="notification-badge-skeleton"
 			aria-hidden="true"
 		></span>
+	{:else if isError}
+		<span class="badge-error" data-testid="notification-badge-error" aria-hidden="true">!</span>
 	{:else if hasUnread}
-		<span class="badge" role="status" aria-live="polite">{displayCount}</span>
-	{/if}
-	{#if isError}
-		<span class="error-dot" aria-hidden="true"></span>
+		<span class="badge" data-testid="notification-badge" role="status" aria-live="polite"
+			>{displayCount}</span
+		>
 	{/if}
 </button>
-
-{#if isCenterOpen}
-	<NotificationCenter onClose={handleClose} />
-{/if}
 
 <style>
 	.notification-bell {
@@ -128,18 +119,12 @@
 		background-color: transparent;
 		color: var(--primary-color);
 		cursor: pointer;
-		transition:
-			background-color var(--motion-duration) var(--motion-easing),
-			border-color var(--motion-duration) var(--motion-easing);
+		transition: background-color var(--motion-duration) var(--motion-easing);
 	}
 
 	.notification-bell:hover,
 	.notification-bell:focus-visible {
 		background-color: var(--tint);
-	}
-
-	.notification-bell.is-error {
-		border-color: var(--status-yellow);
 	}
 
 	.badge-skeleton {
@@ -176,13 +161,20 @@
 		line-height: 1;
 	}
 
-	.error-dot {
+	.badge-error {
 		position: absolute;
-		top: 2px;
-		right: 2px;
-		width: 10px;
-		height: 10px;
+		top: -4px;
+		right: -4px;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 20px;
+		height: 20px;
 		border-radius: 100%;
-		background-color: var(--status-yellow);
+		background-color: var(--status-red);
+		color: var(--on-dark);
+		font-size: 12px;
+		font-weight: 700;
+		line-height: 1;
 	}
 </style>

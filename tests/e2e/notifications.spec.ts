@@ -171,6 +171,11 @@ test.describe.serial('RF20 — Notificações in-app (seed descartável)', () =>
 			await loginPage(page, 'requester');
 
 			const before = await readUnread(page);
+
+			// Premissa do cenário de erro abaixo: sem contador prévio não há
+			// número stale para vazar atrás do badge "!".
+			expect(before, 'O cenário de erro precisa de um contador stale prévio.').toBeGreaterThan(0);
+
 			const old = await listNotifications(requesterApi);
 			const current = await getInternalRequest(admin, PROTOCOLS.requester);
 			const target = selectStatus(await getPortalStatuses(admin), current.status);
@@ -186,6 +191,14 @@ test.describe.serial('RF20 — Notificações in-app (seed descartável)', () =>
 				bell(page),
 				'O SSE deveria cair quando a rota do stream é bloqueada.'
 			).toHaveAttribute('aria-label', /^Notificações indisponíveis/, { timeout: 10_000 });
+
+			// Em erro, o badge "!" substitui o contador: o número de não lidas
+			// (stale) não pode aparecer atrás do alerta.
+			const badgeError = bell(page).getByTestId('notification-badge-error');
+
+			await expect(badgeError).toBeVisible();
+			await expect(badgeError).toHaveText('!');
+			await expect(bell(page).getByTestId('notification-badge')).toHaveCount(0);
 
 			await changeStatus(admin, PROTOCOLS.requester, target);
 			await context.unroute(streamPattern);

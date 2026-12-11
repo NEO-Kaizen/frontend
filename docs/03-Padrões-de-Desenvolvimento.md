@@ -134,7 +134,6 @@ Exemplos:
 
 - AppShell
 - AppSidebar
-- AppTopBar
 - PageContainer
 
 ---
@@ -176,7 +175,7 @@ Toda interação deve possuir retorno visual para o usuário.
 
 ## 7.6 Navegação por permissões
 
-A navegação (`AppSidebar`/`AppTopBar`) varia conforme as permissões do usuário.
+A navegação (`AppSidebar`) varia conforme as permissões do usuário.
 
 Evite criar uma barra lateral completamente diferente para cada perfil.
 

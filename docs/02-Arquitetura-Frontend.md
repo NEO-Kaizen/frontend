@@ -502,7 +502,7 @@ Regra prática:
 ### 16.3 CORS
 
 - Load universal cross-origin exige `Access-Control-Allow-Origin` na resposta (igual à origem do app) — mais um motivo para dado da própria API ir em server load, que não aplica essa checagem.
-- Chamadas feitas no browser (ex.: busca do `AppTopBar`) continuam sujeitas a CORS. Como o `apiClient` usa `credentials: 'include'`, o backend precisa responder `Access-Control-Allow-Origin` exato + `Access-Control-Allow-Credentials: true` (`*` não serve).
+- Chamadas feitas no browser (ex.: busca da `AppSidebar`) continuam sujeitas a CORS. Como o `apiClient` usa `credentials: 'include'`, o backend precisa responder `Access-Control-Allow-Origin` exato + `Access-Control-Allow-Credentials: true` (`*` não serve).
 
 ### 16.4 Fluxo
 
