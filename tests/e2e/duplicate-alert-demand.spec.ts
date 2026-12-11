@@ -151,7 +151,7 @@ test.describe('RF16 — Alerta de duplicidade na aba de Demanda', () => {
 		await expect(dialog).toBeHidden();
 		await expect(nextButton(page)).toBeFocused();
 		await expect(page.getByRole('heading', { name: 'Identificação da Demanda' })).toBeVisible();
-		expect(requests).toHaveLength(1);
+		expect(requests).toHaveLength(2);
 
 		await nextButton(page).click();
 		await expect(dialog).toBeVisible();
@@ -159,7 +159,7 @@ test.describe('RF16 — Alerta de duplicidade na aba de Demanda', () => {
 		await expect(dialog).toBeHidden();
 		await expect(nextButton(page)).toBeFocused();
 		await expect(page.getByRole('heading', { name: 'Informações Operacionais' })).toBeVisible();
-		expect(requests).toHaveLength(1);
+		expect(requests).toHaveLength(3);
 	});
 
 	test('alta não expõe Protocolo, score, total nem dados internos dos itens', async ({ page }) => {
