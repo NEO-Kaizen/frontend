@@ -4,16 +4,20 @@
 	interface Props {
 		title: string;
 		description: string;
+		// Nível do título: 3 quando o painel está dentro de uma sessão (h2).
+		level?: 2 | 3;
 		children: Snippet;
 	}
 
-	let { title, description, children }: Props = $props();
+	let { title, description, level = 2, children }: Props = $props();
 	const headingId = $props.id();
 </script>
 
 <section class="panel" aria-labelledby={headingId}>
 	<header>
-		<h2 id={headingId}>{title}</h2>
+		<svelte:element this={`h${level}`} id={headingId} class="panel-title">
+			{title}
+		</svelte:element>
 		<p>{description}</p>
 	</header>
 
@@ -39,7 +43,7 @@
 		gap: 4px;
 	}
 
-	h2 {
+	.panel-title {
 		font: var(--h3);
 		color: var(--heading-color);
 	}
