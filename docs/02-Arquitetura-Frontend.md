@@ -415,7 +415,7 @@ O item "Portal" aponta para `/` e só aparece para visitantes; o logo e o destin
 - `reports:read` → `/dashboard`;
 - `user:read` ou `profile:read` → `/usuarios`;
 - `audit:read` → `/historico-de-logs`;
-- chaves de leitura do portal → `/configuracoes`;
+- chaves de leitura do portal ou `sla_policy:read`/`sla_policy:manage` → `/configuracoes`;
 - `request:track` → `/acompanhar`;
 - senão → `/sem-autorizacao`.
 

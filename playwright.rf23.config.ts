@@ -29,6 +29,6 @@ export default defineConfig({
 		url: frontendOrigin,
 		reuseExistingServer: false,
 		timeout: 120_000,
-		env: { ...process.env, PUBLIC_API_URL: apiOrigin }
+		env: { ...process.env, PUBLIC_API_URL: apiOrigin, PUBLIC_MOCKS_ENABLED: 'false' }
 	}
 });

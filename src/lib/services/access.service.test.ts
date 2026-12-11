@@ -111,6 +111,8 @@ describe('guard — matriz de permissões', () => {
 
 	it('resolve a home conforme a permissão mais específica', () => {
 		expect(getHomePath(user([permission('queue:read', 'assigned')]))).toBe('/fila');
+		expect(getHomePath(user([permission('sla_policy:read', 'global')]))).toBe('/configuracoes');
+		expect(getHomePath(user([permission('sla_policy:manage', 'global')]))).toBe('/configuracoes');
 		expect(
 			getHomePath(
 				user([permission('request:track', 'own')], {

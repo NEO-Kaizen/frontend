@@ -1,4 +1,11 @@
 import type { AssetKey, PortalCategory, PortalStatus } from '$lib/types/portal-config';
+import {
+	SLA_HOLIDAY_SCOPES,
+	SLA_PRIORITIES,
+	SLA_STAGES,
+	type SlaHolidayScope,
+	type SlaStageKey
+} from '$lib/types/sla-policy';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -314,4 +321,275 @@ export function isValidProfileAvatar(file: File): boolean {
 		PROFILE_AVATAR_KINDS.includes(file.type) &&
 		file.size <= PROFILE_AVATAR_MAX_BYTES
 	);
+}
+export const SLA_HOURS_MIN = 0.25;
+export const SLA_HOURS_MAX = 999;
+export const SLA_JUSTIFICATION_MAX_LENGTH = 1000;
+export const SLA_DEV_MIN_HOURS = 4;
+export const SLA_DEV_MAX_HOURS = 160;
+export const SLA_DEV_DEFAULT_HOURS = 40;
+
+export function isValidSlaHours(value: unknown): value is number {
+	return (
+		typeof value === 'number' &&
+		Number.isFinite(value) &&
+		value >= SLA_HOURS_MIN &&
+		value <= SLA_HOURS_MAX
+	);
+}
+
+function isNoSlaHours(value: unknown): boolean {
+	return value === 0 || value === null || value === undefined;
+}
+
+export function isValidSlaJustification(value: unknown): value is string {
+	return (
+		typeof value === 'string' &&
+		value.trim().length > 0 &&
+		value.trim().length <= SLA_JUSTIFICATION_MAX_LENGTH
+	);
+}
+
+export function isValidSlaDevelopmentParams(
+	value: unknown
+): value is { minHours: number; defaultHours: number; maxHours: number } {
+	if (typeof value !== 'object' || value === null) return false;
+	const v = value as Record<string, unknown>;
+	const min = v.minHours;
+	const def = v.defaultHours;
+	const max = v.maxHours;
+	return (
+		typeof min === 'number' &&
+		Number.isInteger(min) &&
+		typeof def === 'number' &&
+		Number.isInteger(def) &&
+		typeof max === 'number' &&
+		Number.isInteger(max) &&
+		min >= SLA_DEV_MIN_HOURS &&
+		def >= SLA_DEV_MIN_HOURS &&
+		max <= SLA_DEV_MAX_HOURS &&
+		min <= def &&
+		def <= max
+	);
+}
+
+function isValidMatrixValues(value: unknown): boolean {
+	if (typeof value !== 'object' || value === null) return false;
+	const v = value as Record<string, unknown>;
+	return SLA_PRIORITIES.every((p) => isValidSlaHours(v[p]));
+}
+
+function hasNoActiveMatrixValues(value: unknown): boolean {
+	if (typeof value !== 'object' || value === null) return true;
+	const v = value as Record<string, unknown>;
+	return SLA_PRIORITIES.every((p) => isNoSlaHours(v[p]));
+}
+
+export function isValidSlaMatrix(
+	matrix: unknown,
+	slaEnabled: unknown
+): { valid: boolean; message?: string } {
+	if (typeof matrix !== 'object' || matrix === null)
+		return { valid: false, message: 'Matriz de SLA inválida.' };
+	if (typeof slaEnabled !== 'object' || slaEnabled === null)
+		return { valid: false, message: 'Configuração de etapas inválida.' };
+	const m = matrix as Record<string, unknown>;
+	const e = slaEnabled as Record<string, unknown>;
+
+	for (const stage of ['assignment', 'triage', 'mapping', 'homologation', 'development'] as const) {
+		if (typeof e[stage] !== 'boolean')
+			return { valid: false, message: 'Configuração de etapas inválida.' };
+	}
+
+	const assignment = m.assignment;
+	if (typeof assignment !== 'object' || assignment === null)
+		return { valid: false, message: 'Matriz de distribuição inválida.' };
+	const a = assignment as Record<string, unknown>;
+
+	if (e.assignment) {
+		if (!isValidMatrixValues(a.triage) || !isValidMatrixValues(a.mapping)) {
+			return {
+				valid: false,
+				message: 'Preencha as metas de distribuição para as quatro prioridades.'
+			};
+		}
+	}
+
+	for (const stage of ['triage', 'mapping', 'homologation'] as const) {
+		if (e[stage] && !isValidMatrixValues(m[stage])) {
+			const label =
+				stage === 'triage' ? 'triagem' : stage === 'mapping' ? 'mapeamento' : 'homologação';
+			return { valid: false, message: `Preencha as metas de ${label} para as quatro prioridades.` };
+		}
+	}
+
+	// slaEnabled=false sem meta ativa: quando desabilitado, não deve haver meta ativa no payload.
+	if (!e.assignment) {
+		if (!hasNoActiveMatrixValues(a.triage) || !hasNoActiveMatrixValues(a.mapping)) {
+			return {
+				valid: false,
+				message: 'Etapa de distribuição desabilitada não pode ter meta ativa.'
+			};
+		}
+	}
+	for (const stage of ['triage', 'mapping', 'homologation'] as const) {
+		if (!e[stage] && !hasNoActiveMatrixValues(m[stage])) {
+			const label =
+				stage === 'triage' ? 'triagem' : stage === 'mapping' ? 'mapeamento' : 'homologação';
+			return { valid: false, message: `Etapa de ${label} desabilitada não pode ter meta ativa.` };
+		}
+	}
+
+	return { valid: true };
+}
+
+export function isValidSlaStageEnabled(
+	value: unknown
+): value is Record<'assignment' | 'triage' | 'mapping' | 'homologation' | 'development', boolean> {
+	if (typeof value !== 'object' || value === null) return false;
+	const v = value as Record<string, unknown>;
+	return ['assignment', 'triage', 'mapping', 'homologation', 'development'].every(
+		(k) => typeof v[k] === 'boolean'
+	);
+}
+
+export const SLA_ALERT_THRESHOLD_MIN = 1;
+export const SLA_ALERT_THRESHOLD_MAX = 100;
+
+const SLA_TIME_PATTERN = /^([01]\d|2[0-3]):([0-5]\d)$/;
+const SLA_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+export function isValidSlaTime(value: unknown): value is string {
+	return typeof value === 'string' && SLA_TIME_PATTERN.test(value);
+}
+
+export function isValidSlaInterval(value: unknown): boolean {
+	if (typeof value !== 'object' || value === null) return false;
+	const v = value as Record<string, unknown>;
+	if (
+		typeof v.weekday !== 'number' ||
+		!Number.isInteger(v.weekday) ||
+		v.weekday < 1 ||
+		v.weekday > 7 ||
+		!isValidSlaTime(v.startTime) ||
+		!isValidSlaTime(v.endTime)
+	) {
+		return false;
+	}
+	return v.startTime < v.endTime;
+}
+
+export function isValidSlaHolidayDate(value: unknown): value is string {
+	if (typeof value !== 'string' || !SLA_DATE_PATTERN.test(value)) return false;
+	const [year, month, day] = value.split('-').map(Number);
+	const date = new Date(Date.UTC(year, month - 1, day));
+	return (
+		date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
+	);
+}
+
+export function isValidSlaCalendar(value: unknown): { valid: boolean; message?: string } {
+	if (typeof value !== 'object' || value === null) {
+		return { valid: false, message: 'Calendário de atendimento inválido.' };
+	}
+	const calendar = value as Record<string, unknown>;
+
+	if (typeof calendar.timezone !== 'string' || calendar.timezone.trim().length === 0) {
+		return { valid: false, message: 'Informe o fuso horário do calendário.' };
+	}
+
+	if (!Array.isArray(calendar.intervals) || calendar.intervals.length === 0) {
+		return { valid: false, message: 'Informe ao menos um intervalo de atendimento.' };
+	}
+
+	const seenIntervals = new Set<string>();
+	for (const interval of calendar.intervals) {
+		if (!isValidSlaInterval(interval)) {
+			return {
+				valid: false,
+				message: 'Intervalo inválido. Use weekday de 1 a 7 e HH:MM com início antes do fim.'
+			};
+		}
+		const i = interval as Record<string, unknown>;
+		const key = `${i.weekday}:${i.startTime}`;
+		if (seenIntervals.has(key)) {
+			return { valid: false, message: 'Há intervalos de expediente duplicados.' };
+		}
+		seenIntervals.add(key);
+	}
+
+	if (!Array.isArray(calendar.holidays)) {
+		return { valid: false, message: 'Lista de feriados inválida.' };
+	}
+
+	const seenHolidays = new Set<string>();
+	for (const holiday of calendar.holidays) {
+		if (typeof holiday !== 'object' || holiday === null) {
+			return { valid: false, message: 'Feriado inválido.' };
+		}
+		const h = holiday as Record<string, unknown>;
+		if (!isValidSlaHolidayDate(h.date)) {
+			return {
+				valid: false,
+				message: 'Data de feriado inválida. Use uma data concreta (AAAA-MM-DD).'
+			};
+		}
+		if (!SLA_HOLIDAY_SCOPES.includes(h.scope as SlaHolidayScope)) {
+			return { valid: false, message: 'Abrangência do feriado inválida.' };
+		}
+		if (h.scope === 'national') {
+			if (h.scopeValue !== null) {
+				return { valid: false, message: 'Feriado nacional não deve informar abrangência.' };
+			}
+		} else if (typeof h.scopeValue !== 'string' || h.scopeValue.trim().length === 0) {
+			return { valid: false, message: 'Feriado estadual ou municipal exige a abrangência.' };
+		}
+		if (typeof h.description !== 'string' || h.description.trim().length === 0) {
+			return { valid: false, message: 'Descreva cada feriado cadastrado.' };
+		}
+		const key = `${h.date}:${h.scope}:${h.scopeValue ?? ''}`;
+		if (seenHolidays.has(key)) {
+			return { valid: false, message: 'Há feriados duplicados para a mesma data e abrangência.' };
+		}
+		seenHolidays.add(key);
+	}
+
+	return { valid: true };
+}
+
+export function isValidSlaConsumptionTriggers(value: unknown): {
+	valid: boolean;
+	message?: string;
+} {
+	if (!Array.isArray(value)) {
+		return { valid: false, message: 'Gatilhos de consumo inválidos.' };
+	}
+
+	const seen = new Set<string>();
+	for (const trigger of value) {
+		if (typeof trigger !== 'object' || trigger === null) {
+			return { valid: false, message: 'Gatilho de consumo inválido.' };
+		}
+		const t = trigger as Record<string, unknown>;
+		if (!SLA_STAGES.includes(t.stageKey as SlaStageKey)) {
+			return { valid: false, message: 'Etapa do gatilho de consumo inválida.' };
+		}
+		if (
+			typeof t.thresholdPercent !== 'number' ||
+			!Number.isInteger(t.thresholdPercent) ||
+			t.thresholdPercent < SLA_ALERT_THRESHOLD_MIN ||
+			t.thresholdPercent > SLA_ALERT_THRESHOLD_MAX
+		) {
+			return {
+				valid: false,
+				message: `Cada limiar deve ser um inteiro entre ${SLA_ALERT_THRESHOLD_MIN}% e ${SLA_ALERT_THRESHOLD_MAX}%.`
+			};
+		}
+		const key = `${t.stageKey}-${t.thresholdPercent}`;
+		if (seen.has(key)) {
+			return { valid: false, message: 'Há limiares duplicados para a mesma etapa.' };
+		}
+		seen.add(key);
+	}
+
+	return { valid: true };
 }
