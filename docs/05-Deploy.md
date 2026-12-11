@@ -331,6 +331,67 @@ deploy de um ambiente não tem `.deploy-previous`, portanto não tem rollback.
 - O login em staging depende do backend de staging publicado e com `CORS_ORIGINS` contendo a origem
   pública.
 
+## Armadilhas de infraestrutura
+
+### Limite de ~4 KB em headers de resposta
+
+O proxy externo responde `502` quando o cabeçalho de resposta passa de ~4 KB. O SvelteKit emite um
+`Link:` com os preloads da página (3,8–4,5 KB nas telas autenticadas), o que estoura o limite e derruba
+`/fila`, `/usuarios` e `/historico-de-logs` — sem erro no log da aplicação, porque o app responde 200.
+
+Sintoma: `200` direto em `127.0.0.1:<porta><base>/<rota>` e `502` pelo proxy, só nas rotas com mais
+chunks.
+
+O vhost precisava de duas correções, aplicadas em `maat` e `maat-vpn-staging`:
+
+```nginx
+proxy_buffer_size 16k;
+proxy_buffers 8 16k;
+proxy_busy_buffers_size 32k;
+proxy_hide_header Link;
+```
+
+O primeiro grupo sobe o buffer do **nosso** Nginx (o default de 4 KB também derrubava a resposta). O
+`proxy_hide_header Link` reduz a resposta de ~4,8 KB para ~283 bytes, que é o que o proxy externo
+aceita. Trade-off: o browser perde as dicas de `modulepreload`; o backend não usa `Link` em nenhuma
+resposta, então nada mais é afetado.
+
+Diagnóstico:
+
+```bash
+curl -s -D - -o /dev/null -H 'Cookie: session_id=<sessão>' \
+  http://127.0.0.1:4194/server03/staging/fila | wc -c   # > 4096 = risco
+```
+
+### Permissões do RBAC: bootstrap no backend
+
+A matriz dos cinco perfis base **não** é do frontend e não deve ser semeada à mão. No backend ela é
+aplicada por migration de dados, e a conta Admin Root é garantida no boot:
+
+- `migrations/20261201120000_apply_base_profiles.js` (idempotente) aplica os 5 perfis, `is_root`, as
+  flags de atribuição e a matriz de 37 chaves por perfil;
+- `ensureAdminRootAccount()` (boot) cria/garante a conta única do Root a partir de `ADMIN_ROOT_*`;
+- PR: [NEO-Kaizen/backend#256](https://github.com/NEO-Kaizen/backend/pull/256) (commit `0eb4acb`), que
+  removeu os seeds `014_base_profile_permissions` e `015_admin_root_account`.
+
+Sintoma em ambiente migrado antes desse bootstrap (ou enquanto o PR não entra): `profile_permissions`
+vazio, API devolvendo `permissions: []`, UI escondendo tudo e guards negando — sem erro de rede.
+
+Até o #256 chegar ao ambiente, a correção pontual é rodar o seed equivalente (repositório do backend,
+com o `.env` do ambiente):
+
+```bash
+node node_modules/knex/bin/cli.js seed:run --env development --specific=014_base_profile_permissions.js
+```
+
+O `--env development` é obrigatório: com `NODE_ENV=production` no `.env`, o knex escolhe um ambiente
+`production` que não existe no `knexfile.js`. Depois do #256 esse comando deixa de existir — a migration
+reaplica o mesmo estado a cada deploy.
+
+Estado esperado em qualquer um dos caminhos: 5 perfis (`Solicitante` 3, `Analista` 18, `Gestor` 14,
+`Administrador` 37, `Admin Root` 37) e 109 concessões. Sem `ADMIN_ROOT_*` configurado, o perfil Root
+existe mas fica sem conta — nenhuma ação root-only tem dono.
+
 ## Testes do pipeline
 
 Antes de abrir PR:
