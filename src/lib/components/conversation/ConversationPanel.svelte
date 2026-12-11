@@ -29,15 +29,12 @@
 		isMessageEditable,
 		formatConversationBytes,
 		isMessageModeratable,
+		referenceKey,
 		toReferenceRequest,
 		type MessageDraft,
 		type MessagePermissions
 	} from '$lib/services/conversation.service';
 	import { validateConversationAttachmentSelection } from '$lib/services/conversation-attachments';
-	import {
-		parseConversationContent,
-		stripUnavailableReferences
-	} from '$lib/utils/conversation-reference-content';
 	import { triggerBlobDownload } from '$lib/utils/download-file';
 	import type { RequesterIdentity } from '$lib/types/requester-tracking';
 	import type { Result } from '$lib/types/result';
@@ -274,14 +271,7 @@
 
 	function startEdit(message: ConversationMessage): void {
 		editingMessage = message;
-		// Mensagens legadas não têm token no texto: materializa os que faltam ao
-		// final para que salvar a edição não descarte essas Referências.
-		const baseContent = message.content ?? '';
-		const legacyTokens = parseConversationContent(baseContent, message.references)
-			.unmatchedReferences.map((reference) => `#${reference.name}`)
-			.join(' ');
-		const separator = baseContent && legacyTokens && !/\s$/.test(baseContent) ? ' ' : '';
-		editContent = `${baseContent}${separator}${legacyTokens}`;
+		editContent = message.content ?? '';
 		editAttachments = [];
 		editRemovedIds = [];
 		editSelectionErrors = [];
@@ -330,12 +320,7 @@
 	async function saveEdit(): Promise<void> {
 		if (!editingMessage || isSavingEdit) return;
 
-		// Referências cujo alvo sumiu não podem ser reenviadas: o backend as
-		// recusaria e impediria até a correção do texto. Um único parse da lista
-		// completa remove os tokens delas e fica só com as disponíveis presentes.
-		const prepared = stripUnavailableReferences(editContent, editingMessage.references);
-
-		if (prepared.content.trim().length === 0 && editRemainingAttachments === 0) {
+		if (editContent.trim().length === 0 && editRemainingAttachments === 0) {
 			editError = 'A Mensagem não pode ficar vazia.';
 			return;
 		}
@@ -344,8 +329,12 @@
 		editError = null;
 
 		const draft: MessageDraft = {
-			content: prepared.content,
-			references: prepared.references.map(toReferenceRequest),
+			content: editContent,
+			// Referências cujo alvo sumiu não podem ser reenviadas: o backend as
+			// recusaria e impediria até a correção do texto.
+			references: editingMessage.references
+				.filter((reference) => reference.available)
+				.map(toReferenceRequest),
 			attachments: editAttachments
 		};
 		const result = await conversation.editMessage(editingMessage.id, draft, editRemovedIds);
@@ -484,12 +473,17 @@
 				maxlength={CONVERSATION_MAX_MESSAGE_LENGTH}
 				rows="3"></textarea>
 
-			{#if editingMessage.references.some((reference) => !reference.available)}
-				<ul class="edit-references" aria-label="Referências indisponíveis">
-					{#each editingMessage.references.filter((reference) => !reference.available) as reference (`${reference.type}:${reference.targetId}`)}
-						<li class="unavailable">
-							<span>#{reference.name}</span>
-							<span class="file-meta">Será removida ao salvar.</span>
+			{#if editingMessage.references.length > 0}
+				<ul class="edit-references" aria-label="Referências atuais">
+					{#each editingMessage.references as reference (referenceKey(reference))}
+						<li class:unavailable={!reference.available}>
+							<span># {reference.name}</span>
+							{#if reference.value}
+								<span class="file-meta">{reference.value}</span>
+							{/if}
+							{#if !reference.available}
+								<span class="file-meta">Será removida ao salvar.</span>
+							{/if}
 						</li>
 					{/each}
 				</ul>

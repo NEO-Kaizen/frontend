@@ -406,7 +406,9 @@ export function toReferenceRequest(reference: ConversationReference): Conversati
 	return { type: reference.type, targetId: reference.targetId };
 }
 
-export { referenceKey } from '$lib/types/conversation';
+export function referenceKey(reference: ConversationReferenceRequest): string {
+	return `${reference.type}:${reference.targetId}`;
+}
 
 export function describeReceipt(receipt: ConversationReceipt | null): string | null {
 	if (!receipt) return null;

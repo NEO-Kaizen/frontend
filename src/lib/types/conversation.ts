@@ -18,11 +18,6 @@ export interface ConversationReferenceRequest {
 	targetId: string;
 }
 
-/** Chave estável de uma Referência, usada para casar seleção, catálogo e tokens. */
-export function referenceKey(reference: ConversationReferenceRequest): string {
-	return `${reference.type}:${reference.targetId}`;
-}
-
 export interface ConversationReference {
 	type: ConversationReferenceType;
 	targetId: string;
