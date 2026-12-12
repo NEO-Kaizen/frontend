@@ -46,7 +46,7 @@ test.describe('RF10 #367 — Política de SLA', () => {
 		await openConfiguracoes(page, context);
 		const card = slaCard(page);
 		await expect(card.getByRole('heading', { name: '9. Política de SLA' })).toBeVisible();
-		await expect(card.locator('.summary')).toContainText(/Versão\s*1/);
+		await expect(card.locator('.version-badge')).toContainText(/Versão\s*1/);
 
 		await card.getByLabel('Justificativa').fill('Ajuste E2E');
 		await card.getByLabel('Triagem Crítica', { exact: true }).fill('12');
@@ -68,6 +68,7 @@ test.describe('RF10 #367 — Política de SLA', () => {
 		await saved;
 
 		await expect(card.getByText('Versão criada como rascunho.')).toBeVisible();
+		await card.getByRole('tab', { name: /Histórico/ }).click();
 		const draftRow = history(page).locator('li').filter({ hasText: 'Versão 2' });
 		await expect(draftRow).toContainText('Rascunho');
 
@@ -77,7 +78,7 @@ test.describe('RF10 #367 — Política de SLA', () => {
 		await dialog.getByRole('button', { name: 'Confirmar ativação' }).click();
 
 		await expect(page.getByRole('region', { name: 'Versão ativada' })).toBeVisible();
-		await expect(card.locator('.summary')).toContainText(/Versão\s*2/);
+		await expect(card.locator('.version-badge')).toContainText(/Versão\s*2/);
 
 		const post = mock.requests.find(
 			(request) => request.method === 'POST' && request.path === '/sla-policy/versions'
@@ -246,6 +247,9 @@ test.describe('RF10 #367 — Política de SLA', () => {
 		});
 		await openConfiguracoes(page, context);
 
+		await slaCard(page)
+			.getByRole('tab', { name: /Histórico/ })
+			.click();
 		const draftRow = history(page).locator('li').filter({ hasText: 'Versão 2' });
 		await draftRow.getByRole('button', { name: 'Ativar' }).click();
 		const dialog = page.getByRole('alertdialog', { name: 'Ativar versão da política' });

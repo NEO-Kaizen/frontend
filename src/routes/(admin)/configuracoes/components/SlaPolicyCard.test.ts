@@ -276,6 +276,42 @@ describe('SlaPolicyCard', () => {
 		).toBe(false);
 	});
 
+	it('renderiza cada painel uma única vez e na ordem esperada', () => {
+		render(SlaPolicyCard, {
+			props: {
+				initial: structuredClone(INITIAL_VIEW),
+				loadError: null,
+				versions: [],
+				historyQuery: {},
+				pageInfo: null,
+				detail: null,
+				detailError: null
+			}
+		});
+
+		const text = document.body.textContent ?? '';
+		const occurrences = (value: string): number => text.split(value).length - 1;
+		for (const title of [
+			'Matriz de Metas por Prioridade',
+			'Calendário de Atendimento',
+			'Gatilhos de Consumo',
+			'Nenhum feriado personalizado cadastrado.'
+		]) {
+			expect(occurrences(title)).toBe(1);
+		}
+
+		const ordered = [
+			'Versão 1',
+			'Nova versão',
+			'Matriz de Metas por Prioridade',
+			'Calendário de Atendimento',
+			'Gatilhos de Consumo',
+			'Justificativa'
+		].map((title) => text.indexOf(title));
+		expect(ordered.every((index) => index >= 0)).toBe(true);
+		expect(ordered).toEqual([...ordered].sort((a, b) => a - b));
+	});
+
 	it('recria o draft quando a id da versão vigente muda', async () => {
 		const { rerender } = render(SlaPolicyCard, {
 			props: {

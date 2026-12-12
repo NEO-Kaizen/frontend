@@ -235,26 +235,34 @@ describe('SlaPolicyHistory', () => {
 		expect(mocks.goto).toHaveBeenCalledWith('/configuracoes?versao=1', expect.any(Object));
 	});
 
-	it('exibe justificativa, calendário e gatilhos do detalhe recebido', () => {
+	it('exibe justificativa, calendário e gatilhos do detalhe recebido em um modal', () => {
 		renderHistory({ detail: makeDetail() });
 
-		const detail = screen.getByRole('region', {
-			name: 'Detalhe da versão da política de SLA'
-		});
+		const detail = screen.getByRole('dialog', { name: /Detalhe da versão 1/ });
 		expect(within(detail).getByText('Detalhe fictício')).toBeInTheDocument();
-		expect(within(detail).getByText(/America\/Sao_Paulo/)).toBeInTheDocument();
-		expect(within(detail).getByText(/Domingo: 09:00–13:00/)).toBeInTheDocument();
+		expect(within(detail).getByText('Horário de Brasília')).toBeInTheDocument();
+		expect(within(detail).getByText('Domingo')).toBeInTheDocument();
+		expect(within(detail).getByText(/09:00–13:00/)).toBeInTheDocument();
+		expect(within(detail).getByText('25/12/2026')).toBeInTheDocument();
 		expect(within(detail).getByText(/Nacional.*Feriado Fictício/)).toBeInTheDocument();
-		expect(within(detail).getByText('Triagem: 70%')).toBeInTheDocument();
-		expect(within(detail).getByText('Desenvolvimento: 100%')).toBeInTheDocument();
-		expect(within(detail).getByRole('button', { name: 'Fechar detalhe' })).toBeInTheDocument();
+		expect(within(detail).getByText('70%')).toBeInTheDocument();
+		expect(within(detail).getByText('100%')).toBeInTheDocument();
+		expect(within(detail).getByRole('button', { name: 'Fechar detalhes' })).toBeInTheDocument();
+	});
+
+	it('não expõe identificadores técnicos de fuso no detalhe', () => {
+		renderHistory({ detail: makeDetail() });
+
+		const detail = screen.getByRole('dialog', { name: /Detalhe da versão 1/ });
+		expect(within(detail).queryByText(/America\/Sao_Paulo/)).not.toBeInTheDocument();
+		expect(within(detail).queryByText(/2026-12-02T/)).not.toBeInTheDocument();
 	});
 
 	it('fecha o detalhe removendo versao da URL', async () => {
 		mocks.page.url = new URL('http://localhost/configuracoes?versao=1&state=draft');
 		renderHistory({ detail: makeDetail() });
 
-		await fireEvent.click(screen.getByRole('button', { name: 'Fechar detalhe' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Fechar detalhes' }));
 
 		expect(mocks.goto).toHaveBeenCalledWith('/configuracoes?state=draft', expect.any(Object));
 	});
@@ -275,8 +283,12 @@ describe('SlaPolicyHistory', () => {
 		await fireEvent.click(screen.getByRole('button', { name: 'Ativar' }));
 
 		expect(mocks.loadSlaPolicyVersionDetail).toHaveBeenCalledWith('2');
-		expect(await within(confirmation()).findByText('Vigência: 2026-11-01')).toBeInTheDocument();
-		expect(within(confirmation()).getByText('Data de corte: 2026-12-01')).toBeInTheDocument();
+		expect(
+			await within(confirmation()).findByText(/Vigência: \d{2}\/\d{2}\/\d{4}/)
+		).toBeInTheDocument();
+		expect(
+			within(confirmation()).getByText(/Data de corte: \d{2}\/\d{2}\/\d{4} \d{2}:\d{2}/)
+		).toBeInTheDocument();
 	});
 
 	it('usa o detail da prop na confirmação e ativa com invalidateAll', async () => {
@@ -329,8 +341,12 @@ describe('SlaPolicyHistory', () => {
 
 		const result = await screen.findByRole('region', { name: 'Versão ativada' });
 		expect(within(result).getByText('Versão 1')).toBeInTheDocument();
-		expect(within(result).getByText('Vigência registrada: 2026-12-03')).toBeInTheDocument();
-		expect(within(result).getByText('Data de corte registrada: 2027-02-01')).toBeInTheDocument();
+		expect(
+			within(result).getByText(/Vigência registrada: \d{2}\/\d{2}\/\d{4}/)
+		).toBeInTheDocument();
+		expect(
+			within(result).getByText(/Data de corte registrada: \d{2}\/\d{2}\/\d{4} \d{2}:\d{2}/)
+		).toBeInTheDocument();
 		expect(result.closest('[aria-live="polite"]')).not.toBeNull();
 		expect(mocks.invalidateAll).toHaveBeenCalled();
 
@@ -413,7 +429,7 @@ describe('SlaPolicyHistory', () => {
 
 		await fireEvent.click(activateB);
 		await waitFor(() => expect(mocks.loadSlaPolicyVersionDetail).toHaveBeenCalledWith('2'));
-		expect(await within(confirmation()).findByText('Vigência: 2026-10-01')).toBeInTheDocument();
+		expect(await within(confirmation()).findByText(/Vigência: 01\/10\/2026/)).toBeInTheDocument();
 
 		await act(async () => {
 			pendingA.resolve({
@@ -427,9 +443,9 @@ describe('SlaPolicyHistory', () => {
 			});
 		});
 
-		expect(within(confirmation()).queryByText('Vigência: 1999-01-01')).not.toBeInTheDocument();
+		expect(within(confirmation()).queryByText(/Vigência: 01\/01\/1999/)).not.toBeInTheDocument();
 		expect(within(confirmation()).getByText('Versão: 2')).toBeInTheDocument();
-		expect(within(confirmation()).getByText('Vigência: 2026-10-01')).toBeInTheDocument();
+		expect(within(confirmation()).getByText(/Vigência: 01\/10\/2026/)).toBeInTheDocument();
 
 		await fireEvent.click(within(confirmation()).getByText('Confirmar ativação'));
 		await waitFor(() => expect(mocks.activateSlaPolicyVersion).toHaveBeenCalledWith('2'));

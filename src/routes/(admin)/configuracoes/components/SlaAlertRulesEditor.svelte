@@ -60,20 +60,31 @@
 </script>
 
 <div class="alert-editor">
-	<p class="notice">{SLA_CONSUMPTION_TRIGGER_NOTICE}</p>
+	<p class="notice" title={SLA_CONSUMPTION_TRIGGER_NOTICE}>
+		70% atenção • 90% notificação ao responsável • 100% notificação ao responsável e
+		administradores. Alterar metas cria nova versão.
+	</p>
 
 	{#each SLA_STAGES as stage (stage)}
 		<div class="stage-row">
-			<div class="stage-header">
-				<span class="stage-name">{SLA_STAGE_LABELS[stage]}</span>
+			<span class="stage-name">
+				{SLA_STAGE_LABELS[stage]}
 				{#if !enabled[stage]}
-					<span class="stage-off">Etapa desabilitada</span>
+					<span class="stage-off">(desabilitada)</span>
 				{/if}
-			</div>
+			</span>
 
-			<div class="rules">
+			<div class="chips">
 				{#each triggersFor(stage) as entry (entry.index)}
-					<label class="rule">
+					{@const valueClass =
+						entry.trigger.thresholdPercent === 70
+							? 'v70'
+							: entry.trigger.thresholdPercent === 90
+								? 'v90'
+								: entry.trigger.thresholdPercent === 100
+									? 'v100'
+									: 'default'}
+					<div class={`chip ${valueClass}`}>
 						<input
 							class="num"
 							type="number"
@@ -85,7 +96,7 @@
 							oninput={(event) => updateThreshold(entry.index, Number(event.currentTarget.value))}
 							aria-label={`Limiar da etapa ${SLA_STAGE_LABELS[stage]}`}
 						/>
-						<span aria-hidden="true">%</span>
+						<span class="percent" aria-hidden="true">%</span>
 						<button
 							type="button"
 							class="remove"
@@ -95,17 +106,17 @@
 						>
 							×
 						</button>
-					</label>
+					</div>
 				{/each}
-
-				<Button
-					variant="outline-neutral"
-					onclick={() => addTrigger(stage)}
-					disabled={disabled || !enabled[stage]}
-				>
-					Adicionar limiar
-				</Button>
 			</div>
+
+			<Button
+				variant="outline-neutral"
+				onclick={() => addTrigger(stage)}
+				disabled={disabled || !enabled[stage]}
+			>
+				Adicionar limiar
+			</Button>
 		</div>
 	{/each}
 </div>
@@ -114,85 +125,138 @@
 	.alert-editor {
 		display: flex;
 		flex-direction: column;
-		gap: var(--spacing-sm);
+		gap: var(--spacing-md);
 	}
+
 	.notice {
 		margin: 0;
+		font: var(--paragrafo);
 		font-size: 12px;
-		color: var(--gray);
 		line-height: 1.5;
+		color: var(--gray);
 	}
+
 	.stage-row {
 		display: grid;
-		grid-template-columns: 200px minmax(0, 1fr);
-		gap: var(--spacing-md);
+		grid-template-columns: minmax(130px, 1fr) minmax(0, 2fr) auto;
 		align-items: center;
-		padding: var(--spacing-sm) 0;
-		border-bottom: 1px solid var(--white-gray);
+		gap: var(--spacing-sm) var(--spacing-md);
+		min-width: 0;
 	}
-	.stage-header {
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
-	}
+
 	.stage-name {
+		display: inline-flex;
+		align-items: baseline;
+		flex-wrap: wrap;
+		gap: var(--spacing-xs);
+		min-width: 0;
 		font: var(--label);
 		color: var(--text-color-primary);
 	}
+
 	.stage-off {
 		font-size: 12px;
+		font-weight: 400;
 		color: var(--gray);
 	}
-	.rules {
+
+	.chips {
 		display: flex;
 		align-items: center;
 		flex-wrap: wrap;
-		gap: var(--spacing-sm);
+		gap: var(--spacing-xs);
+		min-width: 0;
 	}
-	.rule {
+
+	.chip {
 		display: inline-flex;
 		align-items: center;
-		gap: 4px;
-		font-size: 14px;
-		color: var(--text-color-primary);
-	}
-	.num {
-		width: 76px;
-		box-sizing: border-box;
-		padding: 8px 10px;
-		border: var(--border-default);
+		gap: 2px;
+		max-width: 100%;
+		padding: 4px 6px;
 		border-radius: var(--radius-sm);
-		font: var(--paragrafo);
-		color: var(--text-color-primary);
-		background: var(--white);
 	}
+
+	.chip.v70 {
+		color: var(--status-warning);
+		background: var(--status-warning-bg);
+	}
+
+	.chip.v90 {
+		color: #d97706;
+		background: color-mix(in srgb, #d97706 12%, transparent);
+	}
+
+	.chip.v100 {
+		color: var(--status-error);
+		background: var(--status-error-bg);
+	}
+
+	.chip.default {
+		color: var(--status-neutral);
+		background: var(--status-neutral-bg);
+	}
+
+	.num {
+		box-sizing: border-box;
+		width: 56px;
+		min-width: 0;
+		padding: 2px 4px;
+		border: none;
+		border-radius: var(--radius-xs);
+		background: transparent;
+		color: inherit;
+		font: var(--paragrafo);
+		font-size: 14px;
+		font-weight: 600;
+	}
+
 	.num:focus-visible {
 		outline: 2px solid var(--secondary-color);
-		outline-offset: 2px;
+		outline-offset: 1px;
 	}
+
 	.num:disabled {
-		background: var(--white-gray);
-		color: var(--gray);
+		color: inherit;
 		cursor: not-allowed;
+		opacity: 0.6;
 	}
+
+	.percent {
+		font-size: 12px;
+		opacity: 0.8;
+	}
+
 	.remove {
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		width: 24px;
-		height: 24px;
+		width: 18px;
+		height: 18px;
+		padding: 0;
 		border: none;
-		border-radius: var(--radius-sm);
+		border-radius: var(--radius-xs);
 		background: transparent;
-		color: var(--status-red);
-		font-size: 18px;
+		color: inherit;
+		font-size: 16px;
 		line-height: 1;
 		cursor: pointer;
 	}
-	.remove:disabled {
-		color: var(--gray);
-		cursor: not-allowed;
+
+	.remove:hover:not(:disabled) {
+		opacity: 0.7;
 	}
+
+	.remove:focus-visible {
+		outline: 2px solid var(--secondary-color);
+		outline-offset: 1px;
+	}
+
+	.remove:disabled {
+		cursor: not-allowed;
+		opacity: 0.5;
+	}
+
 	@media (max-width: 640px) {
 		.stage-row {
 			grid-template-columns: 1fr;

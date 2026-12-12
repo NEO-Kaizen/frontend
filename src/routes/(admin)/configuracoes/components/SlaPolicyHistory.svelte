@@ -8,28 +8,19 @@
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import FilterSelect from '$lib/components/FilterSelect.svelte';
 	import Pagination from '$lib/components/tables/Pagination.svelte';
+	import SlaVersionDetailModal from './SlaVersionDetailModal.svelte';
 	import {
 		activateSlaPolicyVersion,
 		loadSlaPolicyVersionDetail
 	} from '$lib/config/sla-policy.service';
 	import type {
-		SlaMatrixValues,
 		SlaPolicyHistoryQuery,
 		SlaPolicyLoadError,
 		SlaPolicyVersionSummary,
 		SlaPolicyView
 	} from '$lib/types/sla-policy';
-	import {
-		SLA_ASSIGNMENT_CONTEXTS,
-		SLA_ASSIGNMENT_CONTEXT_LABELS,
-		SLA_CONSUMPTION_TRIGGER_NOTICE,
-		SLA_HOLIDAY_SCOPE_LABELS,
-		SLA_POLICY_STATUS_LABELS,
-		SLA_PRIORITIES,
-		SLA_PRIORITY_LABELS,
-		SLA_STAGE_LABELS,
-		SLA_WEEKDAY_LABELS
-	} from '$lib/types/sla-policy';
+	import { SLA_CONSUMPTION_TRIGGER_NOTICE, SLA_POLICY_STATUS_LABELS } from '$lib/types/sla-policy';
+	import { formatNumericDate, formatNumericDateTime } from '$lib/utils/dates';
 
 	type PageInfo = {
 		page: number;
@@ -232,15 +223,21 @@
 			{#each versions as version (version.versionId)}
 				<li class="version-row">
 					<div class="version-info">
-						<span class="version-title">Versão {version.versionNumber}</span>
-						<span class="version-status">{SLA_POLICY_STATUS_LABELS[version.state]}</span>
-						<span class="version-meta">{version.justification}</span>
-						<span class="version-meta">Criada por {version.createdBy} em {version.createdAt}</span>
+						<div class="version-header">
+							<span class="version-title">Versão {version.versionNumber}</span>
+							<span class="version-status">{SLA_POLICY_STATUS_LABELS[version.state]}</span>
+						</div>
+						<p class="version-meta">{version.justification}</p>
+						<p class="version-meta">
+							Criada por {version.createdBy} em {formatNumericDateTime(version.createdAt)}
+						</p>
 						{#if version.effectiveFrom}
-							<span class="version-meta">Vigência: {version.effectiveFrom}</span>
+							<p class="version-meta">Vigência: {formatNumericDate(version.effectiveFrom)}</p>
 						{/if}
 						{#if version.cutoverAt}
-							<span class="version-meta">Data de corte: {version.cutoverAt}</span>
+							<p class="version-meta">
+								Data de corte: {formatNumericDateTime(version.cutoverAt)}
+							</p>
 						{/if}
 					</div>
 					<div class="version-actions">
@@ -261,90 +258,7 @@
 	</div>
 
 	{#if detail || detailError}
-		<section class="detail" aria-label="Detalhe da versão da política de SLA">
-			<div class="detail-header">
-				<h3>Detalhe da versão {detail?.versionNumber ?? '—'}</h3>
-				<Button variant="outline-neutral" onclick={closeDetail}>Fechar detalhe</Button>
-			</div>
-
-			{#if detailError}
-				<p class="detail-error" aria-live="polite">
-					{detailError.message || 'Não foi possível carregar o detalhe da versão.'}
-				</p>
-			{/if}
-
-			{#if detail}
-				<div class="detail-grid">
-					<div>
-						<span class="k">Status</span><span>{SLA_POLICY_STATUS_LABELS[detail.status]}</span>
-					</div>
-					<div><span class="k">Justificativa</span><span>{detail.justification ?? '—'}</span></div>
-					<div><span class="k">Vigência</span><span>{detail.effectiveAt ?? '—'}</span></div>
-					<div><span class="k">Data de corte</span><span>{detail.cutoffAt ?? '—'}</span></div>
-					<div><span class="k">Criada por</span><span>{detail.createdBy ?? '—'}</span></div>
-					<div><span class="k">Criada em</span><span>{detail.createdAt ?? '—'}</span></div>
-				</div>
-
-				<h4>Metas por etapa e prioridade</h4>
-				<div class="matrix-grid">
-					{#snippet priorityMatrix(title: string, values: SlaMatrixValues)}
-						<div class="matrix-block">
-							<span class="matrix-title">{title}</span>
-							<span class="matrix-values">
-								{#each SLA_PRIORITIES as priority (priority)}
-									{SLA_PRIORITY_LABELS[priority]}: {values[priority]} h
-								{/each}
-							</span>
-						</div>
-					{/snippet}
-
-					{#each SLA_ASSIGNMENT_CONTEXTS as context (context)}
-						{@render priorityMatrix(
-							SLA_ASSIGNMENT_CONTEXT_LABELS[context],
-							detail.matrix.assignment[context === 'assignment_triage' ? 'triage' : 'mapping']
-						)}
-					{/each}
-					{#each ['triage', 'mapping', 'homologation'] as const as stage (stage)}
-						{@render priorityMatrix(SLA_STAGE_LABELS[stage], detail.matrix[stage])}
-					{/each}
-				</div>
-
-				<h4>Desenvolvimento</h4>
-				<p class="detail-line">
-					Mínimo: {detail.development.minHours} h; Padrão: {detail.development.defaultHours} h; Máximo:
-					{detail.development.maxHours} h
-				</p>
-
-				<h4>Calendário</h4>
-				<p class="detail-line">Fuso: {detail.calendar.timezone}</p>
-				<ul class="detail-list">
-					{#each detail.calendar.intervals as interval, index (index)}
-						<li>
-							{SLA_WEEKDAY_LABELS[interval.weekday] ?? String(interval.weekday)}:
-							{interval.startTime}–{interval.endTime}
-						</li>
-					{/each}
-				</ul>
-				{#if detail.calendar.holidays.length > 0}
-					<ul class="detail-list">
-						{#each detail.calendar.holidays as holiday, index (index)}
-							<li>
-								{holiday.date} — {SLA_HOLIDAY_SCOPE_LABELS[holiday.scope]}{holiday.scopeValue
-									? ` (${holiday.scopeValue})`
-									: ''}: {holiday.description}
-							</li>
-						{/each}
-					</ul>
-				{/if}
-
-				<h4>Gatilhos de consumo</h4>
-				<ul class="detail-list">
-					{#each detail.consumptionTriggers as trigger, index (index)}
-						<li>{SLA_STAGE_LABELS[trigger.stageKey]}: {trigger.thresholdPercent}%</li>
-					{/each}
-				</ul>
-			{/if}
-		</section>
+		<SlaVersionDetailModal {detail} error={detailError} onclose={closeDetail} />
 	{/if}
 </section>
 
@@ -365,8 +279,8 @@
 		<div class="confirmation-details">
 			<p>Versão: {activationVersion?.versionNumber ?? '—'}</p>
 			<p>Justificativa: {activationVersion?.justification ?? '—'}</p>
-			<p>Vigência: {activationEffectiveFrom ?? '—'}</p>
-			<p>Data de corte: {activationCutoverAt ?? '—'}</p>
+			<p>Vigência: {formatNumericDate(activationEffectiveFrom ?? null)}</p>
+			<p>Data de corte: {formatNumericDateTime(activationCutoverAt ?? null)}</p>
 			{#if !detailLoading && (!activationEffectiveFrom || !activationCutoverAt)}
 				<p class="confirmation-note">
 					Vigência e data de corte são registradas pelo backend no momento da ativação.
@@ -385,8 +299,8 @@
 	<section class="activation-result" aria-live="polite" aria-label="Versão ativada">
 		<h3>Versão ativada</h3>
 		<p>Versão {activatedResult.versionNumber}</p>
-		<p>Vigência registrada: {activatedResult.effectiveAt ?? '—'}</p>
-		<p>Data de corte registrada: {activatedResult.cutoffAt ?? '—'}</p>
+		<p>Vigência registrada: {formatNumericDate(activatedResult.effectiveAt)}</p>
+		<p>Data de corte registrada: {formatNumericDateTime(activatedResult.cutoffAt)}</p>
 		<Button variant="outline-neutral" onclick={() => (activatedResult = null)}>Fechar</Button>
 	</section>
 {/if}
@@ -459,102 +373,48 @@
 		padding: var(--spacing-sm);
 		border: 1px solid var(--white-gray);
 		border-radius: var(--radius-sm);
+		background: var(--white);
 	}
 	.version-info {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-		gap: var(--spacing-xs) var(--spacing-md);
+		display: flex;
+		flex-direction: column;
+		gap: var(--spacing-xs);
+		flex: 1 1 280px;
 		min-width: 0;
+	}
+	.version-header {
+		display: flex;
+		align-items: center;
+		gap: var(--spacing-sm);
+		flex-wrap: wrap;
 	}
 	.version-title {
 		font: var(--label);
 		color: var(--text-color-primary);
 	}
-	.version-status,
+	.version-status {
+		padding: 2px var(--spacing-sm);
+		border: 1px solid var(--white-gray);
+		border-radius: var(--radius-sm);
+		font-size: 12px;
+		color: var(--gray);
+	}
 	.version-meta {
+		margin: 0;
 		font-size: 13px;
 		color: var(--gray);
 		word-break: break-word;
 	}
 	.version-actions {
 		display: flex;
+		align-items: center;
 		gap: var(--spacing-sm);
 		flex-wrap: wrap;
+		margin-left: auto;
 	}
 	.table-footer {
 		display: flex;
 		justify-content: flex-end;
-	}
-	.detail {
-		display: flex;
-		flex-direction: column;
-		gap: var(--spacing-sm);
-		padding: var(--spacing-md);
-		border: 1px solid var(--white-gray);
-		border-radius: var(--radius-sm);
-		background: var(--white);
-	}
-	.detail-header {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--spacing-md);
-		flex-wrap: wrap;
-	}
-	.detail h3,
-	.detail h4 {
-		margin: 0;
-		font: var(--label);
-		color: var(--text-color-primary);
-	}
-	.detail-error {
-		margin: 0;
-		font-size: 13px;
-		color: var(--status-red);
-	}
-	.detail-grid {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-		gap: var(--spacing-sm) var(--spacing-md);
-		font-size: 13px;
-		color: var(--text-color-primary);
-	}
-	.k {
-		display: block;
-		font-size: 12px;
-		color: var(--gray);
-	}
-	.matrix-grid {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-		gap: var(--spacing-sm);
-	}
-	.matrix-block {
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
-		padding: var(--spacing-sm);
-		border: 1px solid var(--white-gray);
-		border-radius: var(--radius-sm);
-	}
-	.matrix-title {
-		font: var(--label);
-		color: var(--text-color-primary);
-	}
-	.matrix-values {
-		font-size: 12px;
-		color: var(--gray);
-	}
-	.detail-line {
-		margin: 0;
-		font-size: 13px;
-		color: var(--text-color-primary);
-	}
-	.detail-list {
-		margin: 0;
-		padding-left: var(--spacing-lg);
-		font-size: 13px;
-		color: var(--text-color-primary);
 	}
 	.confirmation-details {
 		display: flex;

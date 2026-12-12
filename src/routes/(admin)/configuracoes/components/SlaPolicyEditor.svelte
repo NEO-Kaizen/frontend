@@ -21,7 +21,6 @@
 		SLA_ASSIGNMENT_CONTEXTS,
 		SLA_PRIORITIES,
 		SLA_PRIORITY_LABELS,
-		SLA_STAGES,
 		SLA_STAGE_LABELS
 	} from '$lib/types/sla-policy';
 	import { notifySectionSave } from '$lib/utils/feedback';
@@ -140,217 +139,186 @@
 	}
 </script>
 
-<div class="editor-actions">
-	<SectionActions
-		dirty={section.dirty}
-		saving={section.saving}
-		restorable={section.restorable}
-		{invalid}
-		{loadFailed}
-		{readOnly}
-		onSave={handleSave}
-		onCancel={() => {
-			section.reset();
-			draftCreated = false;
-		}}
-		onRestoreDefaults={() => {
-			section.restoreDefaults();
-			draftCreated = false;
-		}}
-	/>
-</div>
+<fieldset class="editor" disabled={readOnly} aria-label="Nova versão">
+	<section class="panel" aria-labelledby="{uid}-matrix-title">
+		<header class="panel-header">
+			<h3 class="panel-title" id="{uid}-matrix-title">Matriz de Metas por Prioridade</h3>
+			<p class="panel-subtitle">Habilite as etapas e defina os prazos de SLA por prioridade</p>
+		</header>
 
-<fieldset class="editor" disabled={readOnly}>
-	<legend class="legend">Nova versão</legend>
-
-	<div class="field">
-		<label class="label" for="{uid}-justification"
-			>Justificativa <span aria-hidden="true">*</span></label
-		>
-		<textarea
-			id="{uid}-justification"
-			class="textarea"
-			rows="3"
-			maxlength="1000"
-			required
-			value={section.draft.justification}
-			oninput={(e) => {
-				section.draft = {
-					...section.draft,
-					justification: (e.currentTarget as HTMLTextAreaElement).value
-				};
-				if (saveFieldErrors.justification) {
-					saveFieldErrors = Object.fromEntries(
-						Object.entries(saveFieldErrors).filter(([key]) => key !== 'justification')
-					);
-				}
-				draftCreated = false;
-			}}
-			placeholder="Descreva o motivo da nova versão"
-			aria-invalid={saveFieldErrors.justification ? 'true' : undefined}
-			aria-describedby={saveFieldErrors.justification ? `${uid}-justification-error` : undefined}
-		></textarea>
-		{#if saveFieldErrors.justification}
-			<p id="{uid}-justification-error" class="field-error" role="alert">
-				{saveFieldErrors.justification}
-			</p>
-		{/if}
-	</div>
-
-	<fieldset class="toggles" aria-describedby={togglesErrorIds}>
-		<legend class="label">SLA habilitado por etapa</legend>
-		<div class="toggle-grid">
-			{#each SLA_STAGES as stage (stage)}
-				<label class="toggle">
-					<input
-						type="checkbox"
-						checked={section.draft.slaEnabled[stage]}
-						onchange={(e) => toggleStage(stage, (e.currentTarget as HTMLInputElement).checked)}
-						aria-invalid={togglesErrorIds ? 'true' : undefined}
-					/>
-					<span>{SLA_STAGE_LABELS[stage]}</span>
-				</label>
-			{/each}
-		</div>
-	</fieldset>
-
-	<div class="matrix-block">
-		<p class="label">Matriz de metas (horas úteis)</p>
 		<div class="table-wrap">
 			<table class="matrix" aria-describedby={matrixErrorIds}>
+				<caption class="sr-only">Metas em horas por etapa e prioridade</caption>
 				<thead>
 					<tr>
 						<th scope="col">Etapa / contexto</th>
 						{#each SLA_PRIORITIES as priority (priority)}
-							<th scope="col">{SLA_PRIORITY_LABELS[priority]}</th>
+							<th scope="col" class="priority priority-{priority}">
+								<span class="dot" aria-hidden="true"></span>
+								{SLA_PRIORITY_LABELS[priority]}
+							</th>
 						{/each}
 					</tr>
 				</thead>
 				<tbody>
 					{#each SLA_ASSIGNMENT_CONTEXTS as context (context)}
 						<tr>
-							<th scope="row">{SLA_ASSIGNMENT_CONTEXT_LABELS[context]}</th>
+							<th scope="row">
+								<span class="stage-cell">
+									<input
+										type="checkbox"
+										class="switch"
+										checked={section.draft.slaEnabled.assignment}
+										onchange={(e) => toggleStage('assignment', e.currentTarget.checked)}
+										aria-label="Distribuição/atribuição"
+										aria-describedby={togglesErrorIds}
+									/>
+									<span>{SLA_ASSIGNMENT_CONTEXT_LABELS[context]}</span>
+								</span>
+							</th>
 							{#each SLA_PRIORITIES as priority (priority)}
 								<td>
-									<input
-										class="num"
-										type="number"
-										min="0"
-										step="0.25"
-										value={section.draft.matrix.assignment[assignmentContextKey(context)][priority]}
-										disabled={!section.draft.slaEnabled.assignment}
-										oninput={(e) =>
-											updateAssignmentMatrix(
-												assignmentContextKey(context),
-												priority,
-												Number((e.currentTarget as HTMLInputElement).value)
-											)}
-										aria-label={`${SLA_ASSIGNMENT_CONTEXT_LABELS[context]} ${SLA_PRIORITY_LABELS[priority]}`}
-										aria-invalid={matrixErrorIds ? 'true' : undefined}
-									/>
+									<span class="num-field">
+										<input
+											class="num"
+											type="number"
+											min="0"
+											step="0.25"
+											value={section.draft.matrix.assignment[assignmentContextKey(context)][
+												priority
+											]}
+											disabled={!section.draft.slaEnabled.assignment}
+											oninput={(e) =>
+												updateAssignmentMatrix(
+													assignmentContextKey(context),
+													priority,
+													Number(e.currentTarget.value)
+												)}
+											aria-label={`${SLA_ASSIGNMENT_CONTEXT_LABELS[context]} ${SLA_PRIORITY_LABELS[priority]}`}
+											aria-invalid={matrixErrorIds ? 'true' : undefined}
+										/>
+										<span class="unit" aria-hidden="true">h</span>
+									</span>
 								</td>
 							{/each}
 						</tr>
 					{/each}
 					{#each ['triage', 'mapping', 'homologation'] as const as stage (stage)}
 						<tr>
-							<th scope="row">{SLA_STAGE_LABELS[stage]}</th>
+							<th scope="row">
+								<span class="stage-cell">
+									<input
+										type="checkbox"
+										class="switch"
+										checked={section.draft.slaEnabled[stage]}
+										onchange={(e) => toggleStage(stage, e.currentTarget.checked)}
+										aria-label={SLA_STAGE_LABELS[stage]}
+										aria-describedby={togglesErrorIds}
+									/>
+									<span>{SLA_STAGE_LABELS[stage]}</span>
+								</span>
+							</th>
 							{#each SLA_PRIORITIES as priority (priority)}
 								<td>
-									<input
-										class="num"
-										type="number"
-										min="0"
-										step="0.25"
-										value={section.draft.matrix[stage][priority]}
-										disabled={!section.draft.slaEnabled[stage]}
-										oninput={(e) =>
-											updateStageMatrix(
-												stage,
-												priority,
-												Number((e.currentTarget as HTMLInputElement).value)
-											)}
-										aria-label={`${SLA_STAGE_LABELS[stage]} ${SLA_PRIORITY_LABELS[priority]}`}
-										aria-invalid={matrixErrorIds ? 'true' : undefined}
-									/>
+									<span class="num-field">
+										<input
+											class="num"
+											type="number"
+											min="0"
+											step="0.25"
+											value={section.draft.matrix[stage][priority]}
+											disabled={!section.draft.slaEnabled[stage]}
+											oninput={(e) =>
+												updateStageMatrix(stage, priority, Number(e.currentTarget.value))}
+											aria-label={`${SLA_STAGE_LABELS[stage]} ${SLA_PRIORITY_LABELS[priority]}`}
+											aria-invalid={matrixErrorIds ? 'true' : undefined}
+										/>
+										<span class="unit" aria-hidden="true">h</span>
+									</span>
 								</td>
 							{/each}
 						</tr>
 					{/each}
+					<tr class="dev-row">
+						<th scope="row">
+							<span class="stage-cell">
+								<input
+									type="checkbox"
+									class="switch"
+									checked={section.draft.slaEnabled.development}
+									onchange={(e) => toggleStage('development', e.currentTarget.checked)}
+									aria-label="Desenvolvimento"
+									aria-describedby={togglesErrorIds}
+								/>
+								<span>Desenvolvimento</span>
+							</span>
+						</th>
+						<td colspan="4">
+							<div class="dev-grid">
+								<label class="field">
+									<span class="label">Mínimo (h)</span>
+									<input
+										class="num"
+										type="number"
+										min="4"
+										max="160"
+										step="1"
+										value={section.draft.development.minHours}
+										disabled={!section.draft.slaEnabled.development}
+										oninput={(e) => updateDev('minHours', Number(e.currentTarget.value))}
+										aria-describedby={developmentErrorIds
+											? `${uid}-dev-hint ${developmentErrorIds}`
+											: `${uid}-dev-hint`}
+										aria-invalid={developmentErrorIds ? 'true' : undefined}
+									/>
+								</label>
+								<label class="field">
+									<span class="label">Padrão (h)</span>
+									<input
+										class="num"
+										type="number"
+										min="4"
+										max="160"
+										step="1"
+										value={section.draft.development.defaultHours}
+										disabled={!section.draft.slaEnabled.development}
+										oninput={(e) => updateDev('defaultHours', Number(e.currentTarget.value))}
+										aria-describedby={developmentErrorIds
+											? `${uid}-dev-hint ${developmentErrorIds}`
+											: `${uid}-dev-hint`}
+										aria-invalid={developmentErrorIds ? 'true' : undefined}
+									/>
+								</label>
+								<label class="field">
+									<span class="label">Máximo (h)</span>
+									<input
+										class="num"
+										type="number"
+										min="4"
+										max="160"
+										step="1"
+										value={section.draft.development.maxHours}
+										disabled={!section.draft.slaEnabled.development}
+										oninput={(e) => updateDev('maxHours', Number(e.currentTarget.value))}
+										aria-describedby={developmentErrorIds
+											? `${uid}-dev-hint ${developmentErrorIds}`
+											: `${uid}-dev-hint`}
+										aria-invalid={developmentErrorIds ? 'true' : undefined}
+									/>
+								</label>
+							</div>
+							<p class="hint" id="{uid}-dev-hint">Regra: mínimo &lt;= padrão &lt;= máximo.</p>
+						</td>
+					</tr>
 				</tbody>
 			</table>
 		</div>
-	</div>
+	</section>
 
-	<div class="dev-block">
-		<p class="label">Desenvolvimento (prazo manual)</p>
-		<div class="dev-grid">
-			<label class="field">
-				<span class="label">Mínimo (h)</span>
-				<input
-					class="num"
-					type="number"
-					min="4"
-					max="160"
-					step="1"
-					value={section.draft.development.minHours}
-					disabled={!section.draft.slaEnabled.development}
-					oninput={(e) =>
-						updateDev('minHours', Number((e.currentTarget as HTMLInputElement).value))}
-					aria-describedby={developmentErrorIds
-						? `${uid}-dev-hint ${developmentErrorIds}`
-						: `${uid}-dev-hint`}
-					aria-invalid={developmentErrorIds ? 'true' : undefined}
-				/>
-			</label>
-			<label class="field">
-				<span class="label">Padrão (h)</span>
-				<input
-					class="num"
-					type="number"
-					min="4"
-					max="160"
-					step="1"
-					value={section.draft.development.defaultHours}
-					disabled={!section.draft.slaEnabled.development}
-					oninput={(e) =>
-						updateDev('defaultHours', Number((e.currentTarget as HTMLInputElement).value))}
-					aria-describedby={developmentErrorIds
-						? `${uid}-dev-hint ${developmentErrorIds}`
-						: `${uid}-dev-hint`}
-					aria-invalid={developmentErrorIds ? 'true' : undefined}
-				/>
-			</label>
-			<label class="field">
-				<span class="label">Máximo (h)</span>
-				<input
-					class="num"
-					type="number"
-					min="4"
-					max="160"
-					step="1"
-					value={section.draft.development.maxHours}
-					disabled={!section.draft.slaEnabled.development}
-					oninput={(e) =>
-						updateDev('maxHours', Number((e.currentTarget as HTMLInputElement).value))}
-					aria-describedby={developmentErrorIds
-						? `${uid}-dev-hint ${developmentErrorIds}`
-						: `${uid}-dev-hint`}
-					aria-invalid={developmentErrorIds ? 'true' : undefined}
-				/>
-			</label>
-		</div>
-		<p class="hint" id="{uid}-dev-hint">
-			Padrão 40h, mínimo 4h e máximo 160h. Regra: mínimo &lt;= padrão &lt;= máximo.
-		</p>
-	</div>
-
-	<div
-		class="subeditor"
-		aria-describedby={calendarErrorIds}
-		aria-invalid={calendarErrorIds ? 'true' : undefined}
-	>
-		<p class="label">Calendário de atendimento</p>
+	<section class="panel" aria-labelledby="{uid}-calendar-title" aria-describedby={calendarErrorIds}>
+		<header class="panel-header">
+			<h3 class="panel-title" id="{uid}-calendar-title">Calendário de Atendimento</h3>
+		</header>
 		<SlaCalendarEditor
 			calendar={section.draft.calendar}
 			disabled={readOnly}
@@ -359,14 +327,12 @@
 				draftCreated = false;
 			}}
 		/>
-	</div>
+	</section>
 
-	<div
-		class="subeditor"
-		aria-describedby={triggersErrorIds}
-		aria-invalid={triggersErrorIds ? 'true' : undefined}
-	>
-		<p class="label">Gatilhos de consumo</p>
+	<section class="panel" aria-labelledby="{uid}-triggers-title" aria-describedby={triggersErrorIds}>
+		<header class="panel-header">
+			<h3 class="panel-title" id="{uid}-triggers-title">Gatilhos de Consumo</h3>
+		</header>
 		<SlaAlertRulesEditor
 			triggers={section.draft.consumptionTriggers}
 			enabled={section.draft.slaEnabled}
@@ -376,44 +342,260 @@
 				draftCreated = false;
 			}}
 		/>
-	</div>
+	</section>
 
-	<div aria-live="polite">
-		{#if invalid && validation.message}
-			<p class="field-error">{validation.message}</p>
-		{/if}
-	</div>
+	<section class="panel footer-panel" aria-labelledby="{uid}-actions-title">
+		<h3 class="sr-only" id="{uid}-actions-title">Ações da versão</h3>
+		<div class="field">
+			<label class="label" for="{uid}-justification"
+				>Justificativa <span aria-hidden="true">*</span></label
+			>
+			<textarea
+				id="{uid}-justification"
+				class="textarea"
+				rows="2"
+				maxlength="1000"
+				required
+				value={section.draft.justification}
+				oninput={(e) => {
+					section.draft = {
+						...section.draft,
+						justification: (e.currentTarget as HTMLTextAreaElement).value
+					};
+					if (saveFieldErrors.justification) {
+						saveFieldErrors = Object.fromEntries(
+							Object.entries(saveFieldErrors).filter(([key]) => key !== 'justification')
+						);
+					}
+					draftCreated = false;
+				}}
+				placeholder="Descreva o motivo da nova versão"
+				aria-invalid={saveFieldErrors.justification ? 'true' : undefined}
+				aria-describedby={saveFieldErrors.justification ? `${uid}-justification-error` : undefined}
+			></textarea>
+			{#if saveFieldErrors.justification}
+				<p id="{uid}-justification-error" class="field-error" role="alert">
+					{saveFieldErrors.justification}
+				</p>
+			{/if}
+		</div>
 
-	{#each Object.entries(saveFieldErrors).filter(([key]) => key !== 'justification') as [field, message] (field)}
-		<p id="{uid}-error-{field}" class="field-error" role="alert">{message}</p>
-	{/each}
-
-	<div aria-live="polite">
-		{#if draftCreated}
-			<p class="save-note">Versão criada como rascunho. Ative-a na lista de versões.</p>
-		{/if}
-	</div>
+		<div class="footer-bottom">
+			<div class="feedback" aria-live="polite">
+				{#if invalid && validation.message}
+					<p class="field-error">{validation.message}</p>
+				{/if}
+				{#if draftCreated}
+					<p class="save-note">Versão criada como rascunho. Ative-a na lista de versões.</p>
+				{/if}
+				{#each Object.entries(saveFieldErrors).filter(([key]) => key !== 'justification') as [field, message] (field)}
+					<p id="{uid}-error-{field}" class="field-error" role="alert">{message}</p>
+				{/each}
+			</div>
+			<SectionActions
+				dirty={section.dirty}
+				saving={section.saving}
+				restorable={section.restorable}
+				{invalid}
+				{loadFailed}
+				{readOnly}
+				onSave={handleSave}
+				onCancel={() => {
+					section.reset();
+					draftCreated = false;
+				}}
+				onRestoreDefaults={() => {
+					section.restoreDefaults();
+					draftCreated = false;
+				}}
+			/>
+		</div>
+	</section>
 </fieldset>
 
 <style>
-	.editor-actions {
-		display: flex;
-		justify-content: flex-end;
-	}
 	.editor {
 		display: flex;
 		flex-direction: column;
-		gap: var(--spacing-lg);
+		gap: var(--spacing-md);
 		border: none;
 		padding: 0;
 		margin: 0;
 		min-width: 0;
 	}
-	.legend {
-		font: var(--label);
+	.panel {
+		display: flex;
+		flex-direction: column;
+		gap: var(--spacing-sm);
+		min-width: 0;
+		padding: var(--spacing-md);
+		border: 1px solid var(--white-gray);
+		border-radius: var(--radius-sm);
+		background: var(--white);
+	}
+	.panel-header {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 2px;
+	}
+	.panel-title {
+		margin: 0;
+		font: var(--h4);
 		color: var(--text-color-primary);
+	}
+	.panel-subtitle,
+	.hint {
+		margin: 0;
+		font-size: 12px;
+		color: var(--gray);
+	}
+	.sr-only {
+		position: absolute;
+		width: 1px;
+		height: 1px;
 		padding: 0;
-		margin-bottom: var(--spacing-sm);
+		margin: -1px;
+		overflow: hidden;
+		clip: rect(0, 0, 0, 0);
+		white-space: nowrap;
+		border: 0;
+	}
+	.table-wrap {
+		overflow-x: auto;
+	}
+	.matrix {
+		width: 100%;
+		border-collapse: collapse;
+		min-width: 620px;
+	}
+	.matrix thead th {
+		padding: var(--spacing-xs) var(--spacing-sm);
+		font-size: 12px;
+		font-weight: 500;
+		color: var(--gray);
+		text-align: left;
+	}
+	.matrix th,
+	.matrix td {
+		padding: 6px var(--spacing-sm);
+		font-size: 14px;
+		color: var(--text-color-primary);
+		text-align: left;
+		vertical-align: middle;
+	}
+	.matrix tbody th {
+		width: 32%;
+		font-weight: 400;
+	}
+	.matrix td {
+		text-align: left;
+	}
+	.priority {
+		white-space: nowrap;
+	}
+	.priority .dot {
+		display: inline-block;
+		width: 8px;
+		height: 8px;
+		margin-right: 6px;
+		border-radius: 50%;
+		background: var(--status-neutral);
+		vertical-align: middle;
+	}
+	.priority-low .dot {
+		background: var(--status-neutral);
+	}
+	.priority-medium .dot {
+		background: var(--status-info);
+	}
+	.priority-high .dot {
+		background: var(--status-warning);
+	}
+	.priority-critical .dot {
+		background: var(--status-error);
+	}
+	.stage-cell {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--spacing-sm);
+	}
+	.switch {
+		appearance: none;
+		position: relative;
+		flex: 0 0 36px;
+		width: 36px;
+		height: 20px;
+		margin: 0;
+		border: 1px solid var(--white-gray);
+		border-radius: 999px;
+		background: var(--white-gray);
+		cursor: pointer;
+		transition: var(--transition-default);
+	}
+	.switch::after {
+		content: '';
+		position: absolute;
+		top: 2px;
+		left: 2px;
+		width: 14px;
+		height: 14px;
+		border-radius: 50%;
+		background: var(--white);
+		box-shadow: var(--regular-shadow);
+		transition: var(--transition-default);
+	}
+	.switch:checked {
+		border-color: var(--secondary-color);
+		background: var(--secondary-color);
+	}
+	.switch:checked::after {
+		transform: translateX(16px);
+	}
+	.switch:focus-visible {
+		outline: 2px solid var(--secondary-color);
+		outline-offset: 2px;
+	}
+	.switch:disabled {
+		opacity: 0.6;
+		cursor: not-allowed;
+	}
+	.num-field {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+	}
+	.num {
+		width: 80px;
+		box-sizing: border-box;
+		padding: 6px 8px;
+		border: var(--border-default);
+		border-radius: var(--radius-xs);
+		font: var(--paragrafo);
+		color: var(--text-color-primary);
+		background: var(--white);
+	}
+	.unit {
+		font-size: 12px;
+		color: var(--gray);
+	}
+	.num:focus-visible,
+	.textarea:focus-visible {
+		outline: 2px solid var(--secondary-color);
+		outline-offset: 2px;
+	}
+	.num:disabled {
+		background: var(--white-gray);
+		color: var(--gray);
+		cursor: not-allowed;
+	}
+	.dev-row td {
+		padding-top: var(--spacing-sm);
+	}
+	.dev-grid {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 140px));
+		gap: var(--spacing-md);
 	}
 	.field {
 		display: flex;
@@ -423,7 +605,6 @@
 	.label {
 		font: var(--label);
 		color: var(--text-color-primary);
-		margin: 0;
 	}
 	.textarea {
 		width: 100%;
@@ -436,99 +617,38 @@
 		background: var(--white);
 		resize: vertical;
 	}
-	.textarea:focus-visible,
-	.num:focus-visible {
-		outline: 2px solid var(--secondary-color);
-		outline-offset: 2px;
-	}
-	.toggles {
-		display: flex;
+	.footer-panel {
 		flex-direction: column;
-		gap: var(--spacing-sm);
-		border: none;
-		padding: 0;
-		margin: 0;
-		min-width: 0;
 	}
-	.toggle-grid {
+	.footer-bottom {
 		display: flex;
+		align-items: flex-end;
+		justify-content: space-between;
+		gap: var(--spacing-md);
 		flex-wrap: wrap;
-		gap: var(--spacing-md);
 	}
-	.toggle {
-		display: flex;
-		align-items: center;
-		gap: var(--spacing-xs);
-		font-size: 14px;
-		color: var(--text-color-primary);
-	}
-	.table-wrap {
-		overflow-x: auto;
-	}
-	.matrix {
-		width: 100%;
-		border-collapse: collapse;
-		min-width: 720px;
-	}
-	.matrix th,
-	.matrix td {
-		border-bottom: 1px solid var(--white-gray);
-		padding: var(--spacing-sm);
-		text-align: left;
-		font-size: 14px;
-		color: var(--text-color-primary);
-		vertical-align: middle;
-	}
-	.matrix th {
-		font: var(--label);
-		color: var(--gray);
-	}
-	.num {
-		width: 100%;
-		min-width: 88px;
-		box-sizing: border-box;
-		padding: 8px 10px;
-		border: var(--border-default);
-		border-radius: var(--radius-sm);
-		font: var(--paragrafo);
-		color: var(--text-color-primary);
-		background: var(--white);
-	}
-	.num:disabled {
-		background: var(--white-gray);
-		color: var(--gray);
-		cursor: not-allowed;
-	}
-	.dev-grid {
-		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 160px));
-		gap: var(--spacing-md);
-	}
-	.subeditor {
+	.feedback {
 		display: flex;
 		flex-direction: column;
-		gap: var(--spacing-sm);
-		padding-top: var(--spacing-md);
-		border-top: 1px solid var(--white-gray);
-	}
-	.hint,
-	.field-error,
-	.save-note {
-		margin: 0;
-		font-size: 13px;
-	}
-	.hint {
-		color: var(--gray);
+		gap: 4px;
+		flex: 1 1 240px;
 	}
 	.field-error {
+		margin: 0;
+		font-size: 13px;
 		color: var(--status-red);
 	}
 	.save-note {
+		margin: 0;
+		font-size: 13px;
 		color: var(--text-color-primary);
 	}
-	@media (max-width: 900px) {
+	@media (max-width: 700px) {
 		.dev-grid {
 			grid-template-columns: 1fr;
+		}
+		.footer-bottom {
+			align-items: stretch;
 		}
 	}
 </style>
