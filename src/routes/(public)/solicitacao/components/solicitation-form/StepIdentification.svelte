@@ -2,6 +2,7 @@
 	import Icon from '$lib/components/Icon.svelte';
 	import Input from '$lib/components/Input.svelte';
 	import Select from '$lib/components/Select.svelte';
+	import { SOLICITATION_HELP } from '$lib/constants/solicitation-help';
 	import type { IdentificationData, StepFieldErrors } from '$lib/types/request';
 	import { isRequired, isValidEmail, isValidText } from '$lib/utils/validations';
 
@@ -85,6 +86,7 @@
 	<div class="fields-grid">
 		<Input
 			label="Nome completo"
+			{...SOLICITATION_HELP.identification.fullName}
 			placeholder="Ex: João da Silva"
 			required
 			bind:value={data.fullName}
@@ -96,6 +98,7 @@
 		<Input
 			type="email"
 			label="E-mail corporativo"
+			{...SOLICITATION_HELP.identification.corporateEmail}
 			placeholder="joao.silva@empresa.com"
 			required
 			bind:value={data.corporateEmail}
@@ -106,6 +109,7 @@
 
 		<Input
 			label="Área do solicitante"
+			{...SOLICITATION_HELP.identification.area}
 			placeholder="Selecione a área"
 			required
 			bind:value={data.area}
@@ -117,6 +121,7 @@
 		{#if departmentOptions && departmentOptions.length > 0}
 			<Select
 				label="Departamento"
+				{...SOLICITATION_HELP.identification.department}
 				placeholder="Selecione o departamento"
 				options={departmentOptions}
 				bind:value={data.department}
@@ -127,6 +132,7 @@
 		{:else}
 			<Input
 				label="Departamento"
+				{...SOLICITATION_HELP.identification.department}
 				placeholder="Ex: Gestão de Contas"
 				bind:value={data.department}
 				error={errors.department}
@@ -137,6 +143,7 @@
 
 		<Input
 			label="Gestor responsável"
+			{...SOLICITATION_HELP.identification.manager}
 			placeholder="Nome do responsável direto"
 			required
 			bind:value={data.manager}
@@ -147,6 +154,7 @@
 
 		<Input
 			label="Contato adicional"
+			{...SOLICITATION_HELP.identification.additionalContact}
 			placeholder="Ramal, Celular ou e-mail alternativo"
 			bind:value={data.additionalContact}
 			error={errors.additionalContact}

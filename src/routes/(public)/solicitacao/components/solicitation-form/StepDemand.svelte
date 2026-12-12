@@ -3,6 +3,7 @@
 	import Input from '$lib/components/Input.svelte';
 	import Select from '$lib/components/Select.svelte';
 	import Textarea from '$lib/components/Textarea.svelte';
+	import { SOLICITATION_HELP } from '$lib/constants/solicitation-help';
 	import type { DemandData, StepFieldErrors } from '$lib/types/request';
 	import { CATEGORY_OPTIONS, REQUEST_TYPE_OPTIONS } from '$lib/types/request';
 	import { isRequired } from '$lib/utils/validations';
@@ -81,6 +82,7 @@
 		<div class="fields-grid">
 			<Input
 				label="Título resumido da solicitação"
+				{...SOLICITATION_HELP.demand.title}
 				placeholder="Título curto e claro"
 				required
 				maxlength={150}
@@ -91,6 +93,7 @@
 
 			<Input
 				label="Nome do processo atual"
+				{...SOLICITATION_HELP.demand.processName}
 				placeholder="Como o processo é conhecido hoje?"
 				required
 				maxlength={150}
@@ -103,6 +106,7 @@
 		<div class="fields-grid">
 			<Select
 				label="Tipo de solicitação"
+				{...SOLICITATION_HELP.demand.requestType}
 				placeholder="Selecione o tipo"
 				options={REQUEST_TYPE_OPTIONS}
 				required
@@ -113,6 +117,7 @@
 
 			<Select
 				label="Categoria"
+				{...SOLICITATION_HELP.demand.category}
 				placeholder="Selecione a categoria"
 				options={effectiveCategoryOptions}
 				required
@@ -125,6 +130,7 @@
 		<div class="field-span-2">
 			<Textarea
 				label="Descrição da necessidade"
+				{...SOLICITATION_HELP.demand.description}
 				placeholder="Descreva detalhadamente o que precisa ser feito..."
 				required
 				rows={5}
@@ -138,6 +144,7 @@
 		<div class="field-span-2">
 			<Textarea
 				label="Problema ou oportunidade identificada"
+				{...SOLICITATION_HELP.demand.problem}
 				placeholder="Descreva o problema atual ou a oportunidade de melhoria..."
 				required
 				rows={4}
@@ -151,6 +158,7 @@
 		<div class="field-span-2">
 			<Textarea
 				label="Justificativa da solicitação"
+				{...SOLICITATION_HELP.demand.justification}
 				placeholder="Por que isso é necessário?"
 				required
 				rows={4}
@@ -164,6 +172,7 @@
 		<div class="field-span-2">
 			<Textarea
 				label="Resultado esperado"
+				{...SOLICITATION_HELP.demand.expectedResult}
 				placeholder="O que se espera alcançar com esta solicitação?"
 				required
 				rows={4}
