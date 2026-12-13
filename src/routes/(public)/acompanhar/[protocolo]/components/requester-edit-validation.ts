@@ -60,12 +60,13 @@ export interface RequesterEditDraft {
 	};
 	schedulePreferences?: string[];
 	newAttachments?: File[];
+	removeAttachmentIds?: string[];
 	originalSchedulePreferences?: string[];
 	existingAttachmentCount?: number;
 }
 
 const DETAIL_SUFFIX = 'Detail';
-const MAX_REQUEST_ATTACHMENTS = 5;
+export const MAX_REQUEST_ATTACHMENTS = 5;
 
 const YES_NO_PATHS = new Set([
 	'operational.hasManualControls',
@@ -144,10 +145,12 @@ function sameSchedulePreferences(current: readonly string[], previous: readonly 
 }
 
 function schedulePreferenceError(value: string): string | null {
+	if (!value) return 'Informe a data e a hora no formato DD/MM/AAAA HH:MM';
+
 	const match = /^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])T([01]\d|2[0-3]):[0-5]\d$/.exec(
 		value
 	);
-	if (!match) return 'Horário inválido — use o formato AAAA-MM-DDTHH:MM.';
+	if (!match) return 'Data e hora inválidas. Use o formato DD/MM/AAAA HH:MM';
 
 	const year = Number(match[1]);
 	const month = Number(match[2]);
@@ -169,6 +172,25 @@ function validateNewAttachments(files: File[], existingAttachmentCount: number):
 	}
 
 	return null;
+}
+
+export function queueRequesterEditAttachments(
+	currentFiles: File[],
+	selectedFiles: File[],
+	existingAttachmentCount: number
+): { files: File[]; error: string | null } {
+	const availableSlots = Math.max(
+		0,
+		MAX_REQUEST_ATTACHMENTS - existingAttachmentCount - currentFiles.length
+	);
+	const acceptedFiles = selectedFiles.slice(0, availableSlots);
+	const files = [...currentFiles, ...acceptedFiles];
+	const error =
+		acceptedFiles.length < selectedFiles.length
+			? `Máximo de ${MAX_REQUEST_ATTACHMENTS} anexos por solicitação.`
+			: validateNewAttachments(files, existingAttachmentCount);
+
+	return { files, error };
 }
 
 function requiredMessage(): string {
@@ -329,6 +351,9 @@ function normalizeDraftForComparison(draft: RequesterEditDraft, includeScheduleP
 						lastModified: file.lastModified
 					}))
 				}
+			: {}),
+		...(draft.removeAttachmentIds && draft.removeAttachmentIds.length > 0
+			? { removeAttachmentIds: [...draft.removeAttachmentIds].sort() }
 			: {})
 	};
 }
@@ -376,6 +401,7 @@ export function toRequesterEditDraft(details: RequesterRequestDetails): Requeste
 		},
 		schedulePreferences: [...(details.schedulePreferences ?? [])],
 		newAttachments: [],
+		removeAttachmentIds: [],
 		originalSchedulePreferences: [...(details.schedulePreferences ?? [])],
 		existingAttachmentCount: details.attachments.length
 	};
@@ -562,6 +588,7 @@ export function validateRequesterEditDraft(
 			draft.schedulePreferences,
 			originalPreferences
 		);
+		const now = new Date();
 		if (draft.schedulePreferences.length === 0 && preferencesChanged) {
 			errors.schedulePreferences = 'Selecione pelo menos 1 opção de horário.';
 		} else if (draft.schedulePreferences.length > 3) {
@@ -572,16 +599,25 @@ export function validateRequesterEditDraft(
 			}
 			draft.schedulePreferences.forEach((preference, index) => {
 				const message = schedulePreferenceError(preference);
-				if (message) errors[`schedulePreferences.${index}`] = message;
+				if (message) {
+					errors[`schedulePreferences.${index}`] = message;
+				} else if (
+					!originalPreferences.includes(preference) &&
+					// `datetime-local` has no zone; parsing uses the browser's local time.
+					new Date(preference).getTime() <= now.getTime()
+				) {
+					errors[`schedulePreferences.${index}`] = 'Escolha uma data e hora posteriores às atuais';
+				}
 			});
 		}
 	}
 
 	if (draft.newAttachments !== undefined) {
-		const fileValidation = validateNewAttachments(
-			draft.newAttachments,
-			draft.existingAttachmentCount ?? 0
+		const activeExistingCount = Math.max(
+			0,
+			(draft.existingAttachmentCount ?? 0) - (draft.removeAttachmentIds?.length ?? 0)
 		);
+		const fileValidation = validateNewAttachments(draft.newAttachments, activeExistingCount);
 		if (fileValidation) errors.attachments = fileValidation;
 	}
 
@@ -699,6 +735,9 @@ export function toRequesterUpdatePayload(
 		...(complementary ? { complementary } : {}),
 		...(schedulePreferencesChanged && draft.schedulePreferences !== undefined
 			? { schedulePreferences: [...draft.schedulePreferences] }
+			: {}),
+		...(draft.removeAttachmentIds && draft.removeAttachmentIds.length > 0
+			? { removeAttachmentIds: [...draft.removeAttachmentIds] }
 			: {})
 	};
 }

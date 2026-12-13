@@ -40,6 +40,22 @@ describe('PATCH requester — transporte', () => {
 		);
 	});
 
+	it('envia JSON também quando há apenas remoção de anexos', async () => {
+		const fetchImpl = vi.fn();
+		const removalPayload = {
+			...payload,
+			removeAttachmentIds: ['9b2c1d8e-7f6a-4c5b-8a90-123456789abc']
+		};
+
+		await updateRequesterRequest('MAAT-RF27-TEST', removalPayload, fetchImpl);
+
+		expect(client.apiClient).toHaveBeenCalledWith(
+			'/requests/MAAT-RF27-TEST',
+			{ method: 'PATCH', body: JSON.stringify(removalPayload) },
+			fetchImpl
+		);
+	});
+
 	it('envia payload e arquivos em multipart sem definir Content-Type', async () => {
 		const fetchImpl = vi.fn();
 		const first = new File(['um'], 'um.pdf', { type: 'application/pdf' });

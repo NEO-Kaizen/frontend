@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { RequesterRequestDetails } from '$lib/types/requester-tracking';
 import {
 	isRequesterDraftDirty,
+	queueRequesterEditAttachments,
 	toRequesterEditDraft,
 	toRequesterUpdatePayload,
 	validateRequesterEditDraft
@@ -62,6 +63,7 @@ function requestDetails(
 			fileName: `existing-${index}.pdf`,
 			mimeType: 'application/pdf',
 			sizeBytes: 128,
+			origin: 'request' as const,
 			downloadUrl: '',
 			canDownload: false
 		}))
@@ -116,6 +118,50 @@ describe('edição do solicitante — horários e anexos', () => {
 			'attachments',
 			'Máximo de 5 anexos por solicitação.'
 		);
+	});
+
+	it('permite substituir um anexo marcado para remoção', () => {
+		const original = requestDetails(null, 5);
+		const draft = toRequesterEditDraft(original);
+		draft.removeAttachmentIds = [original.attachments[0].id];
+		draft.newAttachments = [new File(['novo'], 'substituto.pdf', { type: 'application/pdf' })];
+
+		expect(
+			validateRequesterEditDraft(draft, original.operational.desiredDeadline)
+		).not.toHaveProperty('attachments');
+
+		const queued = queueRequesterEditAttachments([], draft.newAttachments, 5 - 1);
+		expect(queued.files).toEqual(draft.newAttachments);
+		expect(queued.error).toBeNull();
+	});
+
+	it('omite removeAttachmentIds do payload quando nada foi marcado', () => {
+		const original = requestDetails(null, 2);
+		const draft = toRequesterEditDraft(original);
+
+		expect(draft.removeAttachmentIds).toEqual([]);
+		expect(toRequesterUpdatePayload(draft, original)).not.toHaveProperty('removeAttachmentIds');
+	});
+
+	it('inclui removeAttachmentIds no payload quando há anexos marcados', () => {
+		const original = requestDetails(null, 2);
+		const draft = toRequesterEditDraft(original);
+		draft.removeAttachmentIds = [original.attachments[1].id];
+
+		expect(toRequesterUpdatePayload(draft, original)).toHaveProperty('removeAttachmentIds', [
+			original.attachments[1].id
+		]);
+	});
+
+	it('marca o rascunho como sujo ao remover e volta a limpo ao desfazer', () => {
+		const original = requestDetails(null, 1);
+		const draft = toRequesterEditDraft(original);
+
+		draft.removeAttachmentIds = [original.attachments[0].id];
+		expect(isRequesterDraftDirty(draft, original)).toBe(true);
+
+		draft.removeAttachmentIds = [];
+		expect(isRequesterDraftDirty(draft, original)).toBe(false);
 	});
 
 	it('valida formato, quantidade e distinção dos horários', () => {

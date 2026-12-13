@@ -486,6 +486,13 @@ export const mockRequestDetails: RequestDetail[] = [
 
 // Limites espelhados do contrato — o mock simula a validação do backend.
 const MAX_FILES = 5;
+const REQUESTER_ATTACHMENT_REMOVAL_ERROR =
+	'Um ou mais anexos não podem ser removidos desta solicitação.';
+
+/** ID determinístico dos anexos da solicitação nas projeções do mock. */
+export function mockRequesterAttachmentId(protocol: string, index: number): string {
+	return `mock-attachment-${protocol}-${index + 1}`;
+}
 const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10MB
 const ALLOWED_MIME_TYPES = [
 	'application/pdf',
@@ -1832,7 +1839,23 @@ export function updateRequesterRequestWithFilesMock(
 	const validationError = validateAttachments(files);
 	if (validationError) return Promise.reject(new ApiError(400, validationError));
 
-	if (files.length > 0 && detail.attachments.length + files.length > MAX_FILES) {
+	const removeAttachmentIds = [...new Set(payload.removeAttachmentIds ?? [])];
+	const currentAttachmentIds = detail.attachments.map((_, index) =>
+		mockRequesterAttachmentId(detail.protocol, index)
+	);
+	const removedIndexes = new Set<number>();
+	for (const attachmentId of removeAttachmentIds) {
+		const index = currentAttachmentIds.indexOf(attachmentId);
+		if (index === -1) {
+			return Promise.reject(new ApiError(400, REQUESTER_ATTACHMENT_REMOVAL_ERROR));
+		}
+		removedIndexes.add(index);
+	}
+
+	if (
+		(removedIndexes.size > 0 || files.length > 0) &&
+		detail.attachments.length - removedIndexes.size + files.length > MAX_FILES
+	) {
 		return Promise.reject(new ApiError(400, `Máximo de ${MAX_FILES} anexos por solicitação.`));
 	}
 
@@ -1844,6 +1867,9 @@ export function updateRequesterRequestWithFilesMock(
 	return updateRequesterRequestMock(protocol, payload).then((response) => {
 		if (scheduleChanged && nextPreferences !== undefined) {
 			detail.schedulePreferences = [...nextPreferences];
+		}
+		if (removedIndexes.size > 0) {
+			detail.attachments = detail.attachments.filter((_, index) => !removedIndexes.has(index));
 		}
 		if (files.length > 0) {
 			detail.attachments.push(
@@ -1857,7 +1883,8 @@ export function updateRequesterRequestWithFilesMock(
 			);
 		}
 
-		const updated = response.updated || scheduleChanged || files.length > 0;
+		const updated =
+			response.updated || scheduleChanged || removedIndexes.size > 0 || files.length > 0;
 		if (updated && !response.updated) detail.lastUpdate = new Date().toISOString();
 
 		return { protocol: detail.protocol, updated };
