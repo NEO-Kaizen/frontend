@@ -6,7 +6,7 @@
 	import Textarea from '$lib/components/Textarea.svelte';
 	import type { ComplementaryData, StepFieldErrors } from '$lib/types/request';
 	import { YES_NO_OPTIONS } from '$lib/types/request';
-	import { isFutureOrToday, isRequired } from '$lib/utils/validations';
+	import { isRequired } from '$lib/utils/validations';
 
 	interface Props {
 		data: ComplementaryData;
@@ -15,10 +15,30 @@
 	let { data = $bindable() }: Props = $props();
 
 	let errors = $state<StepFieldErrors>({});
+	let stepContent: HTMLDivElement;
 
-	const todayTimestamp = new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
-		.toISOString()
-		.slice(0, 16);
+	const BUSINESS_TIME_ZONE = 'America/Sao_Paulo';
+
+	function dateTimeMinutesInBusinessTimeZone(date: Date): string {
+		const parts = new Intl.DateTimeFormat('en-CA', {
+			timeZone: BUSINESS_TIME_ZONE,
+			year: 'numeric',
+			month: '2-digit',
+			day: '2-digit',
+			hour: '2-digit',
+			minute: '2-digit',
+			hourCycle: 'h23'
+		}).formatToParts(date);
+		const getPart = (type: string): string => {
+			const value = parts.find((part) => part.type === type)?.value;
+			if (!value) throw new Error(`Missing ${type} while formatting date and time.`);
+			return value;
+		};
+
+		return `${getPart('year')}-${getPart('month')}-${getPart('day')}T${getPart('hour')}:${getPart('minute')}`;
+	}
+
+	const todayTimestamp = dateTimeMinutesInBusinessTimeZone(new Date());
 
 	function addScheduleSlot() {
 		if (data.preferredSchedule.length < 3) {
@@ -49,9 +69,16 @@
 			e.handlesRestrictedInfoDetail = 'Detalhe as informações restritas (LGPD).';
 		}
 
+		const scheduleInputs =
+			stepContent.querySelectorAll<HTMLInputElement>('input[type="datetime-local"]');
+		const nowTimestamp = dateTimeMinutesInBusinessTimeZone(new Date());
 		data.preferredSchedule.forEach((dataAgendada, index) => {
-			if (dataAgendada && !isFutureOrToday(dataAgendada, todayTimestamp)) {
-				e[`schedule_${index}`] = 'Insira um horário válido.';
+			if (scheduleInputs[index]?.validity.badInput) {
+				e[`schedule_${index}`] = 'Data e hora inválidas. Use o formato DD/MM/AAAA HH:MM';
+			} else if (!dataAgendada) {
+				e[`schedule_${index}`] = 'Informe a data e a hora no formato DD/MM/AAAA HH:MM';
+			} else if (dataAgendada <= nowTimestamp) {
+				e[`schedule_${index}`] = 'Escolha uma data e hora posteriores às atuais';
 			}
 		});
 
@@ -68,7 +95,7 @@
 	}
 </script>
 
-<div class="step-content">
+<div class="step-content" bind:this={stepContent}>
 	<div class="step-header">
 		<span class="step-icon" aria-hidden="true">
 			<Icon iconName="description" iconSize="lg" />

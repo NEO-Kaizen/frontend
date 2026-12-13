@@ -483,6 +483,7 @@ export interface UpdateRequesterRequestPayload {
 	operational: OperationalBlock;
 	complementary?: ComplementaryBlock;
 	schedulePreferences?: SchedulePreferences;
+	removeAttachmentIds?: string[];
 }
 
 export interface RequesterUpdateResponse {

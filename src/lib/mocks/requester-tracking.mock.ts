@@ -4,6 +4,7 @@ import {
 	hydrateRequestMock,
 	mockInternalRequestDetails,
 	mockRequests,
+	mockRequesterAttachmentId,
 	reopenOwnedRequestMock
 } from './requests.mock';
 import { getMockSessionUser } from './auth.mock';
@@ -243,10 +244,11 @@ function toAuthenticatedDetails(
 		schedulePreferences: fixture.schedulePreferences,
 		mappingDate: fixture.mappingDate,
 		attachments: fixture.attachments.map((attachment, index) => ({
-			id: `mock-attachment-${index + 1}`,
+			id: mockRequesterAttachmentId(fixture.protocol, index),
 			fileName: attachment.fileName,
 			mimeType: attachment.mimeType,
 			sizeBytes: attachment.sizeBytes,
+			origin: 'request',
 			downloadUrl: attachment.downloadUrl ?? '#',
 			canDownload: attachment.canDownload
 		}))

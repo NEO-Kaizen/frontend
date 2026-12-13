@@ -2,10 +2,12 @@
 	import Button from '$lib/components/Button.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import {
+		ALLOWED_FILE_EXTENSIONS,
 		CATEGORY_OPTIONS,
 		CRITICALITY_OPTIONS,
 		FREQUENCY_OPTIONS,
 		IMPACT_OPTIONS,
+		MAX_FILE_SIZE,
 		REQUEST_TYPE_OPTIONS
 	} from '$lib/types/request';
 	import { resolveApiAssetUrl } from '$lib/utils/api-assets';
@@ -18,7 +20,11 @@
 	import Field from '../../../../(admin)/fila/[protocolo]/components/solicitation-info/Field.svelte';
 	import ToggleSection from '../../../../(admin)/fila/[protocolo]/components/solicitation-info/ToggleSection.svelte';
 	import YesNoDetailEditor from '../../../../(admin)/fila/[protocolo]/components/solicitation-info/YesNoDetailEditor.svelte';
-	import type { RequesterEditDraft } from './requester-edit-validation';
+	import {
+		MAX_REQUEST_ATTACHMENTS,
+		queueRequesterEditAttachments,
+		type RequesterEditDraft
+	} from './requester-edit-validation';
 
 	interface Props {
 		details: PublicRequestDetails | RequesterRequestDetails;
@@ -28,10 +34,14 @@
 		errors?: Record<string, string>;
 		onFieldChange?: (path: string, value: string) => void;
 		onFieldBlur?: (path: string) => void;
+		onScheduleChange?: (preferences: string[]) => void;
+		onAttachmentsChange?: (files: File[], error?: string) => void;
+		onAttachmentRemovalChange?: (attachmentIds: string[]) => void;
 		onSave?: () => void;
 		onCancel?: () => void;
 		isSaving?: boolean;
 		hasUnsavedChanges?: boolean;
+		saveError?: string | null;
 	}
 
 	let {
@@ -42,13 +52,26 @@
 		errors = {},
 		onFieldChange,
 		onFieldBlur,
+		onScheduleChange,
+		onAttachmentsChange,
+		onAttachmentRemovalChange,
 		onSave,
 		onCancel,
 		isSaving = false,
-		hasUnsavedChanges = false
+		hasUnsavedChanges = false,
+		saveError = null
 	}: Props = $props();
 
 	const editing = $derived(isEditMode && draft !== null);
+	let attachmentInput: HTMLInputElement | undefined = $state();
+
+	const removedAttachmentIds = $derived(draft?.removeAttachmentIds ?? []);
+	const activeAttachmentCount = $derived(
+		isAuthenticated(details)
+			? details.attachments.filter((attachment) => !removedAttachmentIds.includes(attachment.id))
+					.length
+			: 0
+	);
 
 	function isAuthenticated(
 		value: PublicRequestDetails | RequesterRequestDetails
@@ -95,15 +118,78 @@
 	function err(path: string): string {
 		return errors[path] ?? '';
 	}
+
+	function updateSchedulePreference(index: number, value: string): void {
+		if (!draft) return;
+		const preferences = [...(draft.schedulePreferences ?? [])];
+		preferences[index] = value;
+		onScheduleChange?.(preferences);
+	}
+
+	function addSchedulePreference(): void {
+		if (!draft) return;
+		const preferences = [...(draft.schedulePreferences ?? [])];
+		if (preferences.length < 3) onScheduleChange?.([...preferences, '']);
+	}
+
+	function removeSchedulePreference(index: number): void {
+		if (!draft) return;
+		onScheduleChange?.(
+			(draft.schedulePreferences ?? []).filter((_, itemIndex) => itemIndex !== index)
+		);
+	}
+
+	function openAttachmentPicker(): void {
+		attachmentInput?.click();
+	}
+
+	function addAttachments(files: FileList | null): void {
+		if (!draft || !files || files.length === 0 || !isAuthenticated(details)) return;
+		const result = queueRequesterEditAttachments(
+			draft.newAttachments ?? [],
+			Array.from(files),
+			activeAttachmentCount
+		);
+		onAttachmentsChange?.(result.files, result.error ?? undefined);
+	}
+
+	function isRemovableAttachment(attachment: RequesterAttachment): boolean {
+		return attachment.origin === 'request';
+	}
+
+	function isPendingRemoval(attachmentId: string): boolean {
+		return removedAttachmentIds.includes(attachmentId);
+	}
+
+	function toggleAttachmentRemoval(attachment: RequesterAttachment): void {
+		if (!draft || !isRemovableAttachment(attachment)) return;
+		const current = draft.removeAttachmentIds ?? [];
+		const next = current.includes(attachment.id)
+			? current.filter((attachmentId) => attachmentId !== attachment.id)
+			: [...current, attachment.id];
+		onAttachmentRemovalChange?.(next);
+	}
+
+	function removeQueuedAttachment(index: number): void {
+		if (!draft) return;
+		onAttachmentsChange?.(
+			(draft.newAttachments ?? []).filter((_, fileIndex) => fileIndex !== index)
+		);
+	}
 </script>
 
 <div class="requester-details" id="requester-details" aria-busy={editing && isSaving}>
 	{#if editing}
 		<div class="edit-toolbar" role="group" aria-label="Ações de edição">
-			<div class="edit-toolbar__notice" aria-live="polite">
-				{#if hasUnsavedChanges}
-					<Icon iconName="info" iconSize="sm" />
-					<span>Alterações não salvas</span>
+			<div class="edit-toolbar__status">
+				<div class="edit-toolbar__notice" aria-live="polite">
+					{#if hasUnsavedChanges}
+						<Icon iconName="info" iconSize="sm" />
+						<span>Alterações não salvas</span>
+					{/if}
+				</div>
+				{#if saveError}
+					<p class="edit-toolbar__error" role="alert">{saveError}</p>
 				{/if}
 			</div>
 			<div class="edit-toolbar__actions">
@@ -550,7 +636,60 @@
 				</div>
 				<div class="sub-block">
 					<p class="sub-title">Preferências de Horários</p>
-					<p class="fallback-text">{formatSchedule(details.schedulePreferences)}</p>
+					{#if editing && draft}
+						<div class="schedule-editor">
+							{#each draft.schedulePreferences ?? [] as preference, index (index)}
+								<div class="schedule-editor__item">
+									<label for="schedule-preference-{index}">Opção {index + 1}</label>
+									<div class="schedule-editor__controls">
+										<input
+											id="schedule-preference-{index}"
+											type="datetime-local"
+											value={preference}
+											disabled={isSaving}
+											aria-invalid={Boolean(err(`schedulePreferences.${index}`))}
+											aria-describedby={err(`schedulePreferences.${index}`)
+												? `schedule-preference-error-${index}`
+												: undefined}
+											oninput={(event) =>
+												updateSchedulePreference(index, event.currentTarget.value)}
+										/>
+										<button
+											type="button"
+											class="remove-schedule-button"
+											disabled={isSaving}
+											aria-label="Remover horário {index + 1}"
+											onclick={() => removeSchedulePreference(index)}
+										>
+											<Icon iconName="delete" iconSize="sm" />
+										</button>
+									</div>
+									{#if err(`schedulePreferences.${index}`)}
+										<p id="schedule-preference-error-{index}" class="field-error" role="alert">
+											{err(`schedulePreferences.${index}`)}
+										</p>
+									{/if}
+								</div>
+							{/each}
+							{#if (draft.schedulePreferences ?? []).length < 3}
+								<button
+									type="button"
+									class="add-schedule-button"
+									disabled={isSaving}
+									onclick={addSchedulePreference}
+								>
+									<Icon iconName="addCircle" iconSize="sm" />
+									<span>Adicionar horário</span>
+								</button>
+							{/if}
+							{#if err('schedulePreferences')}
+								<p class="field-error" role="alert">{err('schedulePreferences')}</p>
+							{/if}
+							<p class="editor-hint">Informe de 1 a 3 opções de horário.</p>
+						</div>
+					{:else}
+						<p class="fallback-text">{formatSchedule(details.schedulePreferences)}</p>
+					{/if}
 				</div>
 			</ToggleSection>
 		{:else}
@@ -567,18 +706,80 @@
 			</ToggleSection>
 		{/if}
 
-		<ToggleSection id="tracking-attachments" title="ANEXOS" open={false}>
+		<ToggleSection id="tracking-attachments" title="ANEXOS" open={editing}>
 			{#if isAuthenticated(details)}
-				{#if details.attachments.length === 0}
-					<p class="fallback-text">Nenhum anexo enviado — ---</p>
-				{:else}
+				{#if editing && draft}
+					<div class="attachment-editor">
+						<p class="editor-hint">
+							{activeAttachmentCount + (draft.newAttachments?.length ?? 0)} de
+							{MAX_REQUEST_ATTACHMENTS} anexos no total. Cada arquivo pode ter até
+							{MAX_FILE_SIZE / (1024 * 1024)} MB. Formatos: {ALLOWED_FILE_EXTENSIONS.join(', ')}.
+						</p>
+						{#if removedAttachmentIds.length > 0}
+							<p class="editor-hint removal-hint">
+								{#if removedAttachmentIds.length === 1}
+									1 anexo marcado para remoção ao salvar.
+								{:else}
+									{removedAttachmentIds.length} anexos marcados para remoção ao salvar.
+								{/if}
+							</p>
+						{/if}
+						<p class="editor-hint">
+							Anexos da solicitação podem ser removidos; anexos de pendências permanecem somente
+							leitura.
+						</p>
+						<input
+							bind:this={attachmentInput}
+							class="attachment-input"
+							type="file"
+							multiple
+							accept={ALLOWED_FILE_EXTENSIONS.join(',')}
+							aria-label="Selecionar novos anexos"
+							disabled={isSaving}
+							onchange={(event) => {
+								addAttachments(event.currentTarget.files);
+								event.currentTarget.value = '';
+							}}
+						/>
+						<Button variant="outline-neutral" disabled={isSaving} onclick={openAttachmentPicker}>
+							<Icon iconName="addCircle" iconSize="sm" />
+							<span>Adicionar anexos</span>
+						</Button>
+						{#if err('attachments')}
+							<p class="field-error" role="alert">{err('attachments')}</p>
+						{/if}
+						{#if (draft.newAttachments ?? []).length > 0}
+							<ul class="attachments-list queued-attachments">
+								{#each draft.newAttachments ?? [] as file, index (index)}
+									<li class="attachment-item">
+										<span class="attachment-name">{file.name}</span>
+										<span class="attachment-meta">{formatBytes(file.size)}</span>
+										<button
+											type="button"
+											class="remove-queued-attachment"
+											disabled={isSaving}
+											aria-label="Remover arquivo {file.name}"
+											onclick={() => removeQueuedAttachment(index)}
+										>
+											<Icon iconName="delete" iconSize="sm" />
+										</button>
+									</li>
+								{/each}
+							</ul>
+						{/if}
+					</div>
+				{/if}
+				{#if details.attachments.length > 0}
 					<ul class="attachments-list">
 						{#each details.attachments as attachment (attachment.id)}
-							<li class="attachment-item">
+							<li class="attachment-item" class:pending-removal={isPendingRemoval(attachment.id)}>
 								<span class="attachment-name">{attachment.fileName}</span>
 								<span class="attachment-meta"
 									>{attachment.mimeType} • {formatBytes(attachment.sizeBytes)}</span
 								>
+								{#if isPendingRemoval(attachment.id)}
+									<span class="removal-pending-label">Remoção pendente ao salvar</span>
+								{/if}
 								{#if attachment.canDownload}
 									<a
 										href={attachmentHref(attachment)}
@@ -599,9 +800,28 @@
 										Download indisponível
 									</button>
 								{/if}
+								{#if editing && isRemovableAttachment(attachment)}
+									<button
+										type="button"
+										class="remove-existing-attachment"
+										disabled={isSaving}
+										aria-label={isPendingRemoval(attachment.id)
+											? `Desfazer remoção de ${attachment.fileName}`
+											: `Remover anexo ${attachment.fileName}`}
+										onclick={() => toggleAttachmentRemoval(attachment)}
+									>
+										<Icon
+											iconName={isPendingRemoval(attachment.id) ? 'close' : 'delete'}
+											iconSize="sm"
+										/>
+										<span>{isPendingRemoval(attachment.id) ? 'Desfazer' : 'Remover'}</span>
+									</button>
+								{/if}
 							</li>
 						{/each}
 					</ul>
+				{:else if !editing || (draft?.newAttachments?.length ?? 0) === 0}
+					<p class="fallback-text">Nenhum anexo enviado.</p>
 				{/if}
 			{:else}
 				<p class="fallback-text">Anexos disponíveis após autenticação.</p>
@@ -651,6 +871,14 @@
 		flex-shrink: 0;
 	}
 
+	.edit-toolbar__status {
+		display: flex;
+		flex: 1;
+		flex-direction: column;
+		gap: var(--spacing-xs);
+		min-width: 0;
+	}
+
 	.edit-toolbar__notice {
 		display: flex;
 		align-items: center;
@@ -660,6 +888,14 @@
 		font-family: var(--font-inter);
 		font-size: 13px;
 		font-weight: 500;
+		line-height: 1.4;
+	}
+
+	.edit-toolbar__error {
+		margin: 0;
+		color: var(--status-red);
+		font-family: var(--font-inter);
+		font-size: 13px;
 		line-height: 1.4;
 	}
 
@@ -702,6 +938,153 @@
 		color: var(--black);
 		letter-spacing: 0.02em;
 		margin: 0 0 8px 0;
+	}
+
+	.schedule-editor,
+	.attachment-editor {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: var(--spacing-sm);
+	}
+
+	.schedule-editor__item {
+		width: min(100%, 420px);
+	}
+
+	.schedule-editor__item label {
+		display: block;
+		margin-bottom: var(--spacing-xs);
+		color: var(--text-color-primary);
+		font-family: var(--font-inter);
+		font-size: 13px;
+	}
+
+	.schedule-editor__controls {
+		display: flex;
+		align-items: center;
+		gap: var(--spacing-sm);
+	}
+
+	.schedule-editor__controls input {
+		width: 100%;
+		min-height: 40px;
+		padding: var(--spacing-sm) var(--spacing-md);
+		border: var(--border-default);
+		border-radius: var(--radius-sm);
+		background: var(--surface);
+		color: var(--text-color-primary);
+		font: inherit;
+	}
+
+	.schedule-editor__controls input:focus-visible {
+		outline: 2px solid var(--secondary-color);
+		outline-offset: 2px;
+	}
+
+	.schedule-editor__controls input[aria-invalid='true'] {
+		border-color: var(--status-red);
+	}
+
+	.add-schedule-button,
+	.remove-schedule-button,
+	.remove-queued-attachment,
+	.remove-existing-attachment {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: var(--spacing-xs);
+		padding: var(--spacing-xs) var(--spacing-sm);
+		border: none;
+		border-radius: var(--radius-sm);
+		background: none;
+		color: var(--secondary-color);
+		cursor: pointer;
+		font: var(--label);
+	}
+
+	.remove-schedule-button,
+	.remove-queued-attachment,
+	.remove-existing-attachment {
+		color: var(--gray);
+	}
+
+	.remove-schedule-button:hover:not(:disabled),
+	.remove-queued-attachment:hover:not(:disabled),
+	.remove-existing-attachment:hover:not(:disabled) {
+		color: var(--status-red);
+		background: var(--status-red-bg);
+	}
+
+	.add-schedule-button:hover:not(:disabled) {
+		background: var(--tint);
+	}
+
+	.add-schedule-button:focus-visible,
+	.remove-schedule-button:focus-visible,
+	.remove-queued-attachment:focus-visible,
+	.remove-existing-attachment:focus-visible {
+		outline: 2px solid var(--secondary-color);
+		outline-offset: 2px;
+	}
+
+	.add-schedule-button:disabled,
+	.remove-schedule-button:disabled,
+	.remove-queued-attachment:disabled,
+	.remove-existing-attachment:disabled {
+		cursor: not-allowed;
+		opacity: 0.6;
+	}
+
+	.field-error {
+		margin: var(--spacing-xs) 0 0;
+		color: var(--status-red);
+		font-family: var(--font-inter);
+		font-size: 13px;
+	}
+
+	.editor-hint {
+		margin: 0;
+		color: var(--gray);
+		font-family: var(--font-inter);
+		font-size: 13px;
+	}
+
+	.attachment-input {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip: rect(0, 0, 0, 0);
+		white-space: nowrap;
+	}
+
+	.queued-attachments {
+		margin-top: var(--spacing-sm);
+	}
+
+	.remove-queued-attachment {
+		padding: var(--spacing-xs);
+	}
+
+	.removal-hint,
+	.removal-pending-label {
+		color: var(--status-red);
+	}
+
+	.removal-pending-label {
+		font-family: var(--font-inter);
+		font-size: 12px;
+		font-weight: 600;
+	}
+
+	.attachment-item.pending-removal {
+		border-color: var(--status-red);
+		background: var(--status-red-bg);
+	}
+
+	.attachment-item.pending-removal .attachment-name {
+		text-decoration: line-through;
 	}
 
 	.fallback-text {

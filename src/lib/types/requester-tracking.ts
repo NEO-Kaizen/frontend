@@ -51,6 +51,7 @@ export interface RequesterAttachment {
 	fileName: string;
 	mimeType: string;
 	sizeBytes: number;
+	origin: 'request' | 'pending_item';
 	downloadUrl: string;
 	canDownload: boolean;
 }
