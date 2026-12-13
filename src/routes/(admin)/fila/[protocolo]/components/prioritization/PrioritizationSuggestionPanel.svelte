@@ -13,6 +13,7 @@
 		suggestion: PrioritizationSuggestion;
 		existingNotes?: CriterionNotes;
 		existingJustification?: string;
+		hasExistingEvaluation?: boolean;
 		isSaving?: boolean;
 		onAccept: () => void;
 		onDiscard: () => void;
@@ -22,6 +23,7 @@
 		suggestion,
 		existingNotes = {},
 		existingJustification = '',
+		hasExistingEvaluation = false,
 		isSaving = false,
 		onAccept,
 		onDiscard
@@ -57,23 +59,24 @@
 	const hasExistingNotes = $derived(
 		Object.values(existingNotes).some((note) => note !== undefined)
 	);
+	const hasExistingSavedNotes = $derived(hasExistingNotes || hasExistingEvaluation);
 	const hasExistingJustification = $derived(existingJustification.trim().length > 0);
-	const hasExistingContent = $derived(hasExistingNotes || hasExistingJustification);
+	const hasExistingContent = $derived(hasExistingSavedNotes || hasExistingJustification);
 	const confirmDialog = $derived.by(() => {
-		if (hasExistingNotes && hasExistingJustification) {
+		if (hasExistingSavedNotes && hasExistingJustification) {
 			return {
 				title: 'Substituir notas e justificativa existentes?',
 				description:
-					'Aceitar a sugestão substituirá todas as notas já preenchidas e a justificativa atual. A alteração só será salva ao clicar em Salvar notas.',
+					'Aceitar a sugestão substituirá todas as notas existentes e a justificativa atual. A alteração só será salva ao clicar em Salvar notas.',
 				confirmLabel: 'Substituir notas e justificativa'
 			};
 		}
 
-		if (hasExistingNotes) {
+		if (hasExistingSavedNotes) {
 			return {
 				title: 'Substituir notas existentes?',
 				description:
-					'Aceitar a sugestão substituirá todas as notas já preenchidas. A alteração só será salva ao clicar em Salvar notas.',
+					'Aceitar a sugestão substituirá todas as notas existentes. A alteração só será salva ao clicar em Salvar notas.',
 				confirmLabel: 'Substituir notas'
 			};
 		}

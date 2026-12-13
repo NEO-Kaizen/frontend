@@ -181,6 +181,21 @@ describe('PrioritizationCalculator — sugestão de prioridade', () => {
 		expect(justification).toHaveAttribute('readonly');
 	});
 
+	it('confirma quando há avaliação salva mesmo sem notas carregadas', async () => {
+		render(PrioritizationCalculator, {
+			props: {
+				protocol: 'PRT-2026-ABCD-0001',
+				existingResult: savedResult
+			}
+		});
+		await openSuggestion();
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Aceitar sugestão' }));
+
+		expect(screen.getByText('Substituir notas existentes?')).toBeInTheDocument();
+		expect(service.submitPrioritization).not.toHaveBeenCalled();
+	});
+
 	it('mantém o resultado salvo fora da sugestão até o PUT', async () => {
 		render(PrioritizationCalculator, {
 			props: {

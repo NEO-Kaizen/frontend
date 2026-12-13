@@ -4,7 +4,11 @@ import { PRIORITIZATION_SUGGESTION_FIXTURE } from '$lib/mocks/prioritization-sug
 import type { CriterionNotes } from '$lib/types/prioritization';
 import PrioritizationSuggestionPanel from './PrioritizationSuggestionPanel.svelte';
 
-function renderPanel(existingNotes: CriterionNotes = {}, existingJustification = '') {
+function renderPanel(
+	existingNotes: CriterionNotes = {},
+	existingJustification = '',
+	hasExistingEvaluation = false
+) {
 	const onAccept = vi.fn();
 	const onDiscard = vi.fn();
 
@@ -13,6 +17,7 @@ function renderPanel(existingNotes: CriterionNotes = {}, existingJustification =
 			suggestion: PRIORITIZATION_SUGGESTION_FIXTURE,
 			existingNotes,
 			existingJustification,
+			hasExistingEvaluation,
 			onAccept,
 			onDiscard
 		}
@@ -56,6 +61,20 @@ describe('PrioritizationSuggestionPanel', () => {
 
 		// O jsdom não implementa `showModal()`; o conteúdo do diálogo continua no
 		// DOM e o clique segue o fluxo real do componente.
+		const confirmButton = screen.getByText('Substituir notas').closest('button');
+		expect(confirmButton).not.toBeNull();
+		await fireEvent.click(confirmButton as HTMLButtonElement);
+
+		await waitFor(() => expect(onAccept).toHaveBeenCalledTimes(1));
+	});
+
+	it('pede confirmação quando há avaliação salva mesmo sem notas carregadas', async () => {
+		const { onAccept } = renderPanel({}, '', true);
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Aceitar sugestão' }));
+		expect(onAccept).not.toHaveBeenCalled();
+		expect(screen.getByText('Substituir notas existentes?')).toBeInTheDocument();
+
 		const confirmButton = screen.getByText('Substituir notas').closest('button');
 		expect(confirmButton).not.toBeNull();
 		await fireEvent.click(confirmButton as HTMLButtonElement);

@@ -377,6 +377,7 @@
 				{suggestion}
 				existingNotes={notes}
 				existingJustification={justification}
+				hasExistingEvaluation={result !== null || existingResult !== null}
 				{isSaving}
 				onAccept={handleAcceptSuggestion}
 				onDiscard={handleDiscardSuggestion}
