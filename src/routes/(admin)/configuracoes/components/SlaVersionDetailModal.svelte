@@ -167,9 +167,9 @@
 							<li>
 								<span class="label">{formatNumericDate(holiday.date)}</span>
 								<span>
-									{SLA_HOLIDAY_SCOPE_LABELS[holiday.scope]}{holiday.scopeValue
-										? ` (${holiday.scopeValue})`
-										: ''} — {holiday.description}
+									{holiday.name} ({SLA_HOLIDAY_SCOPE_LABELS[holiday.scope]}{holiday.scopeValue
+										? `: ${holiday.scopeValue}`
+										: ''}){holiday.description ? ` — ${holiday.description}` : ''}
 								</span>
 							</li>
 						{/each}

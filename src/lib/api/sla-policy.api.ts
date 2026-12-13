@@ -5,7 +5,8 @@ import type {
 	ListSlaPolicyVersionsQuery,
 	SlaPolicyActiveResponse,
 	SlaPolicyVersionListResponse,
-	SlaPolicyVersionResponse
+	SlaPolicyVersionResponse,
+	SlaTimezoneListResponse
 } from '$lib/types/sla-policy';
 
 const SLA_POLICY_PATH = '/sla-policy';
@@ -29,6 +30,17 @@ export async function fetchSlaPolicy(fetchImpl?: typeof fetch): Promise<SlaPolic
 	}
 
 	return apiClient<SlaPolicyActiveResponse>(SLA_POLICY_PATH, {}, fetchImpl);
+}
+
+export async function fetchSlaTimezones(
+	fetchImpl?: typeof fetch
+): Promise<SlaTimezoneListResponse> {
+	if (import.meta.env.DEV && MOCK_DOMAINS && MOCK_DOMAINS.slaPolicy) {
+		const { fetchSlaTimezonesMock } = await import('$lib/mocks/sla-policy.mock');
+		return fetchSlaTimezonesMock();
+	}
+
+	return apiClient<SlaTimezoneListResponse>(`${SLA_POLICY_PATH}/timezones`, {}, fetchImpl);
 }
 
 export async function listSlaPolicyVersions(

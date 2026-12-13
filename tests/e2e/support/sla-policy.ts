@@ -277,6 +277,11 @@ export class SlaPolicyMockApi {
 			return;
 		}
 
+		if (url.pathname === '/sla-policy/timezones' && method === 'GET') {
+			this.send(response, 200, { data: ['America/Sao_Paulo', 'America/Manaus', 'UTC'] });
+			return;
+		}
+
 		if (url.pathname === '/sla-policy/versions' && method === 'GET') {
 			const state = url.searchParams.get('state');
 			const page = Math.max(Number(url.searchParams.get('page') ?? '1'), 1);

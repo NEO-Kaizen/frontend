@@ -94,6 +94,7 @@ function makeDetail(overrides: Partial<SlaPolicyView> = {}): SlaPolicyView {
 			holidays: [
 				{
 					date: '2026-12-25',
+					name: 'Natal Fictício',
 					scope: 'national',
 					scopeValue: null,
 					description: 'Feriado Fictício'
@@ -283,12 +284,8 @@ describe('SlaPolicyHistory', () => {
 		await fireEvent.click(screen.getByRole('button', { name: 'Ativar' }));
 
 		expect(mocks.loadSlaPolicyVersionDetail).toHaveBeenCalledWith('2');
-		expect(
-			await within(confirmation()).findByText(/Vigência: \d{2}\/\d{2}\/\d{4}/)
-		).toBeInTheDocument();
-		expect(
-			within(confirmation()).getByText(/Data de corte: \d{2}\/\d{2}\/\d{4} \d{2}:\d{2}/)
-		).toBeInTheDocument();
+		expect(await within(confirmation()).findByText('Vigência: 01/11/2026')).toBeInTheDocument();
+		expect(within(confirmation()).getByText('Data de corte: 01/12/2026 00:00')).toBeInTheDocument();
 	});
 
 	it('usa o detail da prop na confirmação e ativa com invalidateAll', async () => {
@@ -429,7 +426,7 @@ describe('SlaPolicyHistory', () => {
 
 		await fireEvent.click(activateB);
 		await waitFor(() => expect(mocks.loadSlaPolicyVersionDetail).toHaveBeenCalledWith('2'));
-		expect(await within(confirmation()).findByText(/Vigência: 01\/10\/2026/)).toBeInTheDocument();
+		expect(await within(confirmation()).findByText('Vigência: 01/10/2026')).toBeInTheDocument();
 
 		await act(async () => {
 			pendingA.resolve({
@@ -443,9 +440,9 @@ describe('SlaPolicyHistory', () => {
 			});
 		});
 
-		expect(within(confirmation()).queryByText(/Vigência: 01\/01\/1999/)).not.toBeInTheDocument();
+		expect(within(confirmation()).queryByText('Vigência: 01/01/1999')).not.toBeInTheDocument();
 		expect(within(confirmation()).getByText('Versão: 2')).toBeInTheDocument();
-		expect(within(confirmation()).getByText(/Vigência: 01\/10\/2026/)).toBeInTheDocument();
+		expect(within(confirmation()).getByText('Vigência: 01/10/2026')).toBeInTheDocument();
 
 		await fireEvent.click(within(confirmation()).getByText('Confirmar ativação'));
 		await waitFor(() => expect(mocks.activateSlaPolicyVersion).toHaveBeenCalledWith('2'));

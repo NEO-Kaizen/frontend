@@ -15,7 +15,7 @@
 		SlaPolicyVersionSummary,
 		SlaPolicyView
 	} from '$lib/types/sla-policy';
-	import { SLA_POLICY_STATUS_LABELS, SLA_WEEKDAY_LABELS } from '$lib/types/sla-policy';
+	import { SLA_POLICY_STATUS_LABELS } from '$lib/types/sla-policy';
 	import SettingsCard from './SettingsCard.svelte';
 	import SlaPolicyEditor from './SlaPolicyEditor.svelte';
 	import SlaPolicyHistory from './SlaPolicyHistory.svelte';
@@ -45,9 +45,49 @@
 	}: Props = $props();
 
 	const uid = $props.id();
-	let activeTab = $state<'editor' | 'history'>(
-		untrack(() => (detail || detailError ? 'history' : 'editor'))
-	);
+	type TabId = 'editor' | 'history';
+	const TAB_IDS: TabId[] = ['editor', 'history'];
+	let activeTab = $state<TabId>(untrack(() => (detail || detailError ? 'history' : 'editor')));
+	$effect(() => {
+		if ((detail || detailError) && activeTab !== 'history') {
+			activeTab = 'history';
+		}
+	});
+	let tabButtons: HTMLButtonElement[] = $state([]);
+
+	function registerTabButton(index: number) {
+		return (button: HTMLButtonElement) => {
+			tabButtons[index] = button;
+			return () => {
+				delete tabButtons[index];
+			};
+		};
+	}
+
+	function handleTabKeydown(event: KeyboardEvent, index: number): void {
+		let nextIndex: number;
+		switch (event.key) {
+			case 'ArrowRight':
+			case 'ArrowDown':
+				nextIndex = (index + 1) % TAB_IDS.length;
+				break;
+			case 'ArrowLeft':
+			case 'ArrowUp':
+				nextIndex = (index - 1 + TAB_IDS.length) % TAB_IDS.length;
+				break;
+			case 'Home':
+				nextIndex = 0;
+				break;
+			case 'End':
+				nextIndex = TAB_IDS.length - 1;
+				break;
+			default:
+				return;
+		}
+		event.preventDefault();
+		activeTab = TAB_IDS[nextIndex];
+		tabButtons[nextIndex]?.focus();
+	}
 
 	const canEdit = $derived(has('sla_policy:manage', page.data.user));
 	const loadFailed = $derived(loadError !== null);
@@ -56,7 +96,7 @@
 
 	function scheduleRows(intervals: SlaCalendarInterval[]): { label: string; times: string }[] {
 		return groupSlaIntervals(intervals).map((group) => ({
-			label: SLA_WEEKDAY_LABELS[group.weekday] ?? String(group.weekday),
+			label: group.label,
 			times: group.intervals.map(formatSlaInterval).join(', ')
 		}));
 	}
@@ -134,8 +174,11 @@
 			id="{uid}-tab-editor"
 			aria-controls="{uid}-panel-editor"
 			aria-selected={activeTab === 'editor'}
+			tabindex={activeTab === 'editor' ? 0 : -1}
 			class={{ active: activeTab === 'editor' }}
+			{@attach registerTabButton(0)}
 			onclick={() => (activeTab = 'editor')}
+			onkeydown={(event) => handleTabKeydown(event, 0)}
 		>
 			Nova versão
 		</button>
@@ -145,32 +188,44 @@
 			id="{uid}-tab-history"
 			aria-controls="{uid}-panel-history"
 			aria-selected={activeTab === 'history'}
+			tabindex={activeTab === 'history' ? 0 : -1}
 			class={{ active: activeTab === 'history' }}
+			{@attach registerTabButton(1)}
 			onclick={() => (activeTab = 'history')}
+			onkeydown={(event) => handleTabKeydown(event, 1)}
 		>
 			Histórico ({totalVersions})
 		</button>
 	</div>
 
-	{#if activeTab === 'editor'}
-		<div role="tabpanel" id="{uid}-panel-editor" aria-labelledby="{uid}-tab-editor" tabindex="0">
-			{#key initial?.id}
-				<SlaPolicyEditor {initial} {loadFailed} {readOnly} />
-			{/key}
-		</div>
-	{:else}
-		<div role="tabpanel" id="{uid}-panel-history" aria-labelledby="{uid}-tab-history" tabindex="0">
-			<SlaPolicyHistory
-				{versions}
-				{historyQuery}
-				{pageInfo}
-				loadError={historyLoadError}
-				{detail}
-				{detailError}
-				{canEdit}
-			/>
-		</div>
-	{/if}
+	<div
+		class="tabpanel"
+		role="tabpanel"
+		id="{uid}-panel-editor"
+		aria-labelledby="{uid}-tab-editor"
+		hidden={activeTab !== 'editor'}
+	>
+		{#key initial?.id}
+			<SlaPolicyEditor {initial} {loadFailed} {readOnly} />
+		{/key}
+	</div>
+	<div
+		class="tabpanel"
+		role="tabpanel"
+		id="{uid}-panel-history"
+		aria-labelledby="{uid}-tab-history"
+		hidden={activeTab !== 'history'}
+	>
+		<SlaPolicyHistory
+			{versions}
+			{historyQuery}
+			{pageInfo}
+			loadError={historyLoadError}
+			{detail}
+			{detailError}
+			{canEdit}
+		/>
+	</div>
 </SettingsCard>
 
 <style>
@@ -288,6 +343,9 @@
 	.tabs button:focus-visible {
 		outline: 2px solid var(--secondary-color);
 		outline-offset: 2px;
+	}
+	.tabpanel[hidden] {
+		display: none;
 	}
 	@media (max-width: 600px) {
 		.summary-strip {

@@ -114,11 +114,96 @@ export const SLA_HOLIDAY_SCOPE_LABELS: Record<SlaHolidayScope, string> = {
 	municipal: 'Municipal'
 };
 
+/**
+ * Unidades federativas e seus prefixos de dois dígitos na codificação de
+ * municípios do IBGE (ex.: São Paulo = 35). Espelha o contrato do backend
+ * (backend#344): o `scopeValue` estadual é a UF; o municipal é o código
+ * IBGE de 7 dígitos, cujo prefixo precisa ser o de uma UF conhecida.
+ */
+export const SLA_FEDERATION_UNITS = {
+	RO: '11',
+	AC: '12',
+	AM: '13',
+	RR: '14',
+	PA: '15',
+	AP: '16',
+	TO: '17',
+	MA: '21',
+	PI: '22',
+	CE: '23',
+	RN: '24',
+	PB: '25',
+	PE: '26',
+	AL: '27',
+	SE: '28',
+	BA: '29',
+	MG: '31',
+	ES: '32',
+	RJ: '33',
+	SP: '35',
+	PR: '41',
+	SC: '42',
+	RS: '43',
+	MS: '50',
+	MT: '51',
+	GO: '52',
+	DF: '53'
+} as const satisfies Record<string, string>;
+
+export type SlaFederationUnit = keyof typeof SLA_FEDERATION_UNITS;
+
+export const SLA_FEDERATION_UNIT_CODES = Object.keys(SLA_FEDERATION_UNITS) as SlaFederationUnit[];
+
+export const SLA_IBGE_UF_PREFIXES: ReadonlySet<string> = new Set(
+	Object.values(SLA_FEDERATION_UNITS)
+);
+
+/** Prefixo IBGE → UF (inverso de `SLA_FEDERATION_UNITS`), para derivar a UF de um código de município. */
+export const SLA_FEDERATION_UNIT_BY_IBGE_PREFIX: Record<string, SlaFederationUnit> =
+	Object.fromEntries(
+		(Object.entries(SLA_FEDERATION_UNITS) as [SlaFederationUnit, string][]).map(([uf, prefix]) => [
+			prefix,
+			uf
+		])
+	);
+
+/** Nome completo de cada UF, para os rótulos do seletor de abrangência estadual. */
+export const SLA_FEDERATION_UNIT_LABELS: Record<SlaFederationUnit, string> = {
+	RO: 'Rondônia',
+	AC: 'Acre',
+	AM: 'Amazonas',
+	RR: 'Roraima',
+	PA: 'Pará',
+	AP: 'Amapá',
+	TO: 'Tocantins',
+	MA: 'Maranhão',
+	PI: 'Piauí',
+	CE: 'Ceará',
+	RN: 'Rio Grande do Norte',
+	PB: 'Paraíba',
+	PE: 'Pernambuco',
+	AL: 'Alagoas',
+	SE: 'Sergipe',
+	BA: 'Bahia',
+	MG: 'Minas Gerais',
+	ES: 'Espírito Santo',
+	RJ: 'Rio de Janeiro',
+	SP: 'São Paulo',
+	PR: 'Paraná',
+	SC: 'Santa Catarina',
+	RS: 'Rio Grande do Sul',
+	MS: 'Mato Grosso do Sul',
+	MT: 'Mato Grosso',
+	GO: 'Goiás',
+	DF: 'Distrito Federal'
+};
+
 export interface SlaHoliday {
 	date: string;
+	name: string;
 	scope: SlaHolidayScope;
 	scopeValue: string | null;
-	description: string;
+	description: string | null;
 }
 
 export interface SlaCalendar {
@@ -173,6 +258,11 @@ export interface CreateSlaPolicyVersionRequest {
 	development: SlaDevelopmentParams;
 	calendar: SlaCalendar;
 	consumptionTriggers: SlaConsumptionTrigger[];
+}
+
+/** Resposta de `GET /sla-policy/timezones`: formas canônicas IANA aceitas no calendário. */
+export interface SlaTimezoneListResponse {
+	data: string[];
 }
 
 export interface SlaPolicyVersionListResponse {

@@ -51,10 +51,13 @@ test.describe('RF10 #367 — Política de SLA', () => {
 		await card.getByLabel('Justificativa').fill('Ajuste E2E');
 		await card.getByLabel('Triagem Crítica', { exact: true }).fill('12');
 		await expect(card.getByLabel('Triagem Crítica', { exact: true })).toHaveValue('12');
+		// Lista de fusos vem de GET /sla-policy/timezones (servidor mock do E2E).
+		await card.getByLabel('Fuso horário', { exact: true }).selectOption('America/Manaus');
 		await card.getByRole('button', { name: 'Adicionar feriado' }).click();
 		await card.getByLabel('Data do feriado 1').fill('2026-12-25');
-		await card.getByLabel('Abrangência do feriado 1', { exact: true }).selectOption('municipal');
-		await card.getByLabel('Valor da abrangência do feriado 1').fill('Cidade Fictícia');
+		await card.getByLabel('Nome do feriado 1').fill('Aniversário fictício da cidade');
+		await card.getByLabel('Abrangência do feriado 1', { exact: true }).selectOption('state');
+		await card.getByLabel('Valor da abrangência do feriado 1').selectOption('SP');
 		await card.getByLabel('Descrição do feriado 1').fill('Feriado fictício');
 		await card.getByLabel('Limiar da etapa Triagem').first().fill('85');
 
@@ -99,9 +102,10 @@ test.describe('RF10 #367 — Política de SLA', () => {
 				intervals: unknown[];
 				holidays: {
 					date: string;
+					name: string;
 					scope: string;
 					scopeValue: string | null;
-					description: string;
+					description: string | null;
 				}[];
 			};
 			consumptionTriggers: { stageKey: string; thresholdPercent: number }[];
@@ -124,13 +128,14 @@ test.describe('RF10 #367 — Política de SLA', () => {
 			targetMinutes: 720
 		});
 		expect(payload.development).toEqual({ defaultHours: 40, minHours: 4, maxHours: 160 });
-		expect(payload.calendar.timezone).toBe('America/Sao_Paulo');
+		expect(payload.calendar.timezone).toBe('America/Manaus');
 		expect(payload.calendar.intervals).toHaveLength(10);
 		expect(payload.calendar.holidays).toHaveLength(1);
 		expect(payload.calendar.holidays[0]).toMatchObject({
 			date: '2026-12-25',
-			scope: 'municipal',
-			scopeValue: 'Cidade Fictícia',
+			name: 'Aniversário fictício da cidade',
+			scope: 'state',
+			scopeValue: 'SP',
 			description: 'Feriado fictício'
 		});
 		expect(payload.consumptionTriggers).toHaveLength(15);
@@ -146,6 +151,11 @@ test.describe('RF10 #367 — Política de SLA', () => {
 		).toBe(true);
 		expect(
 			mock.requests.some((request) => request.method === 'GET' && request.path === '/sla-policy')
+		).toBe(true);
+		expect(
+			mock.requests.some(
+				(request) => request.method === 'GET' && request.path === '/sla-policy/timezones'
+			)
 		).toBe(true);
 		expect(slaUrls.length).toBeGreaterThan(0);
 		expect(slaUrls.every((url) => url.startsWith(E2E_SLA_API_ORIGIN.origin))).toBe(true);

@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
-	import { untrack } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import {
 		createDefaultSlaPolicyDraft,
+		loadSlaTimezones,
 		saveSlaPolicyVersion,
 		validateSlaPolicyDraft
 	} from '$lib/config/sla-policy.service';
@@ -40,6 +41,22 @@
 
 	let saveFieldErrors = $state<Record<string, string>>({});
 	let draftCreated = $state(false);
+	let timezones = $state<string[]>([]);
+	let timezonesLoading = $state(true);
+	let timezonesError = $state<string | null>(null);
+
+	onMount(() => {
+		let cancelled = false;
+		void loadSlaTimezones().then((result) => {
+			if (cancelled) return;
+			if (result.ok) timezones = result.data;
+			else timezonesError = result.error.message;
+			timezonesLoading = false;
+		});
+		return () => {
+			cancelled = true;
+		};
+	});
 
 	const section = new SectionState<SlaPolicyDraft>(
 		untrack(() => createDefaultSlaPolicyDraft(initial)),
@@ -139,7 +156,8 @@
 	}
 </script>
 
-<fieldset class="editor" disabled={readOnly} aria-label="Nova versão">
+<fieldset class="editor" disabled={readOnly}>
+	<legend class="sr-only">Nova versão da política de SLA</legend>
 	<section class="panel" aria-labelledby="{uid}-matrix-title">
 		<header class="panel-header">
 			<h3 class="panel-title" id="{uid}-matrix-title">Matriz de Metas por Prioridade</h3>
@@ -161,18 +179,20 @@
 					</tr>
 				</thead>
 				<tbody>
-					{#each SLA_ASSIGNMENT_CONTEXTS as context (context)}
+					{#each SLA_ASSIGNMENT_CONTEXTS as context, contextIndex (context)}
 						<tr>
 							<th scope="row">
 								<span class="stage-cell">
-									<input
-										type="checkbox"
-										class="switch"
-										checked={section.draft.slaEnabled.assignment}
-										onchange={(e) => toggleStage('assignment', e.currentTarget.checked)}
-										aria-label="Distribuição/atribuição"
-										aria-describedby={togglesErrorIds}
-									/>
+									{#if contextIndex === 0}
+										<input
+											type="checkbox"
+											class="switch"
+											checked={section.draft.slaEnabled.assignment}
+											onchange={(e) => toggleStage('assignment', e.currentTarget.checked)}
+											aria-label="Distribuição/atribuição"
+											aria-describedby={togglesErrorIds}
+										/>
+									{/if}
 									<span>{SLA_ASSIGNMENT_CONTEXT_LABELS[context]}</span>
 								</span>
 							</th>
@@ -322,6 +342,9 @@
 		<SlaCalendarEditor
 			calendar={section.draft.calendar}
 			disabled={readOnly}
+			{timezones}
+			{timezonesLoading}
+			{timezonesError}
 			onchange={(calendar) => {
 				section.draft = { ...section.draft, calendar };
 				draftCreated = false;
@@ -525,7 +548,7 @@
 		position: relative;
 		flex: 0 0 36px;
 		width: 36px;
-		height: 20px;
+		height: 24px;
 		margin: 0;
 		border: 1px solid var(--white-gray);
 		border-radius: 999px;
@@ -538,8 +561,8 @@
 		position: absolute;
 		top: 2px;
 		left: 2px;
-		width: 14px;
-		height: 14px;
+		width: 18px;
+		height: 18px;
 		border-radius: 50%;
 		background: var(--white);
 		box-shadow: var(--regular-shadow);
@@ -550,7 +573,7 @@
 		background: var(--secondary-color);
 	}
 	.switch:checked::after {
-		transform: translateX(16px);
+		transform: translateX(12px);
 	}
 	.switch:focus-visible {
 		outline: 2px solid var(--secondary-color);

@@ -8,13 +8,14 @@ const TIMEZONE_LABELS: Record<string, string> = {
 };
 
 /**
- * Nunca devolve o identificador técnico do fuso. O backend aceita qualquer
- * texto como fuso (grade livre), então valores não reconhecidos são
- * apresentados de forma genérica em vez de inventar uma lista de opções.
+ * Rótulo amigável para os fusos brasileiros de fábrica; qualquer outro fuso
+ * IANA é exibido pelo próprio identificador. Desde o backend#344 o fuso é
+ * validado/canonicalizado pelo servidor, então fusos distintos permanecem
+ * distinguíveis na tela de leitura em vez de colapsarem num rótulo genérico.
  */
 export function formatSlaTimezone(timezone: string | null | undefined): string {
 	if (!timezone || timezone.trim() === '') return '—';
-	return TIMEZONE_LABELS[timezone] ?? 'Fuso personalizado';
+	return TIMEZONE_LABELS[timezone] ?? timezone;
 }
 
 /** '09:00:00' ou '09:00' -> '09:00'. Horário de parede, sem conversão de fuso. */
@@ -45,13 +46,4 @@ export function groupSlaIntervals(intervals: SlaCalendarInterval[]): SlaInterval
 /** Texto curto para um intervalo, ex.: '09:00–12:00'. */
 export function formatSlaInterval(interval: SlaCalendarInterval): string {
 	return `${formatSlaTime(interval.startTime)}–${formatSlaTime(interval.endTime)}`;
-}
-
-/** Resumo compacto do expediente para cartões e detalhes. */
-export function summarizeSlaIntervals(intervals: SlaCalendarInterval[]): string {
-	const groups = groupSlaIntervals(intervals);
-	if (groups.length === 0) return '—';
-	return groups
-		.map((group) => `${group.label}: ${group.intervals.map(formatSlaInterval).join(', ')}`)
-		.join(' · ');
 }

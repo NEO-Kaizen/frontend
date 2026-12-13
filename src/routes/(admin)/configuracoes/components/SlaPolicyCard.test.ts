@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import SlaPolicyCard from './SlaPolicyCard.svelte';
 import {
 	DEFAULT_SLA_CALENDAR,
@@ -39,6 +39,7 @@ const mocks = vi.hoisted(() => ({
 		}
 	},
 	fetchSlaPolicy: vi.fn(),
+	fetchSlaTimezones: vi.fn(),
 	createSlaPolicyVersion: vi.fn(),
 	listSlaPolicyVersions: vi.fn(),
 	getSlaPolicyVersion: vi.fn(),
@@ -62,6 +63,7 @@ vi.mock('$app/paths', () => ({
 vi.mock('$lib/services/access.service', () => ({ has: () => true }));
 vi.mock('$lib/api/sla-policy.api', () => ({
 	fetchSlaPolicy: mocks.fetchSlaPolicy,
+	fetchSlaTimezones: mocks.fetchSlaTimezones,
 	createSlaPolicyVersion: mocks.createSlaPolicyVersion,
 	listSlaPolicyVersions: mocks.listSlaPolicyVersions,
 	getSlaPolicyVersion: mocks.getSlaPolicyVersion,
@@ -132,8 +134,15 @@ function versionResponse(state: SlaPolicyVersionResponse['state']): SlaPolicyVer
 }
 
 describe('SlaPolicyCard', () => {
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
+
 	beforeEach(() => {
 		vi.clearAllMocks();
+		mocks.fetchSlaTimezones.mockResolvedValue({
+			data: ['America/Sao_Paulo', 'America/Manaus', 'UTC']
+		});
 		mocks.notifySectionSave.mockReturnValue(true);
 		mocks.createSlaPolicyVersion.mockResolvedValue(versionResponse('draft'));
 		mocks.activateSlaPolicyVersion.mockResolvedValue(versionResponse('active'));
@@ -289,27 +298,260 @@ describe('SlaPolicyCard', () => {
 			}
 		});
 
-		const text = document.body.textContent ?? '';
-		const occurrences = (value: string): number => text.split(value).length - 1;
+		// Consultas por role/label (não por texto corrido do documento): cada
+		// seção do editor existe uma única vez e os títulos seguem a ordem do
+		// fluxo Nova versão → matriz → calendário → gatilhos → justificativa.
 		for (const title of [
 			'Matriz de Metas por Prioridade',
 			'Calendário de Atendimento',
-			'Gatilhos de Consumo',
-			'Nenhum feriado personalizado cadastrado.'
+			'Gatilhos de Consumo'
 		]) {
-			expect(occurrences(title)).toBe(1);
+			expect(screen.getAllByRole('heading', { name: title })).toHaveLength(1);
 		}
+		expect(screen.getAllByText(/Nenhum feriado personalizado cadastrado\./)).toHaveLength(1);
 
-		const ordered = [
-			'Versão 1',
-			'Nova versão',
+		const headings = screen
+			.getAllByRole('heading', { level: 3 })
+			.map((heading) => heading.textContent?.trim());
+		const positions = [
 			'Matriz de Metas por Prioridade',
 			'Calendário de Atendimento',
 			'Gatilhos de Consumo',
-			'Justificativa'
-		].map((title) => text.indexOf(title));
-		expect(ordered.every((index) => index >= 0)).toBe(true);
-		expect(ordered).toEqual([...ordered].sort((a, b) => a - b));
+			'Ações da versão'
+		].map((title) => headings.indexOf(title));
+		expect(positions.every((position) => position >= 0)).toBe(true);
+		expect(positions).toEqual([...positions].sort((a, b) => a - b));
+		expect(screen.getByLabelText(/Justificativa/)).toBeInTheDocument();
+	});
+
+	it('preserva o rascunho em edição ao trocar de aba e voltar', async () => {
+		render(SlaPolicyCard, {
+			props: {
+				initial: structuredClone(INITIAL_VIEW),
+				loadError: null,
+				versions: [],
+				historyQuery: {},
+				pageInfo: null,
+				detail: null,
+				detailError: null
+			}
+		});
+
+		await fireEvent.input(screen.getByLabelText(/Justificativa/), {
+			target: { value: 'Rascunho preservado' }
+		});
+		await fireEvent.input(screen.getByLabelText('Triagem Baixa'), { target: { value: '7' } });
+
+		await fireEvent.click(screen.getByRole('tab', { name: /Histórico/ }));
+		expect(screen.getByRole('tab', { name: /Histórico/ })).toHaveAttribute('aria-selected', 'true');
+
+		await fireEvent.click(screen.getByRole('tab', { name: 'Nova versão' }));
+		expect(screen.getByLabelText(/Justificativa/)).toHaveValue('Rascunho preservado');
+		expect(screen.getByLabelText('Triagem Baixa')).toHaveValue(7);
+	});
+
+	it('renderiza um único switch para a etapa de distribuição/atribuição', () => {
+		render(SlaPolicyCard, {
+			props: {
+				initial: structuredClone(INITIAL_VIEW),
+				loadError: null,
+				versions: [],
+				historyQuery: {},
+				pageInfo: null,
+				detail: null,
+				detailError: null
+			}
+		});
+
+		expect(screen.getAllByRole('checkbox', { name: 'Distribuição/atribuição' })).toHaveLength(1);
+	});
+
+	it('navega entre abas com setas, Home e End movendo o foco', async () => {
+		render(SlaPolicyCard, {
+			props: {
+				initial: structuredClone(INITIAL_VIEW),
+				loadError: null,
+				versions: [],
+				historyQuery: {},
+				pageInfo: null,
+				detail: null,
+				detailError: null
+			}
+		});
+
+		const editorTab = screen.getByRole('tab', { name: 'Nova versão' });
+		const historyTab = screen.getByRole('tab', { name: /Histórico/ });
+		editorTab.focus();
+		expect(editorTab).toHaveFocus();
+		expect(editorTab).toHaveAttribute('tabindex', '0');
+		expect(historyTab).toHaveAttribute('tabindex', '-1');
+
+		await fireEvent.keyDown(editorTab, { key: 'ArrowRight' });
+		expect(historyTab).toHaveAttribute('aria-selected', 'true');
+		expect(historyTab).toHaveFocus();
+
+		await fireEvent.keyDown(historyTab, { key: 'ArrowLeft' });
+		expect(editorTab).toHaveAttribute('aria-selected', 'true');
+		expect(editorTab).toHaveFocus();
+
+		await fireEvent.keyDown(editorTab, { key: 'End' });
+		expect(historyTab).toHaveAttribute('aria-selected', 'true');
+		expect(historyTab).toHaveFocus();
+
+		await fireEvent.keyDown(historyTab, { key: 'Home' });
+		expect(editorTab).toHaveAttribute('aria-selected', 'true');
+		expect(editorTab).toHaveFocus();
+	});
+
+	it('rotula intervalos com o dia da semana e marca horário inválido no blur', async () => {
+		render(SlaPolicyCard, {
+			props: {
+				initial: structuredClone(INITIAL_VIEW),
+				loadError: null,
+				versions: [],
+				historyQuery: {},
+				pageInfo: null,
+				detail: null,
+				detailError: null
+			}
+		});
+
+		const start = screen.getByLabelText('Início do intervalo de Segunda-feira (1)');
+		expect(screen.getByLabelText('Remover intervalo de Segunda-feira (2)')).toBeInTheDocument();
+
+		await fireEvent.input(start, { target: { value: '25:00' } });
+		await fireEvent.blur(start);
+		expect(start).toHaveAttribute('aria-invalid', 'true');
+		expect(screen.getByText(/Horário inválido/)).toBeInTheDocument();
+
+		await fireEvent.input(start, { target: { value: '09:00' } });
+		await fireEvent.blur(start);
+		expect(start).not.toHaveAttribute('aria-invalid');
+	});
+
+	it('usa o seletor de fuso alimentado pelo endpoint de fusos', async () => {
+		render(SlaPolicyCard, {
+			props: {
+				initial: structuredClone(INITIAL_VIEW),
+				loadError: null,
+				versions: [],
+				historyQuery: {},
+				pageInfo: null,
+				detail: null,
+				detailError: null
+			}
+		});
+
+		const timezone = screen.getByLabelText('Fuso horário');
+		expect(timezone.tagName).toBe('SELECT');
+		await waitFor(() => {
+			expect(timezone).toHaveValue('America/Sao_Paulo');
+			expect(screen.getByRole('option', { name: 'America/Manaus' })).toBeInTheDocument();
+		});
+		await fireEvent.change(timezone, { target: { value: 'America/Manaus' } });
+		expect(timezone).toHaveValue('America/Manaus');
+	});
+
+	it('salva feriado estadual com nome obrigatório e UF selecionada', async () => {
+		render(SlaPolicyCard, {
+			props: {
+				initial: structuredClone(INITIAL_VIEW),
+				loadError: null,
+				versions: [],
+				historyQuery: {},
+				pageInfo: null,
+				detail: null,
+				detailError: null
+			}
+		});
+
+		await fireEvent.input(screen.getByLabelText(/Justificativa/), {
+			target: { value: 'Feriado estadual' }
+		});
+		await fireEvent.click(screen.getByRole('button', { name: /Adicionar feriado/ }));
+		await fireEvent.input(screen.getByLabelText('Data do feriado 1'), {
+			target: { value: '2026-12-25' }
+		});
+		// Sem nome, o salvar permanece bloqueado mesmo com o restante válido.
+		expect(screen.getByRole('button', { name: 'Salvar' })).toBeDisabled();
+		await fireEvent.input(screen.getByLabelText('Nome do feriado 1'), {
+			target: { value: 'Aniversário fictício' }
+		});
+		await fireEvent.change(screen.getByLabelText('Abrangência do feriado 1'), {
+			target: { value: 'state' }
+		});
+		await fireEvent.change(screen.getByLabelText('Valor da abrangência do feriado 1'), {
+			target: { value: 'SP' }
+		});
+		expect(screen.getByRole('button', { name: 'Salvar' })).not.toBeDisabled();
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
+		await waitFor(() => {
+			expect(mocks.createSlaPolicyVersion).toHaveBeenCalledTimes(1);
+		});
+		const payload = mocks.createSlaPolicyVersion.mock.calls[0][0];
+		expect(payload.calendar.holidays).toEqual([
+			{
+				date: '2026-12-25',
+				name: 'Aniversário fictício',
+				scope: 'state',
+				scopeValue: 'SP',
+				description: null
+			}
+		]);
+	});
+
+	it('carrega municípios do IBGE para o feriado municipal em cascata UF→município', async () => {
+		vi.stubGlobal(
+			'fetch',
+			vi.fn().mockResolvedValue({
+				ok: true,
+				status: 200,
+				json: () =>
+					Promise.resolve([
+						{
+							id: 3550308,
+							nome: 'São Paulo',
+							microrregiao: { mesorregiao: { UF: { sigla: 'SP', nome: 'São Paulo' } } }
+						},
+						{
+							id: 3304557,
+							nome: 'Rio de Janeiro',
+							microrregiao: { mesorregiao: { UF: { sigla: 'RJ', nome: 'Rio de Janeiro' } } }
+						}
+					])
+			})
+		);
+		render(SlaPolicyCard, {
+			props: {
+				initial: structuredClone(INITIAL_VIEW),
+				loadError: null,
+				versions: [],
+				historyQuery: {},
+				pageInfo: null,
+				detail: null,
+				detailError: null
+			}
+		});
+
+		await fireEvent.click(screen.getByRole('button', { name: /Adicionar feriado/ }));
+		await fireEvent.change(screen.getByLabelText('Abrangência do feriado 1'), {
+			target: { value: 'municipal' }
+		});
+		// Cascata: primeiro a UF; o município fica desabilitado até a UF ser escolhida.
+		const municipalitySelect = screen.getByLabelText('Valor da abrangência do feriado 1');
+		expect(municipalitySelect).toBeDisabled();
+		await fireEvent.change(screen.getByLabelText('UF do município do feriado 1'), {
+			target: { value: 'SP' }
+		});
+		await waitFor(() => {
+			expect(screen.getByRole('option', { name: /São Paulo — SP/ })).toBeInTheDocument();
+			expect(municipalitySelect).not.toBeDisabled();
+		});
+		// A lista é filtrada pela UF escolhida (RJ não aparece com SP selecionado).
+		expect(screen.queryByRole('option', { name: /Rio de Janeiro — RJ/ })).not.toBeInTheDocument();
+		await fireEvent.change(municipalitySelect, { target: { value: '3550308' } });
+		expect(municipalitySelect).toHaveValue('3550308');
 	});
 
 	it('recria o draft quando a id da versão vigente muda', async () => {

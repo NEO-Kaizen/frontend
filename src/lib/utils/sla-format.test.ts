@@ -4,8 +4,7 @@ import {
 	formatSlaInterval,
 	formatSlaTime,
 	formatSlaTimezone,
-	groupSlaIntervals,
-	summarizeSlaIntervals
+	groupSlaIntervals
 } from './sla-format';
 import type { SlaCalendarInterval } from '$lib/types/sla-policy';
 
@@ -46,12 +45,15 @@ describe('formatação de dados de SLA', () => {
 		expect(formatSlaTime('')).toBe('—');
 	});
 
-	it('nunca expõe identificadores técnicos de fuso', () => {
+	it('usa rótulos amigáveis só para os fusos de fábrica e mantém o IANA nos demais', () => {
 		expect(formatSlaTimezone('America/Sao_Paulo')).toBe('Horário de Brasília');
 		expect(formatSlaTimezone('America/Manaus')).toBe('Horário de Manaus');
-		expect(formatSlaTimezone('Europe/London')).toBe('Fuso personalizado');
-		expect(formatSlaTimezone('America/Sao_Paulo')).not.toContain('/');
+		// Backend#344 valida/canonicaliza o fuso: identificadores distintos
+		// precisam continuar distinguíveis na tela de leitura.
+		expect(formatSlaTimezone('Europe/London')).toBe('Europe/London');
+		expect(formatSlaTimezone('America/New_York')).toBe('America/New_York');
 		expect(formatSlaTimezone(null)).toBe('—');
+		expect(formatSlaTimezone('')).toBe('—');
 	});
 
 	it('agrupa intervalos por dia mantendo a ordem canônica', () => {
@@ -59,12 +61,5 @@ describe('formatação de dados de SLA', () => {
 		expect(groups.map((group) => group.weekday)).toEqual([1, 5]);
 		expect(groups[0].intervals).toHaveLength(2);
 		expect(formatSlaInterval(INTERVALS[0])).toBe('09:00–12:00');
-	});
-
-	it('resume o expediente em texto legível', () => {
-		expect(summarizeSlaIntervals(INTERVALS)).toBe(
-			'Segunda-feira: 09:00–12:00, 13:00–18:00 · Sexta-feira: 09:00–12:00'
-		);
-		expect(summarizeSlaIntervals([])).toBe('—');
 	});
 });

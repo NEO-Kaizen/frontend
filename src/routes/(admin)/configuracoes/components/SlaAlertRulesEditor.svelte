@@ -60,10 +60,7 @@
 </script>
 
 <div class="alert-editor">
-	<p class="notice" title={SLA_CONSUMPTION_TRIGGER_NOTICE}>
-		70% atenção • 90% notificação ao responsável • 100% notificação ao responsável e
-		administradores. Alterar metas cria nova versão.
-	</p>
+	<p class="notice">{SLA_CONSUMPTION_TRIGGER_NOTICE}</p>
 
 	{#each SLA_STAGES as stage (stage)}
 		<div class="stage-row">
@@ -183,8 +180,8 @@
 	}
 
 	.chip.v90 {
-		color: #d97706;
-		background: color-mix(in srgb, #d97706 12%, transparent);
+		color: var(--status-attention);
+		background: var(--status-attention-bg);
 	}
 
 	.chip.v100 {
@@ -231,8 +228,8 @@
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		width: 18px;
-		height: 18px;
+		width: 24px;
+		height: 24px;
 		padding: 0;
 		border: none;
 		border-radius: var(--radius-xs);

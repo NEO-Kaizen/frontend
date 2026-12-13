@@ -61,15 +61,19 @@ function twoDigits(value: number): string {
  * preservando o dia civil recebido; timestamps são convertidos para o horário
  * local da mesma forma que `formatDateTime`.
  */
+function formatNumericDateParts(date: Date): string {
+	return `${twoDigits(date.getDate())}/${twoDigits(date.getMonth() + 1)}/${date.getFullYear()}`;
+}
+
 export function formatNumericDate(isoString: string | null): string {
 	const date = parseNumericDate(isoString);
 	if (!date) return '—';
-	return `${twoDigits(date.getDate())}/${twoDigits(date.getMonth() + 1)}/${date.getFullYear()}`;
+	return formatNumericDateParts(date);
 }
 
 /** DD/MM/AAAA HH:mm (24 horas) no horário local. */
 export function formatNumericDateTime(isoString: string | null): string {
 	const date = parseNumericDate(isoString);
 	if (!date) return '—';
-	return `${formatNumericDate(isoString)} ${twoDigits(date.getHours())}:${twoDigits(date.getMinutes())}`;
+	return `${formatNumericDateParts(date)} ${twoDigits(date.getHours())}:${twoDigits(date.getMinutes())}`;
 }

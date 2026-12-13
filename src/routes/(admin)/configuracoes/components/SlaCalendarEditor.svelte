@@ -1,29 +1,47 @@
 <script lang="ts">
-	import { SvelteSet } from 'svelte/reactivity';
+	import { onMount } from 'svelte';
+	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 	import Button from '$lib/components/Button.svelte';
 	import Icon from '$lib/components/Icon.svelte';
+	import { fetchIbgeMunicipalities, type IbgeMunicipality } from '$lib/api/ibge.api';
 	import { formatSlaTime } from '$lib/utils/sla-format';
 	import {
+		SLA_FEDERATION_UNITS,
+		SLA_FEDERATION_UNIT_BY_IBGE_PREFIX,
+		SLA_FEDERATION_UNIT_CODES,
+		SLA_FEDERATION_UNIT_LABELS,
 		SLA_HOLIDAY_SCOPES,
 		SLA_HOLIDAY_SCOPE_LABELS,
 		SLA_WEEKDAY_LABELS,
 		type SlaCalendar,
 		type SlaCalendarInterval,
+		type SlaFederationUnit,
 		type SlaHoliday,
 		type SlaHolidayScope
 	} from '$lib/types/sla-policy';
+	import { isSlaFederationUnit, isValidSlaTime } from '$lib/utils/validations';
 
 	interface Props {
 		calendar: SlaCalendar;
 		disabled?: boolean;
 		onchange: (calendar: SlaCalendar) => void;
+		timezones?: string[];
+		timezonesLoading?: boolean;
+		timezonesError?: string | null;
 	}
 
-	let { calendar, disabled = false, onchange }: Props = $props();
+	let {
+		calendar,
+		disabled = false,
+		onchange,
+		timezones = [],
+		timezonesLoading = false,
+		timezonesError = null
+	}: Props = $props();
 
 	const uid = $props.id();
 
-	type HolidayField = 'date' | 'scope' | 'scopeValue' | 'description';
+	type HolidayField = 'date' | 'name' | 'scope' | 'scopeValue' | 'description';
 	const WEEKDAYS = [1, 2, 3, 4, 5, 6, 7] as const;
 
 	const activeDays = $derived(
@@ -38,6 +56,45 @@
 				.filter((entry) => entry.interval.weekday === weekday)
 		}))
 	);
+
+	// O fuso atual vem primeiro para permanecer sempre selecionável, mesmo
+	// quando a lista do servidor omite o valor ou falha ao carregar.
+	const timezoneOptions = $derived(
+		[...new Set([calendar.timezone, ...timezones])].filter(
+			(timezone): timezone is string => typeof timezone === 'string' && timezone.trim() !== ''
+		)
+	);
+
+	const invalidTimes = new SvelteSet<string>();
+
+	let municipalities = $state<IbgeMunicipality[]>([]);
+	let municipalitiesStatus = $state<'idle' | 'loading' | 'loaded' | 'error'>('idle');
+	const municipalityCodes = $derived(
+		new Set(municipalities.map((municipality) => municipality.code))
+	);
+	const municipalUfByHoliday = new SvelteMap<number, string>();
+
+	function ensureMunicipalitiesLoaded(): void {
+		if (municipalitiesStatus !== 'idle') return;
+		municipalitiesStatus = 'loading';
+		const timeoutId = setTimeout(() => {
+			if (municipalitiesStatus === 'loading') municipalitiesStatus = 'error';
+		}, 15_000);
+		fetchIbgeMunicipalities()
+			.then((list) => {
+				clearTimeout(timeoutId);
+				municipalities = list;
+				municipalitiesStatus = 'loaded';
+			})
+			.catch(() => {
+				clearTimeout(timeoutId);
+				if (municipalitiesStatus === 'loading') municipalitiesStatus = 'error';
+			});
+	}
+
+	onMount(() => {
+		if (calendar.holidays.some((h) => h.scope === 'municipal')) ensureMunicipalitiesLoaded();
+	});
 
 	function snapshot(): SlaCalendar {
 		return $state.snapshot(calendar) as SlaCalendar;
@@ -63,9 +120,20 @@
 		updateIntervals(intervals as SlaCalendarInterval[]);
 	}
 
+	function timeKey(index: number, field: 'startTime' | 'endTime'): string {
+		return `${index}:${field}`;
+	}
+
 	function normalizeTime(index: number, field: 'startTime' | 'endTime', value: string): void {
 		const trimmed = value.trim();
-		updateInterval(index, field, trimmed === '' ? '' : formatSlaTime(trimmed));
+		const formatted = trimmed === '' ? '' : formatSlaTime(trimmed);
+		updateInterval(index, field, formatted);
+		const key = timeKey(index, field);
+		if (isValidSlaTime(formatted)) {
+			invalidTimes.delete(key);
+		} else {
+			invalidTimes.add(key);
+		}
 	}
 
 	function addInterval(weekday: number): void {
@@ -73,6 +141,7 @@
 	}
 
 	function toggleDay(weekday: number): void {
+		invalidTimes.clear();
 		if (activeDays.has(weekday)) {
 			updateIntervals(snapshot().intervals.filter((interval) => interval.weekday !== weekday));
 			return;
@@ -81,6 +150,7 @@
 	}
 
 	function removeInterval(index: number): void {
+		invalidTimes.clear();
 		updateIntervals(snapshot().intervals.filter((_, position) => position !== index));
 	}
 
@@ -96,8 +166,10 @@
 	}
 
 	function changeHolidayScope(index: number, scope: SlaHolidayScope): void {
+		if (scope !== 'municipal') municipalUfByHoliday.delete(index);
+		if (scope === 'municipal') ensureMunicipalitiesLoaded();
 		const holidays = snapshot().holidays.map((holiday, position) =>
-			position === index ? { ...holiday, scope } : holiday
+			position === index ? { ...holiday, scope, scopeValue: null } : holiday
 		);
 		updateHolidays(holidays);
 	}
@@ -105,12 +177,13 @@
 	function addHoliday(): void {
 		updateHolidays([
 			...snapshot().holidays,
-			{ date: '', scope: 'national', scopeValue: null, description: '' }
+			{ date: '', name: '', scope: 'national', scopeValue: null, description: null }
 		]);
 	}
 
 	function removeHoliday(index: number): void {
 		updateHolidays(snapshot().holidays.filter((_, position) => position !== index));
+		municipalUfByHoliday.clear();
 	}
 </script>
 
@@ -118,16 +191,24 @@
 	<div class="calendar-top">
 		<div class="field timezone-field">
 			<label class="label" for="{uid}-timezone">Fuso horário</label>
-			<div class="timezone-input">
-				<span class="material-symbols-outlined md" aria-hidden="true">language</span>
-				<input
-					id="{uid}-timezone"
-					type="text"
-					value={calendar.timezone}
-					{disabled}
-					oninput={(event) => onchange({ ...snapshot(), timezone: event.currentTarget.value })}
-				/>
-			</div>
+			<select
+				id="{uid}-timezone"
+				class="text timezone-select"
+				value={calendar.timezone}
+				{disabled}
+				aria-busy={timezonesLoading || undefined}
+				aria-describedby={timezonesError ? `${uid}-timezone-hint` : undefined}
+				onchange={(event) => onchange({ ...snapshot(), timezone: event.currentTarget.value })}
+			>
+				{#each timezoneOptions as timezone (timezone)}
+					<option value={timezone}>{timezone}</option>
+				{/each}
+			</select>
+			{#if timezonesError}
+				<p id="{uid}-timezone-hint" class="field-hint">
+					{timezonesError} Mantido o fuso atual.
+				</p>
+			{/if}
 		</div>
 	</div>
 
@@ -147,7 +228,7 @@
 				</div>
 
 				<div class="intervals">
-					{#each row.entries as entry (entry.index)}
+					{#each row.entries as entry, position (entry.index)}
 						<span class="interval-chip">
 							<input
 								class="time"
@@ -158,11 +239,22 @@
 								placeholder="00:00"
 								value={formatSlaTime(entry.interval.startTime)}
 								{disabled}
-								oninput={(event) =>
-									updateInterval(entry.index, 'startTime', event.currentTarget.value)}
+								oninput={(event) => {
+									const value = event.currentTarget.value;
+									updateInterval(entry.index, 'startTime', value);
+									if (isValidSlaTime(value)) {
+										invalidTimes.delete(timeKey(entry.index, 'startTime'));
+									}
+								}}
 								onblur={(event) =>
 									normalizeTime(entry.index, 'startTime', event.currentTarget.value)}
-								aria-label={`Início do intervalo ${entry.index + 1}`}
+								aria-label={`Início do intervalo de ${row.label} (${position + 1})`}
+								aria-invalid={invalidTimes.has(timeKey(entry.index, 'startTime'))
+									? 'true'
+									: undefined}
+								aria-describedby={invalidTimes.has(timeKey(entry.index, 'startTime'))
+									? `${uid}-time-hint`
+									: undefined}
 							/>
 							<span class="dash" aria-hidden="true">–</span>
 							<input
@@ -174,17 +266,28 @@
 								placeholder="00:00"
 								value={formatSlaTime(entry.interval.endTime)}
 								{disabled}
-								oninput={(event) =>
-									updateInterval(entry.index, 'endTime', event.currentTarget.value)}
+								oninput={(event) => {
+									const value = event.currentTarget.value;
+									updateInterval(entry.index, 'endTime', value);
+									if (isValidSlaTime(value)) {
+										invalidTimes.delete(timeKey(entry.index, 'endTime'));
+									}
+								}}
 								onblur={(event) => normalizeTime(entry.index, 'endTime', event.currentTarget.value)}
-								aria-label={`Fim do intervalo ${entry.index + 1}`}
+								aria-label={`Fim do intervalo de ${row.label} (${position + 1})`}
+								aria-invalid={invalidTimes.has(timeKey(entry.index, 'endTime'))
+									? 'true'
+									: undefined}
+								aria-describedby={invalidTimes.has(timeKey(entry.index, 'endTime'))
+									? `${uid}-time-hint`
+									: undefined}
 							/>
 							<button
 								type="button"
 								class="chip-remove"
 								{disabled}
 								onclick={() => removeInterval(entry.index)}
-								aria-label={`Remover intervalo ${entry.index + 1}`}
+								aria-label={`Remover intervalo de ${row.label} (${position + 1})`}
 							>
 								×
 							</button>
@@ -209,6 +312,12 @@
 			</div>
 		{/each}
 	</div>
+
+	{#if invalidTimes.size > 0}
+		<p id="{uid}-time-hint" class="field-hint error" role="alert">
+			Horário inválido — use HH:MM (ex.: 09:00).
+		</p>
+	{/if}
 
 	<div class="section-divider"></div>
 
@@ -239,6 +348,19 @@
 							/>
 						</label>
 						<label class="sr-field">
+							<span>Nome</span>
+							<input
+								class="text"
+								type="text"
+								required
+								maxlength={500}
+								value={holiday.name}
+								{disabled}
+								oninput={(event) => updateHoliday(index, 'name', event.currentTarget.value)}
+								aria-label={`Nome do feriado ${index + 1}`}
+							/>
+						</label>
+						<label class="sr-field">
 							<span>Abrangência</span>
 							<select
 								class="text"
@@ -253,25 +375,124 @@
 								{/each}
 							</select>
 						</label>
-						<label class="sr-field">
+						<div class="sr-field">
 							<span>Valor da abrangência</span>
-							<input
-								class="text"
-								type="text"
-								value={holiday.scope === 'national' ? '' : (holiday.scopeValue ?? '')}
-								disabled={disabled || holiday.scope === 'national'}
-								required={holiday.scope !== 'national'}
-								oninput={(event) =>
-									updateHoliday(index, 'scopeValue', event.currentTarget.value || null)}
-								aria-label={`Valor da abrangência do feriado ${index + 1}`}
-							/>
-						</label>
+							{#if holiday.scope === 'national'}
+								<input
+									class="text"
+									type="text"
+									value=""
+									disabled
+									aria-label={`Valor da abrangência do feriado ${index + 1}`}
+								/>
+							{:else if holiday.scope === 'state'}
+								<select
+									class="text"
+									value={holiday.scopeValue ?? ''}
+									required
+									{disabled}
+									onchange={(event) =>
+										updateHoliday(index, 'scopeValue', event.currentTarget.value || null)}
+									aria-label={`Valor da abrangência do feriado ${index + 1}`}
+								>
+									<option value="" disabled>Selecione a UF</option>
+									{#each SLA_FEDERATION_UNIT_CODES as uf (uf)}
+										<option value={uf}>{uf} — {SLA_FEDERATION_UNIT_LABELS[uf]}</option>
+									{/each}
+									{#if holiday.scopeValue && !isSlaFederationUnit(holiday.scopeValue)}
+										<option value={holiday.scopeValue}>
+											{holiday.scopeValue} (valor não reconhecido)
+										</option>
+									{/if}
+								</select>
+							{:else if municipalitiesStatus === 'loaded'}
+								{@const derivedUf =
+									holiday.scopeValue && /^\d{7}$/.test(holiday.scopeValue)
+										? (SLA_FEDERATION_UNIT_BY_IBGE_PREFIX[holiday.scopeValue.slice(0, 2)] ?? '')
+										: ''}
+								{@const selectedUf = municipalUfByHoliday.get(index) ?? derivedUf}
+								<div class="municipal-cascade">
+									<select
+										class="text uf-select"
+										value={selectedUf}
+										{disabled}
+										onchange={(event) => {
+											const uf = event.currentTarget.value;
+											municipalUfByHoliday.set(index, uf);
+											if (
+												holiday.scopeValue &&
+												holiday.scopeValue.slice(0, 2) !==
+													SLA_FEDERATION_UNITS[uf as SlaFederationUnit]
+											) {
+												updateHoliday(index, 'scopeValue', null);
+											}
+										}}
+										aria-label={`UF do município do feriado ${index + 1}`}
+									>
+										<option value="" disabled>UF</option>
+										{#each SLA_FEDERATION_UNIT_CODES as uf (uf)}
+											<option value={uf}>{uf}</option>
+										{/each}
+									</select>
+									<select
+										class="text municipality-select"
+										value={holiday.scopeValue ?? ''}
+										required
+										disabled={disabled || (!selectedUf && !holiday.scopeValue)}
+										onchange={(event) =>
+											updateHoliday(index, 'scopeValue', event.currentTarget.value || null)}
+										aria-label={`Valor da abrangência do feriado ${index + 1}`}
+									>
+										<option value="" disabled>
+											{selectedUf ? 'Selecione o município' : 'Selecione a UF'}
+										</option>
+										{#if holiday.scopeValue && !municipalityCodes.has(holiday.scopeValue)}
+											<option value={holiday.scopeValue}>
+												{holiday.scopeValue} (valor não reconhecido)
+											</option>
+										{/if}
+										{#each municipalities.filter((m) => m.uf === selectedUf) as municipality (municipality.code)}
+											<option value={municipality.code}>
+												{municipality.name} — {municipality.uf}
+											</option>
+										{/each}
+									</select>
+								</div>
+							{:else if municipalitiesStatus === 'error'}
+								<input
+									class="text"
+									type="text"
+									inputmode="numeric"
+									maxlength={7}
+									pattern="\d{7}"
+									placeholder="Código IBGE (7 dígitos)"
+									value={holiday.scopeValue ?? ''}
+									required
+									{disabled}
+									oninput={(event) =>
+										updateHoliday(index, 'scopeValue', event.currentTarget.value || null)}
+									aria-label={`Valor da abrangência do feriado ${index + 1}`}
+									aria-describedby={`${uid}-ibge-hint`}
+								/>
+							{:else}
+								<input
+									class="text"
+									type="text"
+									value={holiday.scopeValue ?? ''}
+									disabled
+									placeholder="Carregando municípios…"
+									aria-label={`Valor da abrangência do feriado ${index + 1}`}
+								/>
+							{/if}
+						</div>
 						<label class="sr-field description">
 							<span>Descrição</span>
 							<input
 								class="text"
 								type="text"
-								value={holiday.description}
+								value={holiday.description ?? ''}
+								maxlength={500}
+								placeholder="Opcional"
 								{disabled}
 								oninput={(event) => updateHoliday(index, 'description', event.currentTarget.value)}
 								aria-label={`Descrição do feriado ${index + 1}`}
@@ -289,6 +510,11 @@
 					</div>
 				{/each}
 			</div>
+			{#if municipalitiesStatus === 'error' && calendar.holidays.some((holiday) => holiday.scope === 'municipal')}
+				<p id="{uid}-ibge-hint" class="field-hint">
+					Não foi possível carregar a tabela do IBGE; informe o código de 7 dígitos.
+				</p>
+			{/if}
 		{/if}
 	</section>
 </div>
@@ -316,29 +542,13 @@
 		font-size: 12px;
 		color: var(--gray);
 	}
-	.timezone-input {
-		display: flex;
-		align-items: center;
-		gap: var(--spacing-sm);
-		padding: 0 var(--spacing-sm);
-		border: var(--border-default);
-		border-radius: var(--radius-sm);
-		background: var(--white);
+	.field-hint {
+		margin: 0;
+		font-size: 12px;
 		color: var(--gray);
 	}
-	.timezone-input input {
-		width: 100%;
-		min-width: 0;
-		padding: 8px 0;
-		border: none;
-		outline: none;
-		font: var(--paragrafo);
-		font-size: 13px;
-		color: var(--text-color-primary);
-		background: transparent;
-	}
-	.timezone-input:focus-within {
-		border-color: var(--secondary-color);
+	.field-hint.error {
+		color: var(--status-error);
 	}
 	.weekdays {
 		display: flex;
@@ -373,7 +583,7 @@
 		position: relative;
 		flex: 0 0 36px;
 		width: 36px;
-		height: 20px;
+		height: 24px;
 		margin: 0;
 		border: 1px solid var(--white-gray);
 		border-radius: 999px;
@@ -386,8 +596,8 @@
 		position: absolute;
 		top: 2px;
 		left: 2px;
-		width: 14px;
-		height: 14px;
+		width: 18px;
+		height: 18px;
 		border-radius: 50%;
 		background: var(--white);
 		box-shadow: var(--regular-shadow);
@@ -398,7 +608,7 @@
 		background: var(--secondary-color);
 	}
 	.switch:checked::after {
-		transform: translateX(16px);
+		transform: translateX(12px);
 	}
 	.switch:focus-visible,
 	.add-chip:focus-visible,
@@ -447,8 +657,8 @@
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		width: 18px;
-		height: 18px;
+		width: 24px;
+		height: 24px;
 		padding: 0;
 		border: none;
 		border-radius: 50%;
@@ -520,8 +730,8 @@
 	.holiday-row {
 		display: grid;
 		grid-template-columns:
-			minmax(120px, 1fr) minmax(110px, 1fr) minmax(110px, 1fr) minmax(140px, 2fr)
-			20px;
+			minmax(120px, 1fr) minmax(130px, 1.1fr) minmax(110px, 1fr) minmax(240px, 1.7fr)
+			minmax(130px, 1fr) 24px;
 		gap: var(--spacing-sm);
 		align-items: end;
 		min-width: 0;
@@ -533,6 +743,19 @@
 		min-width: 0;
 		font-size: 12px;
 		color: var(--gray);
+	}
+	.municipal-cascade {
+		display: flex;
+		flex-direction: row;
+		gap: var(--spacing-xs);
+	}
+	.uf-select {
+		flex: 0 0 88px;
+		width: 88px;
+	}
+	.municipality-select {
+		flex: 1 1 auto;
+		min-width: 0;
 	}
 	.text {
 		width: 100%;
@@ -560,7 +783,7 @@
 			grid-template-columns: minmax(150px, 1fr) minmax(0, 2fr);
 		}
 		.holiday-row {
-			grid-template-columns: repeat(2, minmax(0, 1fr)) 20px;
+			grid-template-columns: repeat(2, minmax(0, 1fr)) 24px;
 		}
 		.holiday-row .description {
 			grid-column: 1 / -1;
@@ -571,7 +794,7 @@
 			grid-template-columns: 1fr;
 		}
 		.holiday-row {
-			grid-template-columns: minmax(0, 1fr) 20px;
+			grid-template-columns: minmax(0, 1fr) 24px;
 		}
 	}
 </style>

@@ -19,7 +19,8 @@ import type {
 	SlaMatrixValues,
 	SlaPolicyActiveResponse,
 	SlaPolicyVersionListResponse,
-	SlaPolicyVersionResponse
+	SlaPolicyVersionResponse,
+	SlaTimezoneListResponse
 } from '$lib/types/sla-policy';
 
 const MOCK_LATENCY_MS = 250;
@@ -110,6 +111,15 @@ export function fetchSlaPolicyMock(): Promise<SlaPolicyActiveResponse> {
 		effectiveFrom: active.effectiveFrom ?? active.createdAt.slice(0, 10),
 		cutoverAt: active.cutoverAt ?? active.createdAt
 	}));
+}
+
+export function fetchSlaTimezonesMock(): Promise<SlaTimezoneListResponse> {
+	// Mesmo catálogo que o backend serve (Intl/ICU), sem o fuso-sintoma Factory.
+	const data =
+		typeof Intl.supportedValuesOf === 'function'
+			? Intl.supportedValuesOf('timeZone').filter((timeZone) => timeZone !== 'Factory')
+			: ['America/Sao_Paulo', 'America/Manaus', 'UTC'];
+	return delay().then(() => ({ data }));
 }
 
 export function listSlaPolicyVersionsMock(
