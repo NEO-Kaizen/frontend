@@ -1,6 +1,7 @@
 import { apiClient } from '$lib/api/client';
 import { MOCK_DOMAINS } from '$lib/mocks';
 import type {
+	ActivateSlaPolicyVersionRequest,
 	CreateSlaPolicyVersionRequest,
 	ListSlaPolicyVersionsQuery,
 	SlaPolicyActiveResponse,
@@ -89,16 +90,23 @@ export async function createSlaPolicyVersion(
 
 export async function activateSlaPolicyVersion(
 	id: string,
+	justification?: string,
 	fetchImpl?: typeof fetch
 ): Promise<SlaPolicyActiveResponse> {
 	if (import.meta.env.DEV && MOCK_DOMAINS && MOCK_DOMAINS.slaPolicy) {
 		const { activateSlaPolicyVersionMock } = await import('$lib/mocks/sla-policy.mock');
-		return activateSlaPolicyVersionMock(id);
+		return activateSlaPolicyVersionMock(id, justification);
 	}
 
+	// Corpo opcional (backend#344+): sem justificativa, nenhum body é enviado
+	// e a auditoria usa a justificativa de criação da versão.
+	const trimmed = justification?.trim();
+	const payload: ActivateSlaPolicyVersionRequest | undefined = trimmed
+		? { justification: trimmed }
+		: undefined;
 	return apiClient<SlaPolicyActiveResponse>(
 		`${SLA_VERSIONS_PATH}/${encodeURIComponent(id)}/activate`,
-		{ method: 'POST' },
+		payload ? { method: 'POST', body: JSON.stringify(payload) } : { method: 'POST' },
 		fetchImpl
 	);
 }

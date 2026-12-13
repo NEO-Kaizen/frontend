@@ -42,6 +42,8 @@
 	let { versions, historyQuery, pageInfo, loadError, detail, detailError, canEdit }: Props =
 		$props();
 
+	const uid = $props.id();
+
 	const historyPath = resolve('/(admin)/configuracoes');
 
 	const stateOptions = [
@@ -63,11 +65,13 @@
 	let activationDetail = $state<SlaPolicyView | null>(null);
 	let activationError = $state<string | null>(null);
 	let activationPending = $state(false);
+	let activationJustification = $state('');
 	let detailLoading = $state(false);
 	let activatedResult = $state<{
 		versionNumber: number;
 		effectiveAt: string | null;
 		cutoffAt: string | null;
+		reactivated: boolean;
 	} | null>(null);
 
 	// Vigência/corte exibidos na confirmação vêm do backend: o detalhe buscado
@@ -79,6 +83,7 @@
 	const activationCutoverAt = $derived(
 		activationDetail ? activationDetail.cutoffAt : (activationVersion?.cutoverAt ?? null)
 	);
+	const isReactivation = $derived(activationVersion?.state === 'superseded');
 
 	function buildParams(overrides: Record<string, string | null>): string {
 		const params = new SvelteURLSearchParams(page.url.searchParams);
@@ -124,6 +129,7 @@
 		activationRequestId = requestId;
 		activationDetail = null;
 		activationError = null;
+		activationJustification = '';
 		activatedResult = null;
 		detailLoading = true;
 
@@ -156,6 +162,7 @@
 		activationRequestId = null;
 		activationDetail = null;
 		activationError = null;
+		activationJustification = '';
 		detailLoading = false;
 	}
 
@@ -163,16 +170,22 @@
 		const version = activationVersion;
 		if (!version || activationPending || detailLoading) return;
 
+		const reactivating = version.state === 'superseded';
+
 		activationPending = true;
 		activationError = null;
-		const result = await activateSlaPolicyVersion(String(version.versionId));
+		const result = await activateSlaPolicyVersion(
+			String(version.versionId),
+			reactivating ? activationJustification : undefined
+		);
 		activationPending = false;
 
 		if (result.ok) {
 			activatedResult = {
 				versionNumber: result.data.versionNumber,
 				effectiveAt: result.data.effectiveAt ?? null,
-				cutoffAt: result.data.cutoffAt ?? null
+				cutoffAt: result.data.cutoffAt ?? null,
+				reactivated: reactivating
 			};
 			closeActivation();
 			void invalidateAll();
@@ -246,6 +259,10 @@
 						</Button>
 						{#if version.state === 'draft' && canEdit}
 							<Button variant="primary" onclick={() => void openActivation(version)}>Ativar</Button>
+						{:else if version.state === 'superseded' && canEdit}
+							<Button variant="primary" onclick={() => void openActivation(version)}>
+								Reativar
+							</Button>
 						{/if}
 					</div>
 				</li>
@@ -264,14 +281,22 @@
 
 <ConfirmDialog
 	open={activationVersion !== null}
-	title="Ativar versão da política"
-	description="A ativação torna esta versão vigente e marca a anterior como substituída. A versão é imutável."
+	title={isReactivation ? 'Reativar versão da política' : 'Ativar versão da política'}
+	description={isReactivation
+		? 'A reativação torna esta versão vigente novamente e marca a anterior como substituída. O conteúdo dela não muda.'
+		: 'A ativação torna esta versão vigente e marca a anterior como substituída. A versão é imutável.'}
 	confirmLabel={detailLoading
 		? 'Carregando…'
 		: activationPending
-			? 'Ativando…'
-			: 'Confirmar ativação'}
-	confirmDisabled={detailLoading || activationPending}
+			? isReactivation
+				? 'Reativando…'
+				: 'Ativando…'
+			: isReactivation
+				? 'Confirmar reativação'
+				: 'Confirmar ativação'}
+	confirmDisabled={detailLoading ||
+		activationPending ||
+		(isReactivation && activationJustification.trim().length === 0)}
 	onConfirm={confirmActivation}
 	onClose={closeActivation}
 >
@@ -281,10 +306,35 @@
 			<p>Justificativa: {activationVersion?.justification ?? '—'}</p>
 			<p>Vigência: {formatNumericDate(activationEffectiveFrom ?? null)}</p>
 			<p>Data de corte: {formatNumericDateTime(activationCutoverAt ?? null)}</p>
+			{#if isReactivation}
+				<p class="confirmation-note">
+					A vigência e a data de corte exibidas são da ativação anterior; novas datas serão
+					registradas no momento da reativação.
+				</p>
+			{/if}
 			{#if !detailLoading && (!activationEffectiveFrom || !activationCutoverAt)}
 				<p class="confirmation-note">
 					Vigência e data de corte são registradas pelo backend no momento da ativação.
 				</p>
+			{/if}
+			{#if isReactivation}
+				<div class="field">
+					<label class="label" for="{uid}-activation-justification">
+						Justificativa da reativação <span aria-hidden="true">*</span>
+					</label>
+					<textarea
+						id="{uid}-activation-justification"
+						class="textarea"
+						rows="2"
+						maxlength="1000"
+						required
+						bind:value={activationJustification}
+						placeholder="Descreva o motivo da reativação"
+						aria-describedby="{uid}-activation-justification-hint"></textarea>
+					<p id="{uid}-activation-justification-hint" class="confirmation-note">
+						Obrigatória — registrada na auditoria desta reativação.
+					</p>
+				</div>
 			{/if}
 			<div aria-live="polite">
 				{#if activationError}
@@ -296,8 +346,12 @@
 </ConfirmDialog>
 
 {#if activatedResult}
-	<section class="activation-result" aria-live="polite" aria-label="Versão ativada">
-		<h3>Versão ativada</h3>
+	<section
+		class="activation-result"
+		aria-live="polite"
+		aria-label={activatedResult.reactivated ? 'Versão reativada' : 'Versão ativada'}
+	>
+		<h3>{activatedResult.reactivated ? 'Versão reativada' : 'Versão ativada'}</h3>
 		<p>Versão {activatedResult.versionNumber}</p>
 		<p>Vigência registrada: {formatNumericDate(activatedResult.effectiveAt)}</p>
 		<p>Data de corte registrada: {formatNumericDateTime(activatedResult.cutoffAt)}</p>
@@ -432,6 +486,30 @@
 		margin: 0;
 		font-size: 12px;
 		color: var(--gray);
+	}
+	.field {
+		display: flex;
+		flex-direction: column;
+		gap: var(--spacing-xs);
+	}
+	.label {
+		font: var(--label);
+		color: var(--text-color-primary);
+	}
+	.textarea {
+		width: 100%;
+		box-sizing: border-box;
+		padding: var(--spacing-sm) var(--spacing-md);
+		border: var(--border-default);
+		border-radius: var(--radius-sm);
+		font: var(--paragrafo);
+		color: var(--text-color-primary);
+		background: var(--white);
+		resize: vertical;
+	}
+	.textarea:focus-visible {
+		outline: 2px solid var(--secondary-color);
+		outline-offset: 2px;
 	}
 	.activation-result {
 		display: flex;

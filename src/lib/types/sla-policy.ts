@@ -265,6 +265,15 @@ export interface SlaTimezoneListResponse {
 	data: string[];
 }
 
+/**
+ * Corpo opcional de `POST /sla-policy/versions/{id}/activate`: sem
+ * justificativa, a auditoria usa a da criação da versão; informada, registra
+ * o motivo daquele ato — em especial a reativação de uma substituída.
+ */
+export interface ActivateSlaPolicyVersionRequest {
+	justification?: string;
+}
+
 export interface SlaPolicyVersionListResponse {
 	data: SlaPolicyVersionSummary[];
 	page: number;

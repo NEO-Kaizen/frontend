@@ -161,6 +161,56 @@ test.describe('RF10 #367 — Política de SLA', () => {
 		expect(slaUrls.every((url) => url.startsWith(E2E_SLA_API_ORIGIN.origin))).toBe(true);
 	});
 
+	test('reativa versão substituída com justificativa registrada (backend#344)', async ({
+		page,
+		context
+	}) => {
+		await openConfiguracoes(page, context);
+		const card = slaCard(page);
+
+		// Cria e ativa a v2: a v1 vigente vira substituída.
+		await card.getByLabel('Justificativa').fill('Versão dois E2E');
+		const saved = page.waitForResponse(
+			(response) =>
+				response.url().includes('/sla-policy/versions') &&
+				response.request().method() === 'POST' &&
+				response.status() === 201
+		);
+		await card.getByRole('button', { name: 'Salvar' }).click();
+		await saved;
+		await card.getByRole('tab', { name: /Histórico/ }).click();
+		const draftRow = history(page).locator('li').filter({ hasText: 'Versão 2' });
+		await draftRow.getByRole('button', { name: 'Ativar' }).click();
+		const activateDialog = page.getByRole('alertdialog', { name: 'Ativar versão da política' });
+		await activateDialog.getByRole('button', { name: 'Confirmar ativação' }).click();
+		await expect(card.locator('.version-badge')).toContainText(/Versão\s*2/);
+
+		// Reativa a v1 (substituída): justificativa é obrigatória e vai no body.
+		await card.getByRole('tab', { name: /Histórico/ }).click();
+		const supersededRow = history(page).locator('li').filter({ hasText: 'Versão 1' });
+		await expect(supersededRow).toContainText('Substituída');
+		await supersededRow.getByRole('button', { name: 'Reativar' }).click();
+		const reactivateDialog = page.getByRole('alertdialog', {
+			name: 'Reativar versão da política'
+		});
+		await expect(reactivateDialog).toBeVisible();
+		const confirmReactivation = reactivateDialog.getByRole('button', {
+			name: 'Confirmar reativação'
+		});
+		await expect(confirmReactivation).toBeDisabled();
+		await reactivateDialog.getByLabel(/Justificativa da reativação/).fill('  Regressão fictícia  ');
+		await expect(confirmReactivation).toBeEnabled();
+		await confirmReactivation.click();
+
+		await expect(page.getByRole('region', { name: 'Versão reativada' })).toBeVisible();
+		await expect(card.locator('.version-badge')).toContainText(/Versão\s*1/);
+
+		const reactivation = mock.requests.find(
+			(request) => request.method === 'POST' && request.path === '/sla-policy/versions/1/activate'
+		);
+		expect(reactivation?.body).toEqual({ justification: 'Regressão fictícia' });
+	});
+
 	test('guard por sla_policy:manage mantém o card somente leitura', async ({ page, context }) => {
 		mock.reset({ user: 'reader' });
 		await openConfiguracoes(page, context);

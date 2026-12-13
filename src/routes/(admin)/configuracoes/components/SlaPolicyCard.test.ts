@@ -150,7 +150,8 @@ describe('SlaPolicyCard', () => {
 			mocks.actualSave?.(payload as Parameters<SaveService>[0], fetchImpl)
 		);
 		mocks.activateSlaPolicyVersionService.mockImplementation(
-			(id: string, fetchImpl?: typeof fetch) => mocks.actualActivate?.(id, fetchImpl)
+			(id: string, justification?: string, fetchImpl?: typeof fetch) =>
+				mocks.actualActivate?.(id, justification, fetchImpl)
 		);
 		mocks.loadSlaPolicyVersionDetailService.mockImplementation(
 			(id: string, fetchImpl?: typeof fetch) => mocks.actualLoadDetail?.(id, fetchImpl)

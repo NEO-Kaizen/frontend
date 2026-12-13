@@ -344,6 +344,7 @@ export class SlaPolicyMockApi {
 		}
 
 		if (activationMatch && method === 'POST') {
+			captured.body = await this.readBody(request);
 			const version = this.versions.find((item) => String(item.versionId) === activationMatch[1]);
 			if (!version) {
 				this.send(response, 404, {

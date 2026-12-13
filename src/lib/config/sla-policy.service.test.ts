@@ -589,8 +589,43 @@ describe('sla-policy.service', () => {
 	it('ativa uma versão e devolve o modelo atualizado', async () => {
 		mocks.activateSlaPolicyVersion.mockResolvedValue(activeResponse());
 		const result = await activateSlaPolicyVersion('7');
-		expect(mocks.activateSlaPolicyVersion).toHaveBeenCalledWith('7', undefined);
+		expect(mocks.activateSlaPolicyVersion).toHaveBeenCalledWith('7', undefined, undefined);
 		expect(result.ok).toBe(true);
 		if (result.ok) expect(result.data.status).toBe('active');
+	});
+
+	it('envia a justificativa aparada da ativação/reativação e omite quando vazia', async () => {
+		mocks.activateSlaPolicyVersion.mockResolvedValue(activeResponse());
+		await activateSlaPolicyVersion('7', '  Retornar por regressão  ');
+		expect(mocks.activateSlaPolicyVersion).toHaveBeenLastCalledWith(
+			'7',
+			'Retornar por regressão',
+			undefined
+		);
+
+		await activateSlaPolicyVersion('7', '   ');
+		expect(mocks.activateSlaPolicyVersion).toHaveBeenLastCalledWith('7', undefined, undefined);
+	});
+
+	it('rejeita localmente justificativa de ativação acima de 1000 caracteres', async () => {
+		const result = await activateSlaPolicyVersion('7', 'a'.repeat(1001));
+		expect(result.ok).toBe(false);
+		if (!result.ok) expect(result.error.message).toContain('1000');
+		expect(mocks.activateSlaPolicyVersion).not.toHaveBeenCalled();
+	});
+
+	it('mapeia 400 de justificativa na ativação', async () => {
+		mocks.activateSlaPolicyVersion.mockRejectedValueOnce(
+			new ApiError(400, 'Corpo inválido', 'validation_error')
+		);
+		const result = await activateSlaPolicyVersion('7', 'motivo');
+		expect(result).toEqual({
+			ok: false,
+			error: {
+				status: 400,
+				code: 'validation_error',
+				message: 'Revise a justificativa e tente novamente.'
+			}
+		});
 	});
 });

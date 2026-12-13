@@ -314,8 +314,68 @@ describe('SlaPolicyHistory', () => {
 		await fireEvent.click(within(confirmation()).getByText('Confirmar ativação'));
 
 		await waitFor(() => {
-			expect(mocks.activateSlaPolicyVersion).toHaveBeenCalledWith('1');
+			expect(mocks.activateSlaPolicyVersion).toHaveBeenCalledWith('1', undefined);
 		});
+		expect(mocks.invalidateAll).toHaveBeenCalled();
+	});
+
+	it('reativa versão substituída exigindo justificativa registrada', async () => {
+		const superseded = makeVersion({
+			versionId: 3,
+			versionNumber: 3,
+			state: 'superseded',
+			justification: 'Versão antiga fictícia',
+			effectiveFrom: '2026-10-01',
+			cutoverAt: '2026-11-01T00:00:00.000Z'
+		});
+		mocks.activateSlaPolicyVersion.mockResolvedValueOnce({
+			ok: true,
+			data: makeDetail({
+				id: '3',
+				versionNumber: 3,
+				status: 'active',
+				effectiveAt: '2026-12-10',
+				cutoffAt: '2027-03-01'
+			})
+		});
+		renderHistory({
+			versions: [superseded],
+			detail: makeDetail({
+				id: '3',
+				status: 'superseded',
+				effectiveAt: '2026-10-01',
+				cutoffAt: '2026-11-01'
+			})
+		});
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Reativar' }));
+		const dialog = within(confirmation());
+		expect(
+			dialog.getByText(
+				'A reativação torna esta versão vigente novamente e marca a anterior como substituída. O conteúdo dela não muda.'
+			)
+		).toBeInTheDocument();
+		expect(
+			dialog.getByText(
+				'A vigência e a data de corte exibidas são da ativação anterior; novas datas serão registradas no momento da reativação.'
+			)
+		).toBeInTheDocument();
+
+		const confirm = dialog.getByText('Confirmar reativação');
+		expect(confirm).toBeDisabled();
+		await fireEvent.input(screen.getByLabelText(/Justificativa da reativação/), {
+			target: { value: '  Regressão no fluxo novo  ' }
+		});
+		expect(confirm).not.toBeDisabled();
+
+		await fireEvent.click(confirm);
+		await waitFor(() => {
+			expect(mocks.activateSlaPolicyVersion).toHaveBeenCalledWith(
+				'3',
+				'  Regressão no fluxo novo  '
+			);
+		});
+		expect(await screen.findByRole('region', { name: 'Versão reativada' })).toBeInTheDocument();
 		expect(mocks.invalidateAll).toHaveBeenCalled();
 	});
 
@@ -445,7 +505,9 @@ describe('SlaPolicyHistory', () => {
 		expect(within(confirmation()).getByText('Vigência: 01/10/2026')).toBeInTheDocument();
 
 		await fireEvent.click(within(confirmation()).getByText('Confirmar ativação'));
-		await waitFor(() => expect(mocks.activateSlaPolicyVersion).toHaveBeenCalledWith('2'));
+		await waitFor(() =>
+			expect(mocks.activateSlaPolicyVersion).toHaveBeenCalledWith('2', undefined)
+		);
 	});
 
 	it('desabilita a confirmação enquanto o detalhe está carregando', async () => {

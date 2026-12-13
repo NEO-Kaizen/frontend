@@ -177,12 +177,14 @@ function toFriendlyActionError(
 	error: unknown,
 	fallbackMessage: string,
 	permissionAction: string,
-	conflictFallbackMessage = 'Não foi possível ativar a versão. Recarregue a página e tente novamente.'
+	conflictFallbackMessage = 'Não foi possível ativar a versão. Recarregue a página e tente novamente.',
+	extraRules: readonly FriendlySlaErrorRule[] = []
 ): SlaPolicyLoadError {
 	return toFriendlySlaError(error, {
 		fallbackMessage,
 		permissionMessage: `Você não tem permissão para ${permissionAction}.`,
 		rules: [
+			...extraRules,
 			{ status: 404, message: 'A versão selecionada não foi encontrada.' },
 			{
 				status: 409,
@@ -190,6 +192,8 @@ function toFriendlyActionError(
 				message: 'Essa versão já está vigente.'
 			},
 			{
+				// Backend#344+ permite reativar substituídas; a regra fica para
+				// rollback seguro contra backend anterior, que ainda rejeita.
 				status: 409,
 				code: 'sla_policy_version_immutable',
 				message: 'Essa versão foi substituída e não pode ser ativada.'
@@ -710,10 +714,22 @@ export async function loadSlaPolicyVersionDetail(
 
 export async function activateSlaPolicyVersion(
 	id: string,
+	justification?: string,
 	fetchImpl?: typeof fetch
 ): Promise<Result<SlaPolicyView>> {
+	// Justificativa da ativação (em especial da reativação) é opcional no
+	// backend: vazia significa omitir o body e usar a da criação da versão.
+	const trimmed = justification?.trim() ?? '';
+	if (trimmed.length > 1000) {
+		return {
+			ok: false,
+			error: { message: 'A justificativa deve ter no máximo 1000 caracteres.' }
+		};
+	}
 	try {
-		const parsed = parseVersion(await requestActivateSlaPolicyVersion(id, fetchImpl));
+		const parsed = parseVersion(
+			await requestActivateSlaPolicyVersion(id, trimmed.length > 0 ? trimmed : undefined, fetchImpl)
+		);
 		if (!parsed) return invalidResponse('Resposta inválida da versão de SLA.');
 		return { ok: true, data: toView(parsed) };
 	} catch (error) {
@@ -722,7 +738,15 @@ export async function activateSlaPolicyVersion(
 			error: toFriendlyActionError(
 				error,
 				'Não foi possível ativar a versão da política de SLA.',
-				'ativar a política de SLA'
+				'ativar a política de SLA',
+				'Não foi possível ativar a versão. Recarregue a página e tente novamente.',
+				[
+					{
+						status: 400,
+						code: 'validation_error',
+						message: 'Revise a justificativa e tente novamente.'
+					}
+				]
 			)
 		};
 	}
