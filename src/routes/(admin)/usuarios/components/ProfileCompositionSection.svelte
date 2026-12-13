@@ -27,6 +27,7 @@
 		isSaving: boolean;
 		missingDependencies: readonly MissingDependency[];
 		removedSelfServiceKeys: readonly SelfServiceKey[];
+		lockedKeys?: readonly PermissionKey[];
 		selectedKeys?: PermissionKey[];
 		selectedCustodies?: Partial<Record<PermissionKey, PermissionCustody>>;
 		removedSelfServiceConfirmed?: SelfServiceKey[];
@@ -43,6 +44,7 @@
 		isSaving,
 		missingDependencies,
 		removedSelfServiceKeys,
+		lockedKeys = [],
 		selectedKeys = $bindable([]),
 		selectedCustodies = $bindable({}),
 		removedSelfServiceConfirmed = $bindable([]),
@@ -50,6 +52,16 @@
 	}: Props = $props();
 
 	const catalogKeys = $derived(resources.flatMap((resource) => resource.keys));
+
+	function flagRequiringKey(key: PermissionKey): string {
+		const requiredByTriage = catalog.assignabilityPredicates.triage.includes(key);
+		const requiredByMapping = catalog.assignabilityPredicates.mapping.includes(key);
+		if (requiredByTriage && requiredByMapping) return 'Triagem e Mapeamento';
+		if (requiredByTriage) return 'Triagem';
+		if (requiredByMapping) return 'Mapeamento';
+		return '';
+	}
+
 	const keyToResourceId = $derived.by(() => {
 		const map: Partial<Record<PermissionKey, string>> = {};
 		for (const resource of resources) {
@@ -217,6 +229,7 @@
 									!canGrant ||
 									!canEditComposition ||
 									requiredBy ||
+									(checked && lockedKeys.includes(entry.key)) ||
 									blockedDependencies.length > 0 ||
 									(!checked && selectedKeys.length >= compositionLimit)}
 								onchange={(event) => setKeySelected(entry.key, event.currentTarget.checked)}
@@ -230,6 +243,11 @@
 								{#if requiredBy}
 									<small class="requirement-note">
 										Exigida por {dependents.map(permissionLabel).join(', ')}.
+									</small>
+								{/if}
+								{#if checked && lockedKeys.includes(entry.key)}
+									<small class="requirement-note">
+										Exigida pela flag {flagRequiringKey(entry.key)}; desligue a flag para remover.
 									</small>
 								{/if}
 								{#if !canGrant}
@@ -251,7 +269,9 @@
 								<select
 									aria-label={`Escopo de ${entry.key}`}
 									value={selectedCustodies[entry.key] ?? availableCustodies[0]}
-									disabled={isSaving || !canEditComposition}
+									disabled={isSaving ||
+										!canEditComposition ||
+										(checked && lockedKeys.includes(entry.key))}
 									onchange={(event) => {
 										const custody = availableCustodies.find(
 											(availableCustody) => availableCustody === event.currentTarget.value

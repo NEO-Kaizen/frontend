@@ -401,7 +401,7 @@ Os grupos entre parênteses organizam as rotas sem alterar diretamente a URL e d
 
 **Grupo ≠ perfil.** O perfil do usuário nunca gera um novo grupo de rotas. O access service (`src/lib/services/access.service.ts`) expõe `has(chave)`, `hasAny(chaves)` e `can(chave, vínculo)` como funções puras sobre a sessão. Perfis customizados entram apenas pela lista efetiva de permissões devolvida por `/auth/me`.
 
-**Alçada administrativa.** A autorização para gerenciar usuários é calculada por dominância estrita de permissões (`isAuthorityStrictlyBelow`), não por nome de Perfil, rótulo da sessão ou `isActive`. O service `src/lib/services/account-authority.service.ts` separa Perfis designáveis em formulários (ativos, não Root e abaixo do ator) de Perfis cujos usuários podem ser administrados (não Root e abaixo do ator, inclusive inativos). A identificação de Admin Root usa `user.isRoot`, a marca estável de `SessionUser`; o rótulo `role` serve apenas para exibição. Veja `docs/adr/0001-alcada-por-permissoes.md`.
+**Alçada administrativa.** A autorização para gerenciar usuários é calculada por dominância estrita de permissões (`isAuthorityStrictlyBelow`), não por nome de Perfil, rótulo da sessão ou `isActive`. O service `src/lib/services/account-authority.service.ts` separa Perfis designáveis em formulários (ativos, não Root e abaixo do ator) de Perfis cujos usuários podem ser administrados (não Root e abaixo do ator, inclusive inativos). A identificação de Admin Root usa `user.isRoot`, a marca estável de `SessionUser`; o nome do Perfil serve apenas para exibição. Veja `docs/adr/0001-alcada-por-permissoes.md`.
 
 O grupo `(admin)` tem papel de guard server-side (não define layout visual): a estrutura de navegação permanece única no layout raiz (`AppShell`/`AppSidebar`), com os itens anotados por chave e filtrados por `has`/`hasAny`. Detalhes em [`04-Shell-de-Navegacao.md`](./04-Shell-de-Navegacao.md).
 
@@ -415,7 +415,7 @@ O item "Portal" aponta para `/` e só aparece para visitantes; o logo e o destin
 - `reports:read` → `/dashboard`;
 - `user:read` ou `profile:read` → `/usuarios`;
 - `audit:read` → `/historico-de-logs`;
-- chaves de leitura do portal → `/configuracoes`;
+- chaves de leitura do portal ou `sla_policy:read`/`sla_policy:manage` → `/configuracoes`;
 - `request:track` → `/acompanhar`;
 - senão → `/sem-autorizacao`.
 
@@ -502,7 +502,7 @@ Regra prática:
 ### 16.3 CORS
 
 - Load universal cross-origin exige `Access-Control-Allow-Origin` na resposta (igual à origem do app) — mais um motivo para dado da própria API ir em server load, que não aplica essa checagem.
-- Chamadas feitas no browser (ex.: busca do `AppTopBar`) continuam sujeitas a CORS. Como o `apiClient` usa `credentials: 'include'`, o backend precisa responder `Access-Control-Allow-Origin` exato + `Access-Control-Allow-Credentials: true` (`*` não serve).
+- Chamadas feitas no browser (ex.: busca da `AppSidebar`) continuam sujeitas a CORS. Como o `apiClient` usa `credentials: 'include'`, o backend precisa responder `Access-Control-Allow-Origin` exato + `Access-Control-Allow-Credentials: true` (`*` não serve).
 
 ### 16.4 Fluxo
 

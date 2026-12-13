@@ -1,4 +1,4 @@
-import type { UserType } from './user';
+import type { SessionProfileReference } from './profile';
 import type { Permission } from './permission';
 
 export interface LoginCredentials {
@@ -6,18 +6,24 @@ export interface LoginCredentials {
 	password: string;
 }
 
-export type SessionRole = UserType | (string & {});
+export interface SessionInfo {
+	idleTimeoutSeconds: number;
+	warningBeforeSeconds: number;
+	expiresAt: string;
+	serverTime: string;
+}
 
 export interface SessionUser {
 	id: string;
 	name: string;
 	email: string;
 	avatarUrl: string | null;
-	role: SessionRole;
-	/** Marca estável do Perfil Root. Autorização nunca usa `role`. */
+	profile: SessionProfileReference;
+	/** Derivado de `profile.isRoot`; autorização nunca usa `profile.name`. */
 	isRoot: boolean;
 	mustChangePassword: boolean;
 	permissions: Permission[];
+	session?: SessionInfo;
 }
 
 export interface ChangePasswordPayload {

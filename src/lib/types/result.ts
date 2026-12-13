@@ -5,12 +5,14 @@
 export class ApiError extends Error {
 	status: number;
 	code?: string;
+	fields?: Record<string, string>;
 
-	constructor(status: number, message: string, code?: string) {
+	constructor(status: number, message: string, code?: string, fields?: Record<string, string>) {
 		super(message);
 		this.name = 'ApiError';
 		this.status = status;
 		this.code = code;
+		this.fields = fields;
 	}
 }
 
@@ -19,5 +21,11 @@ export type Result<T> =
 	| { ok: true; data: T }
 	| {
 			ok: false;
-			error: { status?: number; code?: string; retryable?: boolean; message: string };
+			error: {
+				status?: number;
+				code?: string;
+				fields?: Record<string, string>;
+				retryable?: boolean;
+				message: string;
+			};
 	  };

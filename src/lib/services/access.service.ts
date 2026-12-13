@@ -5,9 +5,10 @@ import type { SessionUser } from '$lib/types/auth';
 import {
 	OPERATIONAL_AREA_KEYS,
 	PORTAL_ACCESS_KEYS,
+	SLA_POLICY_ACCESS_KEYS,
 	type PermissionKey
 } from '$lib/types/permission';
-import { has, hasAny } from '$lib/utils/permission-checks';
+import { canAccessResponsible, has, hasAny } from '$lib/utils/permission-checks';
 
 export { can, has, hasAny } from '$lib/utils/permission-checks';
 
@@ -41,14 +42,19 @@ const HOME_REDIRECTS: readonly HomeRedirect[] = [
 	{ keys: ['reports:read'], route: '/(admin)/dashboard' },
 	{ keys: ['user:read', 'profile:read'], route: '/(admin)/usuarios' },
 	{ keys: ['audit:read'], route: '/(admin)/historico-de-logs' },
-	{ keys: PORTAL_ACCESS_KEYS, route: '/(admin)/configuracoes' },
+	{ keys: [...PORTAL_ACCESS_KEYS, ...SLA_POLICY_ACCESS_KEYS], route: '/(admin)/configuracoes' },
 	{ keys: ['request:track'], route: '/(public)/acompanhar' }
 ];
 
 export const ADMIN_AREA_KEYS: readonly PermissionKey[] = [
 	...OPERATIONAL_AREA_KEYS,
-	...PORTAL_ACCESS_KEYS
+	...PORTAL_ACCESS_KEYS,
+	...SLA_POLICY_ACCESS_KEYS
 ];
+
+export function isIgnoredReturnToRoute(pathname: string): boolean {
+	return RETURN_TO_IGNORED_ROUTES.has(pathname);
+}
 
 export function isAllowedReturnTo(value: string): boolean {
 	if (!value.startsWith('/')) return false;
@@ -145,11 +151,37 @@ export function getPostLoginRedirect(user: SessionUser, returnTo?: string | null
 
 // Destino do clique num card de notificação: detalhe interno para quem tem
 // acesso de leitura à solicitação; acompanhamento público para quem só
-// acompanha o próprio protocolo.
-export function resolveNotificationTarget(user: SessionUser, protocol: string): string {
-	if (has('request:read', user)) {
-		return resolve('/(admin)/fila/[protocolo]', { protocolo: protocol });
-	}
+// acompanha o próprio protocolo. `tab` permite abrir direto a Conversa.
+export function resolveNotificationTarget(
+	user: SessionUser,
+	protocol: string,
+	tab?: string | null
+): string {
+	const base = has('request:read', user)
+		? resolve('/(admin)/fila/[protocolo]', { protocolo: protocol })
+		: resolve('/(public)/acompanhar/[protocolo]', { protocolo: protocol });
 
-	return resolve('/(public)/acompanhar/[protocolo]', { protocolo: protocol });
+	if (!tab) return base;
+
+	const params = new URLSearchParams({ aba: tab });
+	return `${base}?${params.toString()}`;
+}
+
+/**
+ * A Conversa pertence ao Responsável da fase ativa (triagem ou mapeamento
+ * corrente). O chamador resolve o vínculo vigente e este helper aplica a
+ * custódia da chave, como o backend em `conversation:read/write`.
+ */
+export function canAccessConversation(
+	user: SessionUser | null | undefined,
+	responsibleId: string | null | undefined
+): boolean {
+	return canAccessResponsible('conversation:read', user, responsibleId);
+}
+
+export function canWriteConversation(
+	user: SessionUser | null | undefined,
+	responsibleId: string | null | undefined
+): boolean {
+	return canAccessResponsible('conversation:write', user, responsibleId);
 }

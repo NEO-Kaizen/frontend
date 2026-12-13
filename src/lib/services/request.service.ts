@@ -5,7 +5,8 @@ import {
 	getInternalRequest as getInternalRequestApi,
 	listQueueRequests as listQueueRequestsApi,
 	listRequests as listRequestsApi,
-	updateInternalRequest as updateInternalRequestApi
+	updateInternalRequest as updateInternalRequestApi,
+	updateRequesterRequest as updateRequesterRequestApi
 } from '$lib/api/request.api';
 
 import type { QueueMetricsResponse, QueueQuery, QueueResponse } from '$lib/types/queue';
@@ -17,7 +18,9 @@ import type {
 	RequestDetail,
 	RequestSummary,
 	InternalRequestDetail,
-	UpdateInternalRequestPayload
+	UpdateInternalRequestPayload,
+	UpdateRequesterRequestPayload,
+	RequesterUpdateResponse
 } from '$lib/types/request';
 import { ApiError, type Result } from '$lib/types/result';
 import { isRetryableApiStatus } from '$lib/utils/api-error';
@@ -252,6 +255,54 @@ export async function updateInternalRequest(
 				ok: false,
 				error: {
 					status: error.status,
+					retryable: isRetryableApiStatus(error.status),
+					message
+				}
+			};
+		}
+		return {
+			ok: false,
+			error: { retryable: true, message: 'Não foi possível salvar as alterações.' }
+		};
+	}
+}
+
+export async function updateRequesterRequest(
+	protocol: string,
+	payload: UpdateRequesterRequestPayload,
+	fetchImpl?: typeof fetch
+): Promise<Result<RequesterUpdateResponse>> {
+	try {
+		const data = await updateRequesterRequestApi(protocol, payload, fetchImpl);
+		return { ok: true, data };
+	} catch (error) {
+		if (error instanceof ApiError) {
+			let message: string;
+			switch (error.status) {
+				case 422:
+					message =
+						error.code === 'rf27_not_eligible'
+							? 'Esta solicitação não pode mais ser editada'
+							: error.message;
+					break;
+				case 404:
+					message = 'Solicitação não encontrada.';
+					break;
+				case 400:
+					message = error.message || 'Não foi possível salvar as alterações.';
+					break;
+				default:
+					message = resolveMutationError(error, {
+						fallback: 'Não foi possível salvar as alterações.',
+						forbidden: 'Você não tem permissão para editar esta solicitação.'
+					});
+			}
+			return {
+				ok: false,
+				error: {
+					status: error.status,
+					code: error.code,
+					...(error.fields ? { fields: error.fields } : {}),
 					retryable: isRetryableApiStatus(error.status),
 					message
 				}

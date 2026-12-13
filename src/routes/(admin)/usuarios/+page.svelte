@@ -101,7 +101,7 @@
 	]);
 
 	let selectedProfileId = $state(untrack(() => data.profileId ?? ''));
-	let activeTabSelection = $state('');
+	let activeTabSelection = $state(untrack(() => (data.tab === 'perfis' ? 'perfis' : '')));
 	let tabButtons: HTMLButtonElement[] = $state([]);
 	let activeTab = $derived(
 		tabs.some((tab) => tab.id === activeTabSelection)
@@ -127,6 +127,7 @@
 		clearTimeout(searchTimer);
 		fetchedResult = null;
 		selectedProfileId = data.profileId ?? '';
+		activeTabSelection = data.tab === 'perfis' ? 'perfis' : '';
 		searchQuery = '';
 	});
 
@@ -393,6 +394,12 @@
 		</p>
 	{/if}
 
+	{#if canReadProfiles && (data.saved === 'criado' || data.saved === 'duplicado')}
+		<p class="success-banner" role="status">
+			{data.saved === 'criado' ? 'Perfil criado com sucesso.' : 'Perfil duplicado com sucesso.'}
+		</p>
+	{/if}
+
 	{#if profilesErrorMessage}
 		<div id="profiles-status" class="profiles-error" role="alert">
 			<p>{profilesErrorMessage}</p>
@@ -458,7 +465,6 @@
 							user={data.user}
 							canManage={canManageProfiles}
 							profilesResult={data.profilesResult}
-							profileKeyCatalogResult={data.profileKeyCatalogResult}
 						/>
 					{/if}
 				{:else if activeTab === 'usuarios' && canReadUsers}

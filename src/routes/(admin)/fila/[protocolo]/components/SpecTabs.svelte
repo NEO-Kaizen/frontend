@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { goto, invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
-	import { onDestroy, tick } from 'svelte';
+	import { onDestroy, onMount, tick } from 'svelte';
 	import { SvelteMap } from 'svelte/reactivity';
 	import { fade, fly } from 'svelte/transition';
 	import Button from '$lib/components/Button.svelte';
@@ -12,6 +12,7 @@
 		canAccessCurrentResponsible,
 		canAccessResponsible
 	} from '$lib/utils/permission-checks';
+	import { canAccessConversation, canWriteConversation } from '$lib/services/access.service';
 	import { getInternalNotes } from '$lib/services/internal-note.service';
 	import {
 		buildCreatePendingItemsPayload,
@@ -21,6 +22,7 @@
 		toPendingBatches
 	} from '$lib/services/pendency.service';
 	import { updateInternalRequest } from '$lib/services/request.service';
+	import { notificationState } from '$lib/states/notification.svelte';
 	import { toastState } from '$lib/states/toast.svelte';
 	import type {
 		InternalNotesResponse,
@@ -30,8 +32,17 @@
 		TriageHistoryEntry
 	} from '$lib/types/internal-note';
 	import type { ListPendenciesResponse, PendingBatch } from '$lib/types/pendency';
+	import type { ConversationReference } from '$lib/types/conversation';
 	import type { InternalRequestDetail } from '$lib/types/request';
 	import type { Result } from '$lib/types/result';
+	import type { IconName } from '$lib/types/icons';
+	import {
+		adminConversationSectionForReference,
+		focusConversationSection,
+		focusPendencyItem
+	} from '$lib/utils/conversation-navigation';
+	import { resolveConversationResponsibleId } from '$lib/services/conversation-access.service';
+	import ConversationPanel from '$lib/components/conversation/ConversationPanel.svelte';
 	import InternalNotesSection from './InternalNotesSection.svelte';
 	import ConversationHistory from './conversation/ConversationHistory.svelte';
 	import MappingSection from './mapping/MappingSection.svelte';
@@ -155,6 +166,13 @@
 	// `invalidateAll` (ex.: ao finalizar uma triagem) sem refetch próprio.
 	const triages: TriageHistoryEntry[] = $derived(internalNotes?.triages ?? []);
 	const mappings: MappingHistoryEntry[] = $derived(internalNotes?.mappings ?? []);
+	const lastReopenedAt = $derived.by(() => {
+		for (const item of internalNotes?.items ?? []) {
+			if (item.type === 'event' && item.action === 'request.reopen') return item.occurredAt;
+		}
+
+		return null;
+	});
 	let internalNotesLoadError = $state<string | null>(initialInternalNotesState.loadError);
 
 	function getInitialInternalNotesRetryable(): boolean {
@@ -172,14 +190,20 @@
 	});
 
 	type SpecTabId =
-		'informacoes' | 'triagem' | 'mapeamento' | 'tempo-status' | 'historico' | 'observacoes';
+		| 'informacoes'
+		| 'triagem'
+		| 'mapeamento'
+		| 'tempo-status'
+		| 'historico'
+		| 'observacoes'
+		| 'conversa';
 
 	const DEFAULT_TAB_ID: SpecTabId = 'informacoes';
 
 	type SpecTabDefinition = {
 		id: SpecTabId;
 		label: string;
-		icon: 'description' | 'filter' | 'calendarCheck' | 'schedule' | 'history' | 'info';
+		icon: IconName;
 		enabled: boolean;
 		badge?: number;
 	};
@@ -247,6 +271,17 @@
 		}
 	}
 
+	let isHydrated = $state(false);
+	onMount(() => {
+		isHydrated = true;
+	});
+
+	// Badge da Conversa: não lidas do participante atual, atualizado pelo painel.
+	let conversationUnread = $state(0);
+	const conversationBadgeCount = $derived(
+		Math.max(conversationUnread, notificationState.unreadConversationCount(solicitation.protocol))
+	);
+
 	// O badge de observações representa itens ainda não visualizados pelo usuário,
 	// não notificações.
 	let specTabs = $derived<readonly SpecTabDefinition[]>([
@@ -277,6 +312,13 @@
 			icon: 'info',
 			enabled: true,
 			badge: internalNotesUnseenCount > 0 ? internalNotesUnseenCount : undefined
+		},
+		{
+			id: 'conversa',
+			label: 'Conversa',
+			icon: 'chat',
+			enabled: true,
+			badge: conversationBadgeCount > 0 ? conversationBadgeCount : undefined
 		}
 	]);
 
@@ -303,6 +345,26 @@
 	const canViewInternalNotesTab = $derived(
 		canAccessCurrentResponsible('internal_note:read', currentUser, assigneeId, mappingAssigneeId)
 	);
+	// A Conversa pertence ao Responsável da fase ativa. O histórico de
+	// Mapeamentos revela se há uma linha aberta; sem ela, a triagem continua.
+	const conversationResponsibleId = $derived(
+		resolveConversationResponsibleId({
+			triageAssigneeId: assigneeId,
+			initialMappingAssigneeId: mappingAssigneeId,
+			mappings,
+			mappingsAvailable: internalNotes !== null,
+			lastReopenedAt
+		})
+	);
+	const canViewConversationTab = $derived(
+		canAccessConversation(currentUser, conversationResponsibleId)
+	);
+	const canWriteConversationTab = $derived(
+		canWriteConversation(currentUser, conversationResponsibleId)
+	);
+	const isCurrentConversationResponsible = $derived(
+		Boolean(currentUser && currentUser.id === conversationResponsibleId)
+	);
 
 	// A edição do mapeamento é exclusiva do designado do mapeamento.
 	const canEditMapping = $derived(
@@ -322,7 +384,8 @@
 				(tab.id !== 'triagem' || canViewTriageTab) &&
 				(tab.id !== 'tempo-status' || canViewStatusTimeTab) &&
 				(tab.id !== 'historico' || canViewPendenciesTab) &&
-				(tab.id !== 'observacoes' || canViewInternalNotesTab)
+				(tab.id !== 'observacoes' || canViewInternalNotesTab) &&
+				(tab.id !== 'conversa' || canViewConversationTab)
 		)
 	);
 
@@ -333,6 +396,7 @@
 			if (tab.id === 'tempo-status' && !canViewStatusTimeTab) return DEFAULT_TAB_ID;
 			if (tab.id === 'historico' && !canViewPendenciesTab) return DEFAULT_TAB_ID;
 			if (tab.id === 'observacoes' && !canViewInternalNotesTab) return DEFAULT_TAB_ID;
+			if (tab.id === 'conversa' && !canViewConversationTab) return DEFAULT_TAB_ID;
 			return tab.id;
 		}
 		return DEFAULT_TAB_ID;
@@ -356,6 +420,7 @@
 		if (tab.id === 'tempo-status' && !canViewStatusTimeTab) return;
 		if (tab.id === 'historico' && !canViewPendenciesTab) return;
 		if (tab.id === 'observacoes' && !canViewInternalNotesTab) return;
+		if (tab.id === 'conversa' && !canViewConversationTab) return;
 		clearSaveSuccess();
 
 		const url = new URL(page.url);
@@ -367,6 +432,58 @@
 		void goto(`${url.pathname}?${url.searchParams.toString()}`, {
 			noScroll: true,
 			keepFocus: true
+		});
+	}
+
+	async function handleConversationReference(reference: ConversationReference): Promise<void> {
+		if (reference.type === 'pendency') {
+			const tab = specTabs.find((item) => item.id === 'historico');
+			if (tab) handleTabSelect(tab);
+			await tick();
+			await focusPendencyItem(reference.targetId);
+			return;
+		}
+
+		const sectionId = adminConversationSectionForReference(reference);
+
+		if (!sectionId) return;
+
+		const targetTabId = sectionId.startsWith('mapping-') ? 'mapeamento' : 'informacoes';
+
+		if (activeTab !== targetTabId) {
+			const tab = specTabs.find((item) => item.id === targetTabId);
+			if (tab) handleTabSelect(tab);
+		}
+
+		await tick();
+		await focusConversationSection(sectionId);
+	}
+
+	function handleTabKeydown(event: KeyboardEvent, tab: SpecTabDefinition): void {
+		const tabs = displayTabs.filter(
+			(item) => item.enabled && (!isEditMode || item.id === DEFAULT_TAB_ID)
+		);
+		const currentIndex = tabs.findIndex((item) => item.id === tab.id);
+
+		if (currentIndex < 0) return;
+
+		let nextIndex: number | null = null;
+
+		if (event.key === 'ArrowRight') nextIndex = (currentIndex + 1) % tabs.length;
+		else if (event.key === 'ArrowLeft') nextIndex = (currentIndex - 1 + tabs.length) % tabs.length;
+		else if (event.key === 'Home') nextIndex = 0;
+		else if (event.key === 'End') nextIndex = tabs.length - 1;
+
+		if (nextIndex === null) return;
+
+		event.preventDefault();
+		const nextTab = tabs[nextIndex];
+
+		if (!nextTab) return;
+
+		handleTabSelect(nextTab);
+		void tick().then(() => {
+			document.getElementById(`spec-tab-${nextTab.id}`)?.focus();
 		});
 	}
 
@@ -651,7 +768,13 @@
 	}
 </script>
 
-<section class="details-card" aria-label="Detalhes da solicitação" bind:this={detailsCard}>
+<section
+	class="details-card"
+	aria-label="Detalhes da solicitação"
+	bind:this={detailsCard}
+	data-testid="spec-tabs"
+	data-hydrated={isHydrated}
+>
 	<div class="tabs-bar" role="tablist" aria-label="Abas da solicitação">
 		<div class="tabs-left">
 			{#each displayTabs as tab (tab.id)}
@@ -668,7 +791,9 @@
 					class="tab-item"
 					class:active={activeTab === tab.id}
 					class:disabled={!tab.enabled || (isEditMode && tab.id !== 'informacoes')}
+					tabindex={activeTab === tab.id ? 0 : -1}
 					onclick={() => handleTabSelect(tab)}
+					onkeydown={(event) => handleTabKeydown(event, tab)}
 				>
 					<Icon iconName={tab.icon} iconSize="sm" />
 					<span>{tab.label}</span>
@@ -677,7 +802,9 @@
 							class="tab-badge"
 							aria-label={tab.id === 'historico'
 								? `${tab.badge} respostas de pendência aguardando revisão`
-								: `${tab.badge} observações ainda não visualizadas`}
+								: tab.id === 'conversa'
+									? `${tab.badge} mensagens não lidas na Conversa`
+									: `${tab.badge} observações ainda não visualizadas`}
 						>
 							{tab.badge}
 						</span>
@@ -827,6 +954,20 @@
 						onRetry={handleRetryPendencies}
 						onReviewBatch={handleReviewBatch}
 						onRequestCreate={handleOpenCreate}
+					/>
+				{:else if activeTab === 'conversa'}
+					<ConversationPanel
+						protocol={solicitation.protocol}
+						mode="internal"
+						viewerId={currentUser?.id ?? ''}
+						isRequester={false}
+						canWrite={canWriteConversationTab}
+						canModerate={canWriteConversationTab}
+						canMarkRead={isCurrentConversationResponsible}
+						canManageMessages={canWriteConversationTab}
+						enableRealtime={canViewConversationTab}
+						onReferenceClick={(reference) => void handleConversationReference(reference)}
+						onUnreadChange={(count) => (conversationUnread = count)}
 					/>
 				{:else if activeTab === 'observacoes'}
 					<InternalNotesSection

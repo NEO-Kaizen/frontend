@@ -455,7 +455,7 @@
 </script>
 
 {#snippet headerSnippet()}
-	<div class="header-row">
+	<div class="header-row" id="internal-request-summary">
 		<div class="header-left">
 			<div class="header-meta">
 				<span

@@ -9,7 +9,7 @@ import type { StatusInterval, StatusTimesResponse, StatusTotal } from '$lib/type
 // - MAAT-4P7K-2LQX: Status com nome antigo (renomeado, fora da config atual);
 // - MAAT-9R3D-7KWF: sem intervalos registrados;
 // - MAAT-5X8M-3QTP: 403 (Analista sem custódia);
-// - MAAT-0000-0000: 404 (protocolo inexistente para Administrador/Gestor);
+// - MAAT-0000-0000: 404 (protocolo inexistente para Administrador/Visualizador);
 // - demais protocolos: somente o Status inicial em aberto.
 
 const MOCK_LATENCY_MS = 350;

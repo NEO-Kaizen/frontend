@@ -12,6 +12,10 @@ export type NotificationType =
 	| 'mapping_scheduled'
 	| 'mapping_rescheduled'
 	| 'responsible_assigned'
+	| 'conversation_unlocked'
+	| 'conversation_locked'
+	| 'conversation_message_from_responsible'
+	| 'conversation_message_from_requester'
 	| (string & {});
 
 // Payload mínimo (Allowlist): só o essencial para reconhecer a solicitação.
@@ -26,6 +30,8 @@ export interface NotificationPayload {
 	category?: string;
 	status?: string;
 	notice?: string;
+	/** Ponteiro do ator da Conversa; nunca contém o texto da Mensagem. */
+	actor?: { id: string; name: string; kind: string };
 }
 
 export interface NotificationItem {

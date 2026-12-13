@@ -1,5 +1,6 @@
 import { dev } from '$app/environment';
-import type { SessionUser } from '$lib/types/auth';
+import { UNNAMED_PROFILE_LABEL } from '$lib/utils/profile-labels';
+import type { SessionInfo, SessionUser } from '$lib/types/auth';
 import {
 	isAllowedPermissionCustody,
 	isPermissionCustody,
@@ -16,13 +17,14 @@ export function sanitizeSessionUser(raw: unknown): SessionUser | null {
 
 	if (!id || !email) return null;
 
-	const legacyRole = readString(source.role);
+	const legacyRoleName = readString(source.role)?.trim() || null;
 	const profileName = readProfileName(source.profile);
 	const profileIsRoot = readProfileIsRoot(source.profile);
+	const isRoot = profileIsRoot === true;
 
-	if (!legacyRole && !profileName && dev) {
+	if (!legacyRoleName && !profileName && dev) {
 		// Contrato de sessão incompleto: nem `role` legado nem `profile.name`.
-		console.warn('[session] payload sem role/profile.name; usando "Solicitante".', {
+		console.warn(`[session] payload sem role/profile.name; usando "${UNNAMED_PROFILE_LABEL}".`, {
 			keys: Object.keys(source)
 		});
 	}
@@ -34,16 +36,48 @@ export function sanitizeSessionUser(raw: unknown): SessionUser | null {
 		});
 	}
 
+	const session = sanitizeSessionInfo(source.session);
+
 	return {
 		id,
 		name: readString(source.name) ?? '',
 		email,
 		avatarUrl: readString(source.avatarUrl),
-		role: legacyRole || profileName || 'Solicitante',
-		isRoot: profileIsRoot === true,
+		profile: {
+			id: readProfileId(source.profile) ?? '',
+			name: profileName ?? legacyRoleName ?? UNNAMED_PROFILE_LABEL,
+			isRoot
+		},
+		isRoot,
 		mustChangePassword: source.mustChangePassword === true,
-		permissions: sanitizePermissions(source.permissions)
+		permissions: sanitizePermissions(source.permissions),
+		...(session ? { session } : {})
 	};
+}
+
+export function sanitizeSessionInfo(raw: unknown): SessionInfo | null {
+	if (!isRecord(raw)) return null;
+
+	const idleTimeoutSeconds = readPositiveInteger(raw.idleTimeoutSeconds);
+	const warningBeforeSeconds = readNonNegativeInteger(raw.warningBeforeSeconds);
+
+	if (idleTimeoutSeconds === null || warningBeforeSeconds === null) return null;
+	if (warningBeforeSeconds > idleTimeoutSeconds) return null;
+
+	const expiresAt = readIsoDate(raw.expiresAt);
+	const serverTime = readIsoDate(raw.serverTime);
+
+	if (!expiresAt || !serverTime) return null;
+
+	return { idleTimeoutSeconds, warningBeforeSeconds, expiresAt, serverTime };
+}
+
+export function sanitizeSessionPayload(raw: unknown): SessionInfo | null {
+	if (isRecord(raw) && raw.session !== undefined) {
+		return sanitizeSessionInfo(raw.session);
+	}
+
+	return sanitizeSessionInfo(raw);
 }
 
 function sanitizePermissions(raw: unknown): Permission[] {
@@ -74,11 +108,37 @@ function readString(value: unknown): string | null {
 	return typeof value === 'string' ? value : null;
 }
 
-// O `/auth/me` da epic entrega a identidade em `profile: { id, name, isRoot }`;
-// o `role` legado só é usado como rótulo de exibição, nunca para autorização.
+function readPositiveInteger(value: unknown): number | null {
+	if (typeof value !== 'number' || !Number.isInteger(value) || value <= 0) return null;
+	return value;
+}
+
+function readNonNegativeInteger(value: unknown): number | null {
+	if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) return null;
+	return value;
+}
+
+// O contrato é ISO 8601 com offset explícito (UTC na prática). `Date.parse`
+// aceita date-only e strings sem timezone, que seriam interpretadas no fuso
+// local e deslocariam o deadline.
+const ISO_DATE_WITH_TIMEZONE =
+	/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
+
+function readIsoDate(value: unknown): string | null {
+	if (typeof value !== 'string' || !ISO_DATE_WITH_TIMEZONE.test(value)) return null;
+	return Number.isNaN(Date.parse(value)) ? null : value;
+}
+
+// O `/auth/me` entrega `profile: { id, name, isRoot }`; o `role` legado só é
+// usado como fallback de nome, nunca para autorização.
 function readProfileName(value: unknown): string | null {
 	if (!isRecord(value)) return null;
-	return readString(value.name);
+	return readString(value.name)?.trim() || null;
+}
+
+function readProfileId(value: unknown): string | null {
+	if (!isRecord(value)) return null;
+	return readString(value.id)?.trim() || null;
 }
 
 function readProfileIsRoot(value: unknown): boolean | null {

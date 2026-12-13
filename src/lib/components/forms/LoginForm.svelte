@@ -146,6 +146,8 @@
 <style>
 	form {
 		width: 100%;
+		max-width: 1120px;
+		min-width: 0;
 		display: flex;
 		box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
 		border-radius: var(--radius-xl);
@@ -166,6 +168,7 @@
 		flex-direction: column;
 		justify-content: flex-end;
 		width: 50%;
+		min-width: 0;
 		gap: var(--spacing-xl);
 		background-image: var(--login-image-light);
 		background-size: cover;
@@ -181,10 +184,13 @@
 	}
 	.container-form {
 		width: 50%;
+		min-width: 0;
 		gap: var(--spacing-xl);
 		display: flex;
 		flex-direction: column;
-		padding: 100px 64px;
+		justify-content: center;
+		overflow-y: auto;
+		padding: clamp(32px, 6vh, 64px) clamp(32px, 5vw, 64px);
 	}
 	.container-input {
 		display: flex;
@@ -208,5 +214,15 @@
 		text-align: center;
 		color: var(--status-red);
 		font: var(--label);
+	}
+
+	@media (max-width: 900px) {
+		.container-banner {
+			display: none;
+		}
+
+		.container-form {
+			width: 100%;
+		}
 	}
 </style>

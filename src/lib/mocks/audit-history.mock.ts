@@ -10,6 +10,8 @@ import type {
 
 // Dados fictícios do Histórico de Auditoria. Os registros já vêm em ordem
 // cronológica decrescente, como o backend ordena (`occurred_at DESC`).
+// Snapshots anteriores ao rename mantêm "Gestor" (nome da época) — inclusive
+// em `new_value` e no ator "Gestor Teste": a auditoria não reescreve o passado.
 
 const ENTITY_LABELS: Record<string, string> = {
 	user: 'Usuários',

@@ -2,7 +2,8 @@
 
 - Status: aceita
 - Data: 2026-12-01
-- Escopo: aba **Perfis** da tela `/usuarios` (RF22 — subissue #293)
+- Escopo: aba **Perfis** da tela `/usuarios` e página dedicada de permissões (RF22 — subissues #293/#294)
+- Atualizado em 2026-12-02 pela #294: edição centralizada em página própria e leitura preservada para `profile:read`.
 
 ## Contexto
 
@@ -76,6 +77,33 @@ no foco de teclado — sem ícones informativos extras em cada linha.
 - o campo de busca passou a usar o rótulo curto “Buscar perfil...”;
 - os cards de métricas de usuários deixam de aparecer na aba Perfis.
 
+### 6. Edição em página dedicada e leitura para `profile:read`
+
+A coluna de permissões e o acordeão da tabela foram removidos. A edição passa a
+acontecer em `/usuarios/perfis/[profileId]/permissoes`, com os modos criar,
+duplicar, editar e visualizar derivados no `load` da rota a partir de
+`profile:manage`. A rota exige `profile:read`; sem `profile:manage` ela resolve
+sempre para o modo **visualização**. Mesmo com `profile:manage`, a ausência de
+dominância estrita sobre o perfil (`canEditProfile`) força o modo **visualização**
+— inclusive por deep link — para não permitir renomear um perfil além da alçada.
+A tabela exibe “Ver permissões” tanto para
+quem não pode gerenciar quanto para gestores sem alçada sobre a linha (por
+exemplo, o perfil Root), já que `profile:manage` não implica dominância sobre
+todos os perfis.
+
+Nome e descrição continuam editáveis em **criar**, **duplicar** e **editar**;
+somente o modo **visualização** usa o resumo do perfil. No modo **duplicar** não
+são exibidos composição e flags: o endpoint de duplicação copia o perfil de
+origem e aceita apenas nome e descrição. Mostrar controles editáveis que seriam
+descartados no save seria enganoso. No modo **visualização**, composição e flags
+aparecem somente-leitura.
+
+O retorno para `/usuarios` usa `?tab=perfis` para preservar a aba de origem, com
+`?saved=criado` ou `?saved=duplicado` quando aplicável. Ações bloqueadas
+continuam expondo o motivo por `aria-describedby` e tooltip no hover/foco, agora
+também na ação de editar permissões. Os campos ficam dentro de um `<form>`, de
+modo que Enter também salva.
+
 ## Alternativas rejeitadas
 
 - **Remover a duplicação**: reduziria um botão, mas obrigaria a recriar a
@@ -93,4 +121,11 @@ no foco de teclado — sem ícones informativos extras em cada linha.
 - leitores de tela recebem o nome da ação pelo `aria-label` e o motivo do
   bloqueio pelo `aria-describedby`; usuários de teclado com visão veem o mesmo
   motivo ao focar a ação;
-- o layout da tabela fica mais compacto, com menos colunas e menos textos.
+- o layout da tabela fica mais compacto, com menos colunas e menos textos;
+- a leitura da composição de permissões continua disponível para `profile:read`,
+  sem exigir `profile:manage`, e também para gestores sem alçada sobre o perfil;
+- nome e descrição seguem editáveis em qualquer modo de edição;
+- a duplicação mantém a composição e as flags do perfil de origem, sem controles
+  cujas edições seriam descartadas;
+- o retorno da página de permissões volta para a aba Perfis, não para a lista de
+  usuários, com feedback explícito após criar ou duplicar.

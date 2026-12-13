@@ -100,6 +100,8 @@
 				isPublic: false,
 				isTerminal: false,
 				isPaused: DEFAULT_NEW_STATUS_PAUSED,
+				// Status novo nasce elegível no banco (default da coluna).
+				isDuplicateCorpusEligible: true,
 				triageMode: 'none',
 				mappingMode: 'none',
 				isRestricted: false,
@@ -246,6 +248,28 @@
 		'Quando ativo, o tempo neste Status é contado como pausa (aguardando informação), e não como tempo ativo.';
 	const CORE_PAUSE_LOCKED_HINT =
 		'Status vital: a pausa é definida pelo sistema e não pode ser alterada.';
+
+	// O 16 (Concluído) precisa continuar no corpus e o 17 (Cancelado) fora
+	// dele; o backend recusa a alteração com 409.
+	const DUPLICATE_ELIGIBILITY_LOCKED_STATUS_IDS = new Set([16, 17]);
+	const DUPLICATE_ELIGIBILITY_HINT =
+		'Quando ligado, o Status alimenta o corpus do Alerta de duplicidade. Status 16 permanece ligado e 17 desligado; os demais podem ser alternados.';
+	const DUPLICATE_ELIGIBILITY_LOCKED_HINT =
+		'Status de núcleo: Concluído permanece no corpus e Cancelado fora dele; esta elegibilidade não pode ser alterada.';
+
+	function canToggleDuplicateEligibility(status: PortalStatus): boolean {
+		return !DUPLICATE_ELIGIBILITY_LOCKED_STATUS_IDS.has(status.id);
+	}
+
+	function toggleDuplicateEligibility(status: PortalStatus) {
+		if (!canToggleDuplicateEligibility(status)) {
+			notifyError('Status de núcleo: Concluído permanece no corpus e Cancelado fora dele.');
+			return;
+		}
+		updateStatus(status.id, {
+			isDuplicateCorpusEligible: !status.isDuplicateCorpusEligible
+		});
+	}
 
 	const TONE_LABELS: Record<StatusTone, string> = {
 		error: 'Erro',
@@ -484,6 +508,12 @@
 							<InfoTip label="Sobre a coluna Pausa" text={PAUSE_HINT} />
 						</span>
 					</th>
+					<th scope="col" class="col-duplicates">
+						<span class="th-with-tip">
+							Duplicidade
+							<InfoTip label="Sobre a coluna Duplicidade" text={DUPLICATE_ELIGIBILITY_HINT} />
+						</span>
+					</th>
 					<th scope="col" class="col-mode">Triagem</th>
 					<th scope="col" class="col-mode">Mapeamento</th>
 					<th scope="col" class="col-restricted">Restrito</th>
@@ -594,6 +624,30 @@
 									<InfoTip
 										label="Por que a pausa de {status.name} não pode ser alterada"
 										text={CORE_PAUSE_LOCKED_HINT}
+									/>
+								{/if}
+							</span>
+						</td>
+						<td class="col-duplicates">
+							<span class="paused-field">
+								<button
+									type="button"
+									class="tipo-pill"
+									class:on={status.isDuplicateCorpusEligible}
+									aria-pressed={status.isDuplicateCorpusEligible}
+									aria-label="Duplicidade de {status.name}"
+									disabled={section.saving || readOnly || !canToggleDuplicateEligibility(status)}
+									onclick={(event) => {
+										popToggle(event);
+										toggleDuplicateEligibility(status);
+									}}
+								>
+									{status.isDuplicateCorpusEligible ? 'Sim' : 'Não'}
+								</button>
+								{#if !canToggleDuplicateEligibility(status)}
+									<InfoTip
+										label="Por que a duplicidade de {status.name} não pode ser alterada"
+										text={DUPLICATE_ELIGIBILITY_LOCKED_HINT}
 									/>
 								{/if}
 							</span>
@@ -849,7 +903,7 @@
 	}
 	table {
 		width: 100%;
-		min-width: 960px;
+		min-width: 1060px;
 		border-collapse: collapse;
 		table-layout: fixed;
 	}
@@ -886,6 +940,10 @@
 	}
 	.col-paused {
 		width: 105px;
+		text-align: center;
+	}
+	.col-duplicates {
+		width: 100px;
 		text-align: center;
 	}
 	.paused-field {

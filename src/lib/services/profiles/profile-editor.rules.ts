@@ -81,7 +81,8 @@ const SELF_SERVICE_KEY_SET = new Set<string>(SELF_SERVICE_KEYS);
 export const SELF_SERVICE_CONSEQUENCES: Record<SelfServiceKey, string> = {
 	'request:create': 'a pessoa perderá a capacidade de abrir novas solicitações.',
 	'request:track': 'a pessoa perderá a capacidade de acompanhar as próprias solicitações.',
-	'pending_item:respond': 'a pessoa não poderá responder a pedidos de informação pendente.'
+	'pending_item:respond': 'a pessoa não poderá responder a pedidos de informação pendente.',
+	'conversation:reply': 'a pessoa não poderá responder à Conversa das próprias solicitações.'
 };
 
 export function isSelfServiceKey(key: PermissionKey): key is SelfServiceKey {

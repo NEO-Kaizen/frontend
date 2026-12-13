@@ -20,6 +20,9 @@ export const PERMISSION_KEYS = [
 	'pending_item:respond',
 	'internal_note:read',
 	'internal_note:write',
+	'conversation:read',
+	'conversation:write',
+	'conversation:reply',
 	'audit:read',
 	'assignee_directory:read',
 	'user:read',
@@ -35,7 +38,9 @@ export const PERMISSION_KEYS = [
 	'portal_setting:read',
 	'portal_setting:manage',
 	'prioritization_config:read',
-	'prioritization_config:manage'
+	'prioritization_config:manage',
+	'sla_policy:read',
+	'sla_policy:manage'
 ] as const;
 
 export type PermissionKey = (typeof PERMISSION_KEYS)[number];
@@ -67,7 +72,9 @@ export const GLOBAL_PERMISSION_KEYS = [
 	'portal_setting:read',
 	'portal_setting:manage',
 	'prioritization_config:read',
-	'prioritization_config:manage'
+	'prioritization_config:manage',
+	'sla_policy:read',
+	'sla_policy:manage'
 ] as const satisfies readonly PermissionKey[];
 
 export const OPERATIONAL_AREA_KEYS = [
@@ -89,6 +96,8 @@ export const OPERATIONAL_AREA_KEYS = [
 	'pending_item:review',
 	'internal_note:read',
 	'internal_note:write',
+	'conversation:read',
+	'conversation:write',
 	'audit:read',
 	'assignee_directory:read',
 	'user:read',
@@ -104,7 +113,8 @@ export const QUEUE_SEARCH_KEYS = ['queue:read'] as const satisfies readonly Perm
 export const SELF_SERVICE_KEYS = [
 	'request:create',
 	'request:track',
-	'pending_item:respond'
+	'pending_item:respond',
+	'conversation:reply'
 ] as const satisfies readonly PermissionKey[];
 
 export const PORTAL_READ_KEYS = [
@@ -121,6 +131,15 @@ export const PORTAL_MANAGE_KEYS = [
 	'status:manage',
 	'portal_setting:manage',
 	'prioritization_config:manage'
+] as const satisfies readonly PermissionKey[];
+
+// Política de SLA fora dos conjuntos de portal: nenhum perfil ganha
+// sla_policy:* por inferência a partir de PORTAL_READ/MANAGE_KEYS (ex.: perfil
+// customizado de leitura de portal). As chaves entram explicitamente nos
+// guards da página de Configurações, ao lado de PORTAL_ACCESS_KEYS.
+export const SLA_POLICY_ACCESS_KEYS = [
+	'sla_policy:read',
+	'sla_policy:manage'
 ] as const satisfies readonly PermissionKey[];
 
 export const PORTAL_ACCESS_KEYS = [

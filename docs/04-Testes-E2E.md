@@ -82,6 +82,14 @@ Variáveis opcionais:
   skeleton do sino e do Centro, além do Toast. O Centro também é checado em
   390px para não vazar do viewport nem criar rolagem horizontal própria.
 
+## RF27 — edição do solicitante
+
+`tests/e2e/requester-edit.spec.ts` cobre a decisão de exibir o botão pelo
+`canEdit`, a posição no cabeçalho, a validação do prazo antigo vencido e os
+erros 422. Usa o usuário e a solicitação vinculada do seed, substituindo as
+respostas de acompanhamento e PATCH dentro do Playwright; não grava alterações
+na solicitação do banco.
+
 ## Determinismo
 
 - `describe.serial` com `workers: 1`.
