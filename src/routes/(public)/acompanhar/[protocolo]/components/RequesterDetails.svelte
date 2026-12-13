@@ -1,8 +1,10 @@
 <script lang="ts">
+	import AttachmentList from '$lib/components/AttachmentList.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import { downloadConversationAttachment } from '$lib/services/conversation.service';
 	import { toastState } from '$lib/states/toast.svelte';
+	import type { AttachmentListItem } from '$lib/types/attachment';
 	import {
 		CATEGORY_OPTIONS,
 		CRITICALITY_OPTIONS,
@@ -10,6 +12,7 @@
 		IMPACT_OPTIONS,
 		REQUEST_TYPE_OPTIONS
 	} from '$lib/types/request';
+	import { toAttachmentListItem } from '$lib/utils/attachment-item';
 	import type {
 		PublicRequestDetails,
 		RequesterAttachment,
@@ -67,6 +70,13 @@
 		const trimmed = value.trim();
 		if (trimmed === '') return 'Sim';
 		return `Sim — ${trimmed}`;
+	}
+
+	// RF09: o backend devolve `downloadUrl` relativo à API (`/requests/...`); a
+	// visualização inline e o prefixo da API ficam em `utils/attachment-url.ts`
+	// (prefixo resolvido por `utils/api-assets.ts`).
+	function toAttachmentItem(attachment: RequesterAttachment): AttachmentListItem {
+		return toAttachmentListItem(attachment, attachment.id);
 	}
 
 	function formatBytes(bytes: number): string {
@@ -579,7 +589,12 @@
 		{/if}
 
 		<ToggleSection id="tracking-attachments" title="ANEXOS" open={false}>
-			{#if details.attachments.length === 0}
+			{#if isAuthenticated(details)}
+				<AttachmentList
+					protocol={details.protocol}
+					attachments={details.attachments.map(toAttachmentItem)}
+				/>
+			{:else if details.attachments.length === 0}
 				<p class="fallback-text">Nenhum anexo enviado — ---</p>
 			{:else}
 				<ul class="attachments-list">
@@ -722,64 +737,6 @@
 		font-size: 14px;
 		color: var(--gray);
 		margin: 0;
-	}
-
-	.attachments-list {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-		display: flex;
-		flex-direction: row;
-		flex-wrap: wrap;
-		gap: 12px;
-	}
-
-	.attachment-item {
-		display: inline-flex;
-		align-items: center;
-		gap: 12px;
-		padding: 10px 12px;
-		background: var(--surface);
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-sm);
-		flex: 0 0 auto;
-		max-width: 100%;
-	}
-
-	.attachment-name {
-		font-family: var(--font-inter);
-		font-size: 14px;
-		font-weight: 600;
-		color: var(--black);
-	}
-
-	.attachment-meta {
-		font-family: var(--font-inter);
-		font-size: 12px;
-		color: var(--gray);
-	}
-
-	.attachment-link {
-		font-family: var(--font-inter);
-		font-size: 13px;
-		font-weight: 600;
-		color: var(--secondary-color);
-		text-decoration: none;
-		background: none;
-		border: none;
-		cursor: pointer;
-		padding: 0;
-	}
-
-	.attachment-link:hover {
-		text-decoration: underline;
-	}
-
-	.attachment-link.disabled {
-		color: var(--gray);
-		cursor: not-allowed;
-		text-decoration: none;
-		opacity: 0.7;
 	}
 
 	.meta-footer {
