@@ -25,6 +25,7 @@
 	import AssignAction from './AssignAction.svelte';
 	import FloatingPrioritizationPanel from './prioritization/FloatingPrioritizationPanel.svelte';
 	import QuickActions from './QuickActions.svelte';
+	import SlaPanel from './sla/SlaPanel.svelte';
 	import SpecTabs from './SpecTabs.svelte';
 	import StatusChangeModal from './status/StatusChangeModal.svelte';
 
@@ -318,6 +319,9 @@
 	const currentStatusId = $derived(
 		portalStatuses.find((status) => status.name === solicitation.status)?.id ?? null
 	);
+	const currentStatusIsTerminal = $derived(
+		portalStatuses.find((status) => status.id === currentStatusId)?.isTerminal ?? false
+	);
 	const canOverrideStatus = $derived(has('request:status_override', currentUser));
 	const statusChangeMode = $derived.by<'all' | 'assigned' | null>(() => {
 		if (can('request:status_change', 'all', currentUser)) return 'all';
@@ -517,6 +521,14 @@
 
 <div class="solicitation-specs-page">
 	{@render headerSnippet()}
+
+	<SlaPanel
+		protocol={solicitation.protocol}
+		{assigneeId}
+		{mappingAssigneeId}
+		isTerminal={currentStatusIsTerminal}
+		refreshKey={statusTimeRefreshKey}
+	/>
 
 	{#if pendencyError}
 		<p class="pendency-feedback pendency-error" role="alert">{pendencyError}</p>
