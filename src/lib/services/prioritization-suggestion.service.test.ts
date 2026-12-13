@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { PRIORITIZATION_SUGGESTION_FIXTURE } from '$lib/mocks/prioritization-suggestion.fixture';
+import { PRIORITIZATION_SUGGESTION_FIXTURE } from '$lib/mocks/prioritization-suggestion.fixture.mock';
 import { ApiError } from '$lib/types/result';
 import type { SuggestPrioritizationResponse } from '$lib/types/prioritization';
 
@@ -84,6 +84,57 @@ describe('loadPrioritizationSuggestion', () => {
 				retryable: true,
 				message: 'Não foi possível conectar ao servidor.'
 			}
+		});
+	});
+
+	it('recusa resposta com estrutura inválida', async () => {
+		api.suggestPrioritization.mockResolvedValue({
+			protocol: 'PRT-2026-ABCD-0001',
+			suggestion: { ...PRIORITIZATION_SUGGESTION_FIXTURE, criteria: 'inválido' }
+		});
+
+		const result = await loadPrioritizationSuggestion('PRT-2026-ABCD-0001');
+
+		expect(result).toEqual({
+			ok: false,
+			error: {
+				message: 'A sugestão de prioridade retornou dados inválidos.'
+			}
+		});
+	});
+
+	it('recusa resposta com sinal fora do vocabulário do contrato', async () => {
+		const suggestion = structuredClone(PRIORITIZATION_SUGGESTION_FIXTURE);
+		// Simula um backend fora do vocabulário fechado do contrato.
+		suggestion.criteria[0].sources[0].field = 'campoDesconhecido' as never;
+
+		api.suggestPrioritization.mockResolvedValue({
+			protocol: 'PRT-2026-ABCD-0001',
+			suggestion
+		});
+
+		const result = await loadPrioritizationSuggestion('PRT-2026-ABCD-0001');
+
+		expect(result).toMatchObject({
+			ok: false,
+			error: { message: 'A sugestão de prioridade retornou dados inválidos.' }
+		});
+	});
+
+	it('recusa resposta sem Nota para um dos critérios', async () => {
+		const suggestion = structuredClone(PRIORITIZATION_SUGGESTION_FIXTURE);
+		delete (suggestion.notes as Partial<typeof suggestion.notes>).risco_operacional;
+
+		api.suggestPrioritization.mockResolvedValue({
+			protocol: 'PRT-2026-ABCD-0001',
+			suggestion
+		});
+
+		const result = await loadPrioritizationSuggestion('PRT-2026-ABCD-0001');
+
+		expect(result).toMatchObject({
+			ok: false,
+			error: { message: 'A sugestão de prioridade retornou dados inválidos.' }
 		});
 	});
 });

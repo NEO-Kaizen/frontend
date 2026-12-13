@@ -376,6 +376,7 @@
 			<PrioritizationSuggestionPanel
 				{suggestion}
 				existingNotes={notes}
+				existingJustification={justification}
 				{isSaving}
 				onAccept={handleAcceptSuggestion}
 				onDiscard={handleDiscardSuggestion}

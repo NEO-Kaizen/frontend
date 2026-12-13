@@ -24,16 +24,28 @@ describe('suggestPrioritizationMock', () => {
 		return promise;
 	}
 
-	it('devolve a sugestão completa com a justificativa fixa de 637 caracteres', async () => {
+	it('devolve a sugestão completa com a justificativa fixa de 655 caracteres', async () => {
 		const response = await resolveSuggestion();
 
 		expect(response.protocol).toBe('PRT-2026-ABCD-0001');
 		expect(response.suggestion.criteria).toHaveLength(10);
 		expect(response.suggestion.rulesVersion).toBe('rules-v1');
 		expect(response.suggestion.justification).toBe(PRIORITIZATION_SUGGESTION_JUSTIFICATION);
-		expect(response.suggestion.justification).toHaveLength(637);
+		expect(response.suggestion.justification).toHaveLength(655);
+		expect(response.suggestion.justification).toContain(
+			'complexidade_estimada = preliminaryComplexity (10) + processSteps (5) + systemsUsed (5)'
+		);
 		expect(response.suggestion.score).toBe(39);
 		expect(response.suggestion.classification).toBe('Alta');
+
+		const complexity = response.suggestion.criteria.find(
+			(criterion) => criterion.id === 'complexidade_estimada'
+		);
+		expect(complexity?.sources.map((source) => source.field)).toEqual([
+			'preliminaryComplexity',
+			'processSteps',
+			'systemsUsed'
+		]);
 	});
 
 	it('usa a complexidade preliminar do rascunho no critério de complexidade', async () => {
@@ -44,6 +56,7 @@ describe('suggestPrioritizationMock', () => {
 		);
 
 		expect(complexity).toMatchObject({ note: 5, isDefault: false });
+		expect(complexity?.sources).toHaveLength(3);
 		expect(response.suggestion.score).toBe(41);
 		expect(response.suggestion.classification).toBe('Crítica');
 	});

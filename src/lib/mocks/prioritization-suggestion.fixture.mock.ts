@@ -1,7 +1,7 @@
 import type { PrioritizationCriterion, PrioritizationSuggestion } from '$lib/types/prioritization';
 
-// Fixture compartilhada pelos testes da sugestão (service, calculadora e
-// painel). Não é usada em produção.
+// Fixture compartilhada apenas pelos testes da sugestão (service, calculadora
+// e painel). Não é usada em runtime.
 export const PRIORITIZATION_CRITERIA_FIXTURE = [
 	{ id: 'impacto_operacional', name: 'Impacto operacional', weight: 10 },
 	{ id: 'risco_operacional', name: 'Risco operacional', weight: 10 }

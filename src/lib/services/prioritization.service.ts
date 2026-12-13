@@ -5,14 +5,20 @@ import {
 } from '$lib/api/prioritization.api';
 import { ApiError, type Result } from '$lib/types/result';
 import { toApiFailure } from '$lib/utils/api-error';
-import type {
-	CriterionNotes,
-	PrioritizationCriterion,
-	PrioritizationResult,
-	PrioritizationSuggestion,
-	SuggestPrioritizationRequest
+import {
+	MAX_NOTE,
+	MIN_NOTE,
+	PRIORITIZATION_SIGNAL_FIELDS,
+	type CriterionNote,
+	type CriterionNotes,
+	type PrioritizationCriterion,
+	type PrioritizationResult,
+	type PrioritizationSignalField,
+	type PrioritizationSuggestion,
+	type PrioritizationSuggestionCriterion,
+	type PrioritizationSuggestionSource,
+	type SuggestPrioritizationRequest
 } from '$lib/types/prioritization';
-import { MAX_NOTE, MIN_NOTE } from '$lib/types/prioritization';
 
 const MAX_PRELIMINARY_COMPLEXITY_LENGTH = 4000;
 
@@ -84,6 +90,76 @@ function validateNotes(
 	return { ok: true };
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+	return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isFiniteNumber(value: unknown): value is number {
+	return typeof value === 'number' && Number.isFinite(value);
+}
+
+function isSuggestionNote(value: unknown): value is CriterionNote {
+	return (
+		typeof value === 'number' && Number.isInteger(value) && value >= MIN_NOTE && value <= MAX_NOTE
+	);
+}
+
+function isSignalField(value: unknown): value is PrioritizationSignalField {
+	return (
+		typeof value === 'string' && (PRIORITIZATION_SIGNAL_FIELDS as readonly string[]).includes(value)
+	);
+}
+
+function isSuggestionSource(value: unknown): value is PrioritizationSuggestionSource {
+	return (
+		isRecord(value) &&
+		isSignalField(value.field) &&
+		isFiniteNumber(value.weight) &&
+		isSuggestionNote(value.score) &&
+		typeof value.isDefault === 'boolean'
+	);
+}
+
+function isSuggestionCriterion(value: unknown): value is PrioritizationSuggestionCriterion {
+	return (
+		isRecord(value) &&
+		typeof value.id === 'string' &&
+		typeof value.name === 'string' &&
+		isFiniteNumber(value.weight) &&
+		isSuggestionNote(value.note) &&
+		typeof value.isDefault === 'boolean' &&
+		Array.isArray(value.sources) &&
+		value.sources.every(isSuggestionSource)
+	);
+}
+
+function isPrioritizationSuggestion(value: unknown): value is PrioritizationSuggestion {
+	if (!isRecord(value) || !isRecord(value.notes)) return false;
+	if (!Object.values(value.notes).every(isSuggestionNote)) return false;
+	if (!isFiniteNumber(value.score) || !isFiniteNumber(value.maxScore)) return false;
+	if (value.maxScore <= 0 || value.score < 0 || value.score > value.maxScore) return false;
+	if (
+		value.classification !== 'Baixa' &&
+		value.classification !== 'Média' &&
+		value.classification !== 'Alta' &&
+		value.classification !== 'Crítica'
+	) {
+		return false;
+	}
+	if (typeof value.justification !== 'string' || typeof value.rulesVersion !== 'string') {
+		return false;
+	}
+	if (!Array.isArray(value.criteria) || value.criteria.length === 0) return false;
+
+	const notes = value.notes;
+	for (const criterion of value.criteria) {
+		if (!isSuggestionCriterion(criterion)) return false;
+		if (!isSuggestionNote(notes[criterion.id])) return false;
+	}
+
+	return true;
+}
+
 // POST /prioritization/:protocol/suggestion — sugestão automática e
 // não vinculativa. O rascunho da Triagem é opcional: só entra no corpo quando
 // há complexidade preliminar e nunca é fonte de verdade do score. A UI do F1
@@ -108,8 +184,23 @@ export async function loadPrioritizationSuggestion(
 		: undefined;
 
 	try {
-		const data = await suggestPrioritization(protocol, payload);
-		return { ok: true, data: data.suggestion };
+		const data: unknown = await suggestPrioritization(protocol, payload);
+		const suggestion = isRecord(data) ? data.suggestion : undefined;
+
+		if (
+			!isRecord(data) ||
+			typeof data.protocol !== 'string' ||
+			!isPrioritizationSuggestion(suggestion)
+		) {
+			return {
+				ok: false,
+				error: {
+					message: 'A sugestão de prioridade retornou dados inválidos.'
+				}
+			};
+		}
+
+		return { ok: true, data: suggestion };
 	} catch (error) {
 		return toApiFailure<PrioritizationSuggestion>(error);
 	}

@@ -1,10 +1,10 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
-import { PRIORITIZATION_SUGGESTION_FIXTURE } from '$lib/mocks/prioritization-suggestion.fixture';
+import { PRIORITIZATION_SUGGESTION_FIXTURE } from '$lib/mocks/prioritization-suggestion.fixture.mock';
 import type { CriterionNotes } from '$lib/types/prioritization';
 import PrioritizationSuggestionPanel from './PrioritizationSuggestionPanel.svelte';
 
-function renderPanel(existingNotes: CriterionNotes = {}) {
+function renderPanel(existingNotes: CriterionNotes = {}, existingJustification = '') {
 	const onAccept = vi.fn();
 	const onDiscard = vi.fn();
 
@@ -12,6 +12,7 @@ function renderPanel(existingNotes: CriterionNotes = {}) {
 		props: {
 			suggestion: PRIORITIZATION_SUGGESTION_FIXTURE,
 			existingNotes,
+			existingJustification,
 			onAccept,
 			onDiscard
 		}
@@ -31,6 +32,8 @@ describe('PrioritizationSuggestionPanel', () => {
 		expect(screen.getByText('Classificação: Alta')).toBeInTheDocument();
 		expect(screen.getByText('Nota 4')).toBeInTheDocument();
 		expect(screen.getAllByText('Padrão').length).toBeGreaterThanOrEqual(2);
+		expect(screen.getByText(/Sem sinal de evidência; nota neutra 3\./)).toBeInTheDocument();
+		expect(screen.getByText(/Sinal ausente; sinal neutro 3\./)).toBeInTheDocument();
 		expect(screen.getByText('sinal 4')).toBeInTheDocument();
 		expect(screen.getByText('Justificativa fixa das regras v1.')).toBeInTheDocument();
 		expect(screen.getByText('Regras: rules-v1')).toBeInTheDocument();
@@ -54,6 +57,34 @@ describe('PrioritizationSuggestionPanel', () => {
 		// O jsdom não implementa `showModal()`; o conteúdo do diálogo continua no
 		// DOM e o clique segue o fluxo real do componente.
 		const confirmButton = screen.getByText('Substituir notas').closest('button');
+		expect(confirmButton).not.toBeNull();
+		await fireEvent.click(confirmButton as HTMLButtonElement);
+
+		await waitFor(() => expect(onAccept).toHaveBeenCalledTimes(1));
+	});
+
+	it('pede confirmação antes de substituir justificativa existente', async () => {
+		const { onAccept } = renderPanel({}, 'Justificativa manual');
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Aceitar sugestão' }));
+		expect(onAccept).not.toHaveBeenCalled();
+		expect(screen.getByText('Substituir justificativa existente?')).toBeInTheDocument();
+
+		const confirmButton = screen.getByText('Substituir justificativa').closest('button');
+		expect(confirmButton).not.toBeNull();
+		await fireEvent.click(confirmButton as HTMLButtonElement);
+
+		await waitFor(() => expect(onAccept).toHaveBeenCalledTimes(1));
+	});
+
+	it('pede confirmação e cita notas e justificativa quando ambos existem', async () => {
+		const { onAccept } = renderPanel({ impacto_operacional: 2 }, 'Justificativa manual');
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Aceitar sugestão' }));
+		expect(onAccept).not.toHaveBeenCalled();
+		expect(screen.getByText('Substituir notas e justificativa existentes?')).toBeInTheDocument();
+
+		const confirmButton = screen.getByText('Substituir notas e justificativa').closest('button');
 		expect(confirmButton).not.toBeNull();
 		await fireEvent.click(confirmButton as HTMLButtonElement);
 

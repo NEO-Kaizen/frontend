@@ -4,7 +4,7 @@ export const MIN_NOTE: CriterionNote = 1;
 export const MAX_NOTE: CriterionNote = 5;
 
 // Limite do campo de justificativa do PUT de avaliação (RF30/spec #321):
-// o texto fixo completo da sugestão (637 caracteres) precisa caber.
+// o texto fixo completo da sugestão precisa caber.
 export const MAX_JUSTIFICATION_LENGTH = 1000;
 
 // Critério de priorização (tabela `criteria`).
@@ -57,13 +57,42 @@ export interface EvaluatePrioritizationResponse {
 
 // ---- Sugestão de prioridade (RF30, contrato backend#321) ----
 
+// Vocabulário fechado dos Sinais de priorização (espelha `SignalField` do
+// DTO do backend). A lista também é usada na validação runtime da resposta.
+export const PRIORITIZATION_SIGNAL_FIELDS = [
+	'operationalImpact',
+	'perceivedCriticality',
+	'hasManualControls',
+	'desiredDeadline',
+	'executionFrequency',
+	'approximateVolume',
+	'peopleInvolved',
+	'estimatedMonthlyEffort',
+	'averageDuration',
+	'dependsOnOtherAreas',
+	'requestType',
+	'clientImpact',
+	'mainRisks',
+	'otherAreasDetail',
+	'justification',
+	'preliminaryComplexity',
+	'processSteps',
+	'systemsUsed'
+] as const;
+
+export type PrioritizationSignalField = (typeof PRIORITIZATION_SIGNAL_FIELDS)[number];
+
+// Mapa completo Critério → Nota devolvido pela sugestão. Diferente do
+// rascunho (`CriterionNotes`), a resposta do contrato cobre todos os critérios.
+export type PrioritizationSuggestionNotes = Record<string, CriterionNote>;
+
 // Sinal de priorização usado como evidência da Nota sugerida. `score` é a
 // conversão do sinal para a escala 1..5; `isDefault` marca ausência de
 // evidência (Nota neutra 3).
 export interface PrioritizationSuggestionSource {
-	field: string;
+	field: PrioritizationSignalField;
 	weight: number;
-	score: number;
+	score: CriterionNote;
 	isDefault: boolean;
 }
 
@@ -77,7 +106,7 @@ export interface PrioritizationSuggestionCriterion {
 }
 
 export interface PrioritizationSuggestion {
-	notes: CriterionNotes;
+	notes: PrioritizationSuggestionNotes;
 	score: number;
 	maxScore: number;
 	classification: PrioritizationLevel;

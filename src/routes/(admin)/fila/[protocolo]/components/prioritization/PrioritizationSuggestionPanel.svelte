@@ -3,19 +3,31 @@
 	import Button from '$lib/components/Button.svelte';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import Icon from '$lib/components/Icon.svelte';
-	import type { CriterionNotes, PrioritizationSuggestion } from '$lib/types/prioritization';
+	import type {
+		CriterionNotes,
+		PrioritizationSignalField,
+		PrioritizationSuggestion
+	} from '$lib/types/prioritization';
 
 	interface Props {
 		suggestion: PrioritizationSuggestion;
 		existingNotes?: CriterionNotes;
+		existingJustification?: string;
 		isSaving?: boolean;
 		onAccept: () => void;
 		onDiscard: () => void;
 	}
 
-	let { suggestion, existingNotes = {}, isSaving = false, onAccept, onDiscard }: Props = $props();
+	let {
+		suggestion,
+		existingNotes = {},
+		existingJustification = '',
+		isSaving = false,
+		onAccept,
+		onDiscard
+	}: Props = $props();
 
-	const SOURCE_LABELS: Record<string, string> = {
+	const SOURCE_LABELS: Record<PrioritizationSignalField, string> = {
 		operationalImpact: 'Impacto operacional',
 		perceivedCriticality: 'Criticidade percebida',
 		hasManualControls: 'Controles manuais',
@@ -45,17 +57,45 @@
 	const hasExistingNotes = $derived(
 		Object.values(existingNotes).some((note) => note !== undefined)
 	);
+	const hasExistingJustification = $derived(existingJustification.trim().length > 0);
+	const hasExistingContent = $derived(hasExistingNotes || hasExistingJustification);
+	const confirmDialog = $derived.by(() => {
+		if (hasExistingNotes && hasExistingJustification) {
+			return {
+				title: 'Substituir notas e justificativa existentes?',
+				description:
+					'Aceitar a sugestão substituirá todas as notas já preenchidas e a justificativa atual. A alteração só será salva ao clicar em Salvar notas.',
+				confirmLabel: 'Substituir notas e justificativa'
+			};
+		}
+
+		if (hasExistingNotes) {
+			return {
+				title: 'Substituir notas existentes?',
+				description:
+					'Aceitar a sugestão substituirá todas as notas já preenchidas. A alteração só será salva ao clicar em Salvar notas.',
+				confirmLabel: 'Substituir notas'
+			};
+		}
+
+		return {
+			title: 'Substituir justificativa existente?',
+			description:
+				'Aceitar a sugestão substituirá a justificativa atual. A alteração só será salva ao clicar em Salvar notas.',
+			confirmLabel: 'Substituir justificativa'
+		};
+	});
 
 	onMount(() => {
 		panelEl?.focus();
 	});
 
-	function sourceLabel(field: string): string {
-		return SOURCE_LABELS[field] ?? field;
+	function sourceLabel(field: PrioritizationSignalField): string {
+		return SOURCE_LABELS[field];
 	}
 
 	function handleAcceptClick() {
-		if (hasExistingNotes) {
+		if (hasExistingContent) {
 			isConfirmOpen = true;
 			return;
 		}
@@ -109,11 +149,15 @@
 					<span class="criterion-name">{criterion.name}</span>
 					<span class="note-badge">Nota {criterion.note}</span>
 					{#if criterion.isDefault}
-						<span class="default-badge" title="Sem sinal de evidência; nota neutra"> Padrão </span>
+						<span class="default-badge">Padrão</span>
 					{/if}
 				</li>
 			{/each}
 		</ul>
+		<p class="default-legend">
+			<span class="default-badge">Padrão</span>
+			Sem sinal de evidência; nota neutra 3.
+		</p>
 	</div>
 
 	<div class="section">
@@ -129,7 +173,7 @@
 								<span class="source-detail">peso {source.weight}</span>
 								<span class="source-detail">sinal {source.score}</span>
 								{#if source.isDefault}
-									<span class="default-badge" title="Sinal ausente; nota neutra">Padrão</span>
+									<span class="default-badge">Padrão</span>
 								{/if}
 							</li>
 						{/each}
@@ -137,6 +181,10 @@
 				</li>
 			{/each}
 		</ul>
+		<p class="default-legend">
+			<span class="default-badge">Padrão</span>
+			Sinal ausente; sinal neutro 3.
+		</p>
 	</div>
 
 	<div class="section">
@@ -158,9 +206,9 @@
 
 <ConfirmDialog
 	open={isConfirmOpen}
-	title="Substituir notas existentes?"
-	description="Aceitar a sugestão substituirá todas as notas já preenchidas. A alteração só será salva ao clicar em Salvar notas."
-	confirmLabel="Substituir notas"
+	title={confirmDialog.title}
+	description={confirmDialog.description}
+	confirmLabel={confirmDialog.confirmLabel}
 	onConfirm={applySuggestion}
 	onClose={() => (isConfirmOpen = false)}
 />
@@ -344,6 +392,17 @@
 		font-size: 11px;
 		font-weight: 700;
 		white-space: nowrap;
+	}
+
+	.default-legend {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: var(--spacing-xs);
+		margin: var(--spacing-sm) 0 0;
+		color: var(--gray);
+		font-size: 12px;
+		line-height: 1.4;
 	}
 
 	.signals-list {

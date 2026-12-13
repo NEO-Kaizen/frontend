@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
 	PRIORITIZATION_CRITERIA_FIXTURE,
 	PRIORITIZATION_SUGGESTION_FIXTURE
-} from '$lib/mocks/prioritization-suggestion.fixture';
+} from '$lib/mocks/prioritization-suggestion.fixture.mock';
 import type { PrioritizationResult } from '$lib/types/prioritization';
 import PrioritizationCalculator from './PrioritizationCalculator.svelte';
 
@@ -101,6 +101,30 @@ describe('PrioritizationCalculator — sugestão de prioridade', () => {
 		await fireEvent.click(confirmButton as HTMLButtonElement);
 
 		expect(screen.getByRole('radio', { name: 'Nota 4 para Impacto operacional' })).toBeChecked();
+	});
+
+	it('confirma antes de substituir justificativa manual mesmo sem notas', async () => {
+		drafts.loadPrioritizationDraft.mockReturnValue({
+			notes: {},
+			justification: 'Justificativa manual',
+			result: null
+		});
+		renderCalculator();
+		await openSuggestion();
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Aceitar sugestão' }));
+
+		expect(screen.getByText('Substituir justificativa existente?')).toBeInTheDocument();
+		expect(screen.getByLabelText('Justificativa (opcional)')).toHaveValue('Justificativa manual');
+
+		const confirmButton = screen.getByText('Substituir justificativa').closest('button');
+		expect(confirmButton).not.toBeNull();
+		await fireEvent.click(confirmButton as HTMLButtonElement);
+
+		const justification = screen.getByLabelText('Justificativa da sugestão (somente leitura)');
+		expect(justification).toHaveValue(PRIORITIZATION_SUGGESTION_FIXTURE.justification);
+		expect(justification).toHaveAttribute('readonly');
+		expect(service.submitPrioritization).not.toHaveBeenCalled();
 	});
 
 	it('mostra carregamento e erro sem bloquear o preenchimento manual', async () => {

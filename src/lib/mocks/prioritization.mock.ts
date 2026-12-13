@@ -15,7 +15,7 @@ import {
 	type SuggestPrioritizationResponse
 } from '$lib/types/prioritization';
 
-const mockCriteria: PrioritizationCriterion[] = [
+const mockCriteria = [
 	{ id: 'impacto_operacional', name: 'Impacto operacional', weight: 10 },
 	{ id: 'risco_operacional', name: 'Risco operacional', weight: 10 },
 	{ id: 'urgencia', name: 'Urgência', weight: 10 },
@@ -26,7 +26,9 @@ const mockCriteria: PrioritizationCriterion[] = [
 	{ id: 'areas_impactadas', name: 'Áreas impactadas', weight: 10 },
 	{ id: 'alinhamento_estrategico', name: 'Alinhamento estratégico', weight: 10 },
 	{ id: 'complexidade_estimada', name: 'Complexidade estimada', weight: 10 }
-];
+] as const satisfies readonly PrioritizationCriterion[];
+
+type MockCriterionId = (typeof mockCriteria)[number]['id'];
 
 // Simulação de persistência do Backend para que a reavaliação carregue as
 // notas salvas durante a sessão de desenvolvimento (via /requests/:protocol/internal).
@@ -95,73 +97,85 @@ export function savePrioritizationMock(
 
 // ---- Sugestão de prioridade (RF30) ----
 
-// Justificativa fixa das regras v1 (637 caracteres), a mesma devolvida pelo
-// backend. Fica somente leitura na UI e cabe no limite de 1.000.
-export const PRIORITIZATION_SUGGESTION_JUSTIFICATION =
-	'impacto_operacional = operationalImpact (10) + perceivedCriticality (5); risco_operacional = hasManualControls (10) + mainRisks (5); urgencia = desiredDeadline (10) + executionFrequency (5); volumetria = approximateVolume (10) + peopleInvolved (5); esforco_manual = estimatedMonthlyEffort (10) + averageDuration (5); impacto_cliente = clientImpact (10) + operationalImpact (5); prazo_regulatorio = desiredDeadline (10) + mainRisks (5); areas_impactadas = dependsOnOtherAreas (10) + otherAreasDetail (5); alinhamento_estrategico = justification (10) + requestType (5); complexidade_estimada = preliminaryComplexity (10) + processSteps (5)';
-
 const PRIMARY_SIGNAL_WEIGHT = 10;
 const SECONDARY_SIGNAL_WEIGHT = 5;
+const COMPLEXITY_CRITERION_ID = 'complexidade_estimada';
 
-type MockSuggestionSource = {
-	field: string;
-	score: CriterionNote;
+type MockSuggestionSource = Omit<PrioritizationSuggestionSource, 'isDefault'> & {
 	isDefault?: boolean;
 };
 
-const MOCK_SUGGESTION_SOURCES: Record<
-	string,
-	{ primary: MockSuggestionSource; secondary: MockSuggestionSource }
-> = {
-	impacto_operacional: {
-		primary: { field: 'operationalImpact', score: 4 },
-		secondary: { field: 'perceivedCriticality', score: 4 }
-	},
-	risco_operacional: {
-		primary: { field: 'hasManualControls', score: 5 },
-		secondary: { field: 'mainRisks', score: 3, isDefault: true }
-	},
-	urgencia: {
-		primary: { field: 'desiredDeadline', score: 5 },
-		secondary: { field: 'executionFrequency', score: 5 }
-	},
-	volumetria: {
-		primary: { field: 'approximateVolume', score: 4 },
-		secondary: { field: 'peopleInvolved', score: 2 }
-	},
-	esforco_manual: {
-		primary: { field: 'estimatedMonthlyEffort', score: 3, isDefault: true },
-		secondary: { field: 'averageDuration', score: 3, isDefault: true }
-	},
-	impacto_cliente: {
-		primary: { field: 'clientImpact', score: 3, isDefault: true },
-		secondary: { field: 'operationalImpact', score: 4 }
-	},
-	prazo_regulatorio: {
-		primary: { field: 'desiredDeadline', score: 5 },
-		secondary: { field: 'mainRisks', score: 3, isDefault: true }
-	},
-	areas_impactadas: {
-		primary: { field: 'dependsOnOtherAreas', score: 3 },
-		secondary: { field: 'otherAreasDetail', score: 3, isDefault: true }
-	},
-	alinhamento_estrategico: {
-		primary: { field: 'justification', score: 3, isDefault: true },
-		secondary: { field: 'requestType', score: 4 }
-	},
-	complexidade_estimada: {
-		primary: { field: 'preliminaryComplexity', score: 3, isDefault: true },
-		secondary: { field: 'processSteps', score: 3, isDefault: true }
-	}
-};
+const MOCK_SUGGESTION_SOURCES = {
+	impacto_operacional: [
+		{ field: 'operationalImpact', weight: PRIMARY_SIGNAL_WEIGHT, score: 4 },
+		{ field: 'perceivedCriticality', weight: SECONDARY_SIGNAL_WEIGHT, score: 4 }
+	],
+	risco_operacional: [
+		{ field: 'hasManualControls', weight: PRIMARY_SIGNAL_WEIGHT, score: 5 },
+		{ field: 'mainRisks', weight: SECONDARY_SIGNAL_WEIGHT, score: 3, isDefault: true }
+	],
+	urgencia: [
+		{ field: 'desiredDeadline', weight: PRIMARY_SIGNAL_WEIGHT, score: 5 },
+		{ field: 'executionFrequency', weight: SECONDARY_SIGNAL_WEIGHT, score: 5 }
+	],
+	volumetria: [
+		{ field: 'approximateVolume', weight: PRIMARY_SIGNAL_WEIGHT, score: 4 },
+		{ field: 'peopleInvolved', weight: SECONDARY_SIGNAL_WEIGHT, score: 2 }
+	],
+	esforco_manual: [
+		{
+			field: 'estimatedMonthlyEffort',
+			weight: PRIMARY_SIGNAL_WEIGHT,
+			score: 3,
+			isDefault: true
+		},
+		{ field: 'averageDuration', weight: SECONDARY_SIGNAL_WEIGHT, score: 3, isDefault: true }
+	],
+	impacto_cliente: [
+		{ field: 'clientImpact', weight: PRIMARY_SIGNAL_WEIGHT, score: 3, isDefault: true },
+		{ field: 'operationalImpact', weight: SECONDARY_SIGNAL_WEIGHT, score: 4 }
+	],
+	prazo_regulatorio: [
+		{ field: 'desiredDeadline', weight: PRIMARY_SIGNAL_WEIGHT, score: 5 },
+		{ field: 'mainRisks', weight: SECONDARY_SIGNAL_WEIGHT, score: 3, isDefault: true }
+	],
+	areas_impactadas: [
+		{ field: 'dependsOnOtherAreas', weight: PRIMARY_SIGNAL_WEIGHT, score: 3 },
+		{ field: 'otherAreasDetail', weight: SECONDARY_SIGNAL_WEIGHT, score: 3, isDefault: true }
+	],
+	alinhamento_estrategico: [
+		{ field: 'justification', weight: PRIMARY_SIGNAL_WEIGHT, score: 3, isDefault: true },
+		{ field: 'requestType', weight: SECONDARY_SIGNAL_WEIGHT, score: 4 }
+	],
+	[COMPLEXITY_CRITERION_ID]: [
+		{
+			field: 'preliminaryComplexity',
+			weight: PRIMARY_SIGNAL_WEIGHT,
+			score: 3,
+			isDefault: true
+		},
+		{ field: 'processSteps', weight: SECONDARY_SIGNAL_WEIGHT, score: 3, isDefault: true },
+		{ field: 'systemsUsed', weight: SECONDARY_SIGNAL_WEIGHT, score: 3, isDefault: true }
+	]
+} satisfies Record<MockCriterionId, MockSuggestionSource[]>;
 
-function buildSuggestionSource(
-	source: MockSuggestionSource,
-	weight: number
-): PrioritizationSuggestionSource {
+// Justificativa fixa da v1, gerada da mesma tabela de sinais do mock para
+// manter o texto coerente com a tabela local. Cabe no limite de 1.000.
+function buildJustification(): string {
+	return Object.entries(MOCK_SUGGESTION_SOURCES)
+		.map(([criterion, sources]) => {
+			const signals = sources.map(({ field, weight }) => `${field} (${weight})`).join(' + ');
+			return `${criterion} = ${signals}`;
+		})
+		.join('; ');
+}
+
+export const PRIORITIZATION_SUGGESTION_JUSTIFICATION = buildJustification();
+
+function buildSuggestionSource(source: MockSuggestionSource): PrioritizationSuggestionSource {
 	return {
 		field: source.field,
-		weight,
+		weight: source.weight,
 		score: source.score,
 		isDefault: source.isDefault ?? false
 	};
@@ -198,20 +212,18 @@ function buildSuggestionCriterion(
 function buildSuggestion(preliminaryComplexity: string | undefined): PrioritizationSuggestion {
 	const hasDraftComplexity = Boolean(preliminaryComplexity?.trim());
 	const criteria = mockCriteria.map((criterion) => {
-		const fixture = MOCK_SUGGESTION_SOURCES[criterion.id];
-		const sources = [
-			buildSuggestionSource(fixture.primary, PRIMARY_SIGNAL_WEIGHT),
-			buildSuggestionSource(fixture.secondary, SECONDARY_SIGNAL_WEIGHT)
-		];
+		const rules = MOCK_SUGGESTION_SOURCES[criterion.id];
+		const sources = rules.map((rule) => {
+			if (criterion.id === COMPLEXITY_CRITERION_ID && rule.field === 'preliminaryComplexity') {
+				return buildSuggestionSource({
+					...rule,
+					score: hasDraftComplexity ? 5 : 3,
+					isDefault: !hasDraftComplexity
+				});
+			}
 
-		if (criterion.id === 'complexidade_estimada') {
-			sources[0] = {
-				field: 'preliminaryComplexity',
-				weight: PRIMARY_SIGNAL_WEIGHT,
-				score: hasDraftComplexity ? 5 : 3,
-				isDefault: !hasDraftComplexity
-			};
-		}
+			return buildSuggestionSource(rule);
+		});
 
 		return buildSuggestionCriterion(criterion, sources);
 	});
