@@ -394,6 +394,7 @@ function dependenciesFor(key: PermissionKey): PermissionKey[] {
 	if (key === 'user:manage') return ['user:read', 'profile:read'];
 	if (key.endsWith(':manage')) return [key.replace(/:manage$/, ':read') as PermissionKey];
 	if (key === 'request:write') return ['request:read'];
+	if (key === 'request:sla_pause') return ['request:read'];
 	if (key === 'request:status_override') return ['request:status_change'];
 	if (key === 'pending_item:respond') return ['request:track'];
 	return [];

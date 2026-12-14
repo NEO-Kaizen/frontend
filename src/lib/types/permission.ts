@@ -6,6 +6,7 @@ export const PERMISSION_KEYS = [
 	'request:assign',
 	'request:status_change',
 	'request:status_override',
+	'request:sla_pause',
 	'queue:read',
 	'queue:export',
 	'reports:read',

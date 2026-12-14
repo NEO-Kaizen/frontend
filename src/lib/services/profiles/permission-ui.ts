@@ -39,6 +39,10 @@ export const PERMISSION_UI: Record<PermissionKey, PermissionUiEntry> = {
 		label: 'Alterar status fora do fluxo',
 		description: 'Mudar o status ignorando as restrições do fluxo operacional.'
 	},
+	'request:sla_pause': {
+		label: 'Pausar SLA da solicitação',
+		description: 'Pausar e retomar o cronômetro de SLA das solicitações sob custódia.'
+	},
 	'queue:read': {
 		label: 'Consultar a fila',
 		description: 'Ver as solicitações disponíveis na fila de atendimento.'
