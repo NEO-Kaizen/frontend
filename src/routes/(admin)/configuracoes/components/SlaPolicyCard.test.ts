@@ -10,7 +10,10 @@ if (!Element.prototype.animate) {
 	});
 }
 if (!Element.prototype.scrollIntoView) {
-	Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, value: () => {} });
+	Object.defineProperty(Element.prototype, 'scrollIntoView', {
+		configurable: true,
+		value: () => {}
+	});
 }
 
 import SlaPolicyCard from './SlaPolicyCard.svelte';
