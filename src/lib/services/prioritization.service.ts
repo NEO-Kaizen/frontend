@@ -8,6 +8,7 @@ import { toApiFailure } from '$lib/utils/api-error';
 import {
 	MAX_JUSTIFICATION_LENGTH,
 	MAX_NOTE,
+	MAX_PRELIMINARY_COMPLEXITY_LENGTH,
 	MIN_NOTE,
 	PRIORITIZATION_SIGNAL_FIELDS,
 	type CriterionNote,
@@ -20,8 +21,6 @@ import {
 	type PrioritizationSuggestionSource,
 	type SuggestPrioritizationRequest
 } from '$lib/types/prioritization';
-
-const MAX_PRELIMINARY_COMPLEXITY_LENGTH = 4000;
 
 // Contrato #321 (v1): exatamente 10 critérios × nota máxima 5.
 const EXPECTED_MAX_SCORE_V1 = 50;
@@ -207,7 +206,8 @@ export async function loadPrioritizationSuggestion(
 		return {
 			ok: false,
 			error: {
-				message: 'A complexidade preliminar excede o limite de 4.000 caracteres.'
+				message:
+					'A complexidade preliminar excede o limite de 4.000 caracteres. Encurte o texto na aba Triagem e tente novamente.'
 			}
 		};
 	}

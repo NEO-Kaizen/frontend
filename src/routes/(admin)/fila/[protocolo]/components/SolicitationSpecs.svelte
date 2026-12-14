@@ -376,13 +376,19 @@
 	let isCalculatorOpen = $state(false);
 	let isCalculatorMinimized = $state(false);
 	let calculatorPos = $state<{ x: number; y: number } | null>(null);
-	let triagePreliminaryComplexity = $state('');
+	// svelte-ignore state_referenced_locally
+	let triagePreliminaryComplexity = $state(solicitation.triage?.preliminaryComplexity ?? '');
+	let triageComplexityProtocol = '';
 
-	// Ao trocar de protocolo, não vaza o texto da Triagem anterior. A
-	// TriageSection também emite '' ao iniciar a carga (redundância barata).
+	// Ao trocar de protocolo, não vaza o texto da Triagem anterior: semeia com a
+	// complexidade salva no detalhe interno (cobre a Calculadora aberta via
+	// QuickAction antes de a Triagem montar); ao montar, a TriageSection passa
+	// a emitir o rascunho atual (servidor/sessão), que prevalece daí em diante.
 	$effect(() => {
-		void solicitation.protocol;
-		triagePreliminaryComplexity = '';
+		const protocol = solicitation.protocol;
+		if (protocol === triageComplexityProtocol) return;
+		triageComplexityProtocol = protocol;
+		triagePreliminaryComplexity = solicitation.triage?.preliminaryComplexity ?? '';
 	});
 
 	function handlePreliminaryComplexityChange(preliminaryComplexity: string): void {

@@ -7,6 +7,10 @@ export const MAX_NOTE: CriterionNote = 5;
 // o texto fixo completo da sugestão precisa caber.
 export const MAX_JUSTIFICATION_LENGTH = 1000;
 
+// Limite da complexidade preliminar: mesmo teto no campo da Triagem, na
+// validação do rascunho e no payload da sugestão (RF30) — fonte única.
+export const MAX_PRELIMINARY_COMPLEXITY_LENGTH = 4000;
+
 // Critério de priorização (tabela `criteria`).
 export interface PrioritizationCriterion {
 	id: string; // chave oficial snake_case (D-O1)
@@ -119,7 +123,7 @@ export interface PrioritizationSuggestion {
 // O rascunho só é enviado quando há complexidade preliminar preenchida.
 export interface SuggestPrioritizationRequest {
 	triageDraft?: {
-		preliminaryComplexity?: string;
+		preliminaryComplexity: string;
 	};
 }
 

@@ -4,6 +4,7 @@ import {
 	type TriageAssessment
 } from '$lib/types/triage';
 import type { PortalCategory, PortalStatus } from '$lib/types/portal-config';
+import { MAX_PRELIMINARY_COMPLEXITY_LENGTH } from '$lib/types/prioritization';
 import { isTriageExitStatus } from '$lib/utils/status';
 
 function trim(value: string): string {
@@ -144,8 +145,9 @@ export function validateTriageDraft(
 	if (trim(draft.adherentJustification).length > 1000) {
 		errors['adherentJustification'] = 'Limite de 1000 caracteres excedido.';
 	}
-	if (trim(draft.preliminaryComplexity).length > 4000) {
-		errors['preliminaryComplexity'] = 'Limite de 4000 caracteres excedido.';
+	if (trim(draft.preliminaryComplexity).length > MAX_PRELIMINARY_COMPLEXITY_LENGTH) {
+		errors['preliminaryComplexity'] =
+			`Limite de ${MAX_PRELIMINARY_COMPLEXITY_LENGTH} caracteres excedido.`;
 	}
 	if (trim(draft.perceivedRisks).length > 4000) {
 		errors['perceivedRisks'] = 'Limite de 4000 caracteres excedido.';

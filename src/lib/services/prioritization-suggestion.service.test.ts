@@ -65,7 +65,8 @@ describe('loadPrioritizationSuggestion', () => {
 		expect(result).toMatchObject({
 			ok: false,
 			error: {
-				message: 'A complexidade preliminar excede o limite de 4.000 caracteres.'
+				message:
+					'A complexidade preliminar excede o limite de 4.000 caracteres. Encurte o texto na aba Triagem e tente novamente.'
 			}
 		});
 	});
