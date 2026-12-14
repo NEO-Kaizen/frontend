@@ -16,7 +16,7 @@ export interface MappingServiceError {
 
 export type MappingResult<T> = { ok: true; data: T } | { ok: false; error: MappingServiceError };
 
-function emptyToNull(value: string): string | null {
+export function emptyToNull(value: string): string | null {
 	const trimmed = value.trim();
 	return trimmed === '' ? null : trimmed;
 }
@@ -32,7 +32,9 @@ export function datetimeLocalToIso(value: string): string | null {
 	return date.toISOString();
 }
 
-function normalizeParticipants(participants: MappingParticipant[]): MappingPayload['participants'] {
+export function normalizeParticipants(
+	participants: MappingParticipant[]
+): MappingPayload['participants'] {
 	return participants
 		.map((participant) => ({
 			...(participant.id ? { id: participant.id } : {}),

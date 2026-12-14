@@ -16,15 +16,20 @@
 		savePrioritizationFinal
 	} from '$lib/services/prioritization-draft.service';
 	import {
+		MAX_JUSTIFICATION_LENGTH,
 		MAX_NOTE,
 		type CriterionNote,
 		type CriterionNotes,
 		type PrioritizationCriterion,
 		type PrioritizationResult
 	} from '$lib/types/prioritization';
+	import PrioritizationSuggestionSection from './prioritization/PrioritizationSuggestionSection.svelte';
+	import { createPrioritizationSuggestionFlow } from './prioritization/prioritization-suggestion-flow.svelte';
 
 	interface Props {
 		protocol: string;
+		// Getter da Complexidade Preliminar da Triagem, lido no clique de sugerir.
+		getPreliminaryComplexity?: () => string | undefined;
 		// Notas já existentes da última avaliação (reavaliação); vêm do
 		// /requests/:protocol/internal via prop do componente pai.
 		initialNotes?: CriterionNotes;
@@ -46,6 +51,7 @@
 
 	let {
 		protocol,
+		getPreliminaryComplexity,
 		initialNotes = {},
 		existingResult = null,
 		embedded = false,
@@ -64,6 +70,31 @@
 	let missingCriterionIds = $state<string[]>([]);
 	let result = $state<PrioritizationResult | null>(null);
 	let justification = $state('');
+	let isJustificationFromSuggestion = $state(false);
+
+	const suggestionFlow = createPrioritizationSuggestionFlow({
+		getProtocol: () => protocol,
+		getPreliminaryComplexity: () => getPreliminaryComplexity?.(),
+		getCriteriaIds: () => criteria.map((criterion) => criterion.id),
+		onAccept: (accepted) => {
+			notes = { ...accepted.notes };
+			justification = accepted.justification;
+			isJustificationFromSuggestion = true;
+			// A sugestão aceita ainda não foi salva; o score só aparece após o PUT.
+			result = null;
+			missingCriterionIds = [];
+			toastState.add('Sugestão aplicada. Revise as notas e salve para confirmar.', 'success');
+		}
+	});
+	const suggestion = $derived(suggestionFlow.suggestion);
+	const suggestionError = $derived(suggestionFlow.error);
+	const suggestionAnnouncement = $derived(suggestionFlow.announcement);
+	const isSuggesting = $derived(suggestionFlow.isSuggesting);
+	const existingEvaluation = $derived({
+		notes,
+		justification,
+		hasSavedEvaluation: result !== null || existingResult !== null
+	});
 
 	const filledCount = $derived(
 		criteria.filter((criterion) => notes[criterion.id] !== undefined).length
@@ -77,6 +108,8 @@
 		loadError = '';
 		missingCriterionIds = [];
 		result = null;
+		suggestionFlow.reset();
+		isJustificationFromSuggestion = false;
 
 		const loaded = await loadPrioritizationCriteria();
 
@@ -89,6 +122,7 @@
 				notes = { ...draft.notes };
 				justification = draft.justification;
 				result = draft.result ?? null;
+				isJustificationFromSuggestion = draft.isJustificationFromSuggestion ?? false;
 			} else {
 				const final = loadPrioritizationFinal(protocol);
 				if (final) {
@@ -118,6 +152,7 @@
 		const snapshotNotes = $state.snapshot(notes) as CriterionNotes;
 		const snapshotJust = justification;
 		const snapshotResult = $state.snapshot(result) as PrioritizationResult | null;
+		const snapshotFromSuggestion = isJustificationFromSuggestion;
 		if (isLoading) return;
 		// Não persiste durante salvamento para evitar corrida (handleSubmit gerencia final)
 		if (isSaving) return;
@@ -132,7 +167,8 @@
 		savePrioritizationDraft(protocol, {
 			notes: snapshotNotes,
 			justification: snapshotJust,
-			result: snapshotResult
+			result: snapshotResult,
+			isJustificationFromSuggestion: snapshotFromSuggestion
 		});
 	});
 
@@ -142,6 +178,7 @@
 		notes = {};
 		result = null;
 		justification = '';
+		isJustificationFromSuggestion = false;
 		missingCriterionIds = [];
 		loadError = '';
 		isSaving = false;
@@ -181,12 +218,14 @@
 				// A justificativa é a nota de auditoria desta avaliação — recomeça
 				// vazia na próxima (o backend só devolve as notas, não o texto).
 				justification = '';
+				isJustificationFromSuggestion = false;
 				// Persiste final (com result) e limpa rascunho — sobrevive a reload e reabertura sem recalcular
 				clearPrioritizationDraft(protocol);
 				savePrioritizationFinal(protocol, {
 					notes: { ...(notes as CriterionNotes) },
 					justification: '',
-					result: submission.data
+					result: submission.data,
+					isJustificationFromSuggestion: false
 				});
 				onsave?.(submission.data, notes as CriterionNotes);
 				toastState.add(
@@ -253,6 +292,20 @@
 			</p>
 		{/if}
 
+		<PrioritizationSuggestionSection
+			{suggestion}
+			error={suggestionError}
+			{isSuggesting}
+			{isSaving}
+			{existingEvaluation}
+			onSuggest={suggestionFlow.suggest}
+			onAccept={suggestionFlow.accept}
+			onDiscard={suggestionFlow.discard}
+			onContinueManually={suggestionFlow.continueManually}
+		/>
+
+		<p class="sr-only" aria-live="polite" aria-atomic="true">{suggestionAnnouncement}</p>
+
 		<form onsubmit={handleSubmit} novalidate>
 			<div class="criteria-list">
 				{#each criteria as criterion (criterion.id)}
@@ -293,11 +346,14 @@
 
 			<div class="justification-field">
 				<Textarea
-					label="Justificativa (opcional)"
+					label={isJustificationFromSuggestion
+						? 'Justificativa da sugestão (somente leitura)'
+						: 'Justificativa (opcional)'}
 					placeholder="Registrada no histórico da avaliação"
 					rows={3}
-					maxlength={500}
+					maxlength={MAX_JUSTIFICATION_LENGTH}
 					disabled={isSaving}
+					readonly={isJustificationFromSuggestion}
 					bind:value={justification}
 				/>
 			</div>

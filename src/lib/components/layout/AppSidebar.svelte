@@ -7,7 +7,11 @@
 	import Icon from '$lib/components/Icon.svelte';
 	import NotificationBell from '$lib/components/NotificationBell.svelte';
 	import { can, getHomePath, has, hasAny } from '$lib/services/access.service';
-	import { PORTAL_ACCESS_KEYS, QUEUE_SEARCH_KEYS } from '$lib/types/permission';
+	import {
+		PORTAL_ACCESS_KEYS,
+		QUEUE_SEARCH_KEYS,
+		SLA_POLICY_ACCESS_KEYS
+	} from '$lib/types/permission';
 	import { searchRequests } from '$lib/services/request.service';
 	import { getThemeMode, toggleTheme } from '$lib/states/theme.svelte';
 	import { sessionIdleState } from '$lib/states/session-idle.svelte';
@@ -116,7 +120,7 @@
 			items.push({ name: 'Gerenciar Usuários', icon: 'manageUsers', href: USERS_PATH });
 		}
 
-		if (hasAny(PORTAL_ACCESS_KEYS, currentUser)) {
+		if (hasAny([...PORTAL_ACCESS_KEYS, ...SLA_POLICY_ACCESS_KEYS], currentUser)) {
 			items.push({ name: 'Configurações', icon: 'settings', href: SETTINGS_PATH });
 		}
 

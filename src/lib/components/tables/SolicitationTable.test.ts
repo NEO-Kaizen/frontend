@@ -1,16 +1,25 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
+import { createRawSnippet } from 'svelte';
 import SolicitationTable from './SolicitationTable.svelte';
 import type { PaginatedResponse, RequestSummary } from '$lib/types/request';
 
 vi.mock('$app/state', () => ({
 	page: {
-		data: { portalConfig: { statuses: [] } },
+		data: {
+			portalConfig: { statuses: [] }
+		},
 		url: new URL('http://localhost/')
 	}
 }));
 
-vi.mock('$app/navigation', () => ({ invalidateAll: vi.fn() }));
+const { goto } = vi.hoisted(() => ({ goto: vi.fn() }));
+
+vi.mock('$app/navigation', () => ({ invalidateAll: vi.fn(), goto }));
+
+vi.mock('$lib/utils/api-assets', () => ({
+	resolveApiAssetUrl: (url?: string | null) => url ?? null
+}));
 
 vi.mock('$app/paths', () => ({
 	resolve: (_route: string, params?: Record<string, string>) =>
@@ -25,7 +34,9 @@ const request: RequestSummary = {
 	priority: 'Média',
 	status: 'Em triagem',
 	assignee: null,
-	requesterName: 'Pessoa Fictícia'
+	requesterName: 'Pessoa Fictícia',
+	mappingAssignee: null,
+	requesterAvatarUrl: null
 };
 
 function pageOf(data: RequestSummary[]): PaginatedResponse<RequestSummary> {
@@ -121,10 +132,159 @@ describe('SolicitationTable — estados da busca', () => {
 			}
 		});
 
-		expect(screen.getByRole('link', { name: '#MAAT-8K3P-9X2M' })).toHaveAttribute(
-			'href',
-			'/protocolo/MAAT-8K3P-9X2M'
-		);
+		expect(
+			screen.getByRole('link', { name: /Processo fictício.*#MAAT-8K3P-9X2M/ })
+		).toHaveAttribute('href', '/protocolo/MAAT-8K3P-9X2M');
 		expect(screen.queryByText(/Carregando solicitações/)).not.toBeInTheDocument();
+	});
+});
+
+describe('SolicitationTable — layout das linhas', () => {
+	function renderRows(rows: RequestSummary[]) {
+		return render(SolicitationTable, {
+			props: {
+				page: 1,
+				result: { ok: true, data: pageOf(rows) },
+				isFetching: false,
+				onpagechange: vi.fn()
+			}
+		});
+	}
+
+	it('exibe as colunas na nova ordem, sem a coluna MAPEADOR', () => {
+		renderRows([request]);
+
+		const headers = screen.getAllByRole('columnheader').map((th) => th.textContent?.trim());
+		expect(headers).toEqual([
+			'Detalhes',
+			'DATA',
+			'SOLICITANTE',
+			'PROCESSO/PROTOCOLO',
+			'STATUS',
+			'RESPONSÁVEL',
+			'PRIORIDADE'
+		]);
+	});
+
+	it('mostra e oculta o mapeador pelo chevron sem abrir a solicitação', async () => {
+		goto.mockClear();
+		renderRows([{ ...request, mappingAssignee: 'Mapeador Fictício' }]);
+
+		const toggle = screen.getByRole('button', {
+			name: 'Ver mapeador da solicitação MAAT-8K3P-9X2M'
+		});
+		expect(toggle).toHaveAttribute('aria-expanded', 'false');
+		expect(screen.queryByText('Mapeador Fictício')).not.toBeInTheDocument();
+
+		await fireEvent.click(toggle);
+		expect(toggle).toHaveAttribute('aria-expanded', 'true');
+		expect(screen.getByText('Mapeador Fictício')).toBeInTheDocument();
+
+		await fireEvent.click(toggle);
+		expect(screen.queryByText('Mapeador Fictício')).not.toBeInTheDocument();
+		expect(goto).not.toHaveBeenCalled();
+	});
+
+	it('indica "Não atribuído" quando não há mapeador', async () => {
+		renderRows([request]);
+
+		await fireEvent.click(screen.getByRole('button', { name: /Ver mapeador/ }));
+		expect(screen.getByText('Não atribuído')).toBeInTheDocument();
+	});
+
+	it('abre a solicitação ao clicar em qualquer ponto da linha', async () => {
+		goto.mockClear();
+		renderRows([request]);
+
+		await fireEvent.click(screen.getByText('Em triagem'));
+		expect(goto).toHaveBeenCalledWith('/protocolo/MAAT-8K3P-9X2M');
+	});
+
+	it('abre a solicitação em nova aba com Ctrl/Cmd+clique, sem navegar pela SPA', async () => {
+		goto.mockClear();
+		const openSpy = vi.spyOn(window, 'open').mockReturnValue(null);
+		renderRows([request]);
+
+		await fireEvent.click(screen.getByText('Em triagem'), { ctrlKey: true });
+		expect(openSpy).toHaveBeenCalledWith('/protocolo/MAAT-8K3P-9X2M', '_blank', 'noopener');
+		expect(goto).not.toHaveBeenCalled();
+
+		openSpy.mockRestore();
+	});
+
+	it('não abre a solicitação ao clicar no preenchimento da célula de detalhes', async () => {
+		goto.mockClear();
+		const { container } = renderRows([request]);
+
+		const cell = container.querySelector('td.expand-col');
+		if (!cell) throw new Error('célula de detalhes ausente');
+		await fireEvent.click(cell);
+		expect(goto).not.toHaveBeenCalled();
+	});
+
+	it('exibe as iniciais do solicitante quando não há foto', () => {
+		renderRows([request]);
+
+		const avatar = screen.getByText('Pessoa Fictícia').closest('.solicitante');
+		expect(avatar?.querySelector('img')).toBeNull();
+		expect(avatar?.querySelector('.avatar')).toHaveTextContent('PF');
+	});
+
+	it('exibe a foto do solicitante quando disponível', () => {
+		renderRows([{ ...request, requesterAvatarUrl: '/uploads/avatars/foto.jpg' }]);
+
+		const row = screen.getByText('Pessoa Fictícia').closest('.solicitante');
+		expect(row?.querySelector('img')).toHaveAttribute('src', '/uploads/avatars/foto.jpg');
+	});
+});
+
+describe('SolicitationTable — coluna de ações (RF09)', () => {
+	// Mesma forma do snippet usado pelas páginas: uma ação por linha, recebendo
+	// a linha (`RequestSummary`) como parâmetro. O Svelte 5 entrega os
+	// parâmetros como getters (`Getters<Params>`), por isso `request()`.
+	const rowActions = createRawSnippet<[RequestSummary]>((request: () => RequestSummary) => ({
+		render: () => `<button>Ação ${request().protocol}</button>`
+	}));
+
+	function renderRowsWithActions(rows: RequestSummary[]) {
+		return render(SolicitationTable, {
+			props: {
+				page: 1,
+				result: { ok: true, data: pageOf(rows) },
+				isFetching: false,
+				rowActions,
+				onpagechange: vi.fn()
+			}
+		});
+	}
+
+	it('com rowActions: exibe a coluna AÇÕES e renderiza a ação por linha', () => {
+		renderRowsWithActions([request]);
+
+		expect(screen.getByRole('columnheader', { name: 'AÇÕES' })).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: `Ação ${request.protocol}` })).toBeInTheDocument();
+	});
+
+	it('não abre a solicitação ao clicar no preenchimento da célula de ações', async () => {
+		goto.mockClear();
+		const { container } = renderRowsWithActions([request]);
+
+		const cell = container.querySelector('td.actions-col');
+		if (!cell) throw new Error('célula de ações ausente');
+		await fireEvent.click(cell);
+		expect(goto).not.toHaveBeenCalled();
+	});
+
+	it('sem rowActions: não há coluna AÇÕES', () => {
+		render(SolicitationTable, {
+			props: {
+				page: 1,
+				result: { ok: true, data: pageOf([request]) },
+				isFetching: false,
+				onpagechange: vi.fn()
+			}
+		});
+
+		expect(screen.queryByRole('columnheader', { name: 'AÇÕES' })).not.toBeInTheDocument();
 	});
 });

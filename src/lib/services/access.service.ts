@@ -5,6 +5,7 @@ import type { SessionUser } from '$lib/types/auth';
 import {
 	OPERATIONAL_AREA_KEYS,
 	PORTAL_ACCESS_KEYS,
+	SLA_POLICY_ACCESS_KEYS,
 	type PermissionKey
 } from '$lib/types/permission';
 import { canAccessResponsible, has, hasAny } from '$lib/utils/permission-checks';
@@ -41,13 +42,14 @@ const HOME_REDIRECTS: readonly HomeRedirect[] = [
 	{ keys: ['reports:read'], route: '/(admin)/dashboard' },
 	{ keys: ['user:read', 'profile:read'], route: '/(admin)/usuarios' },
 	{ keys: ['audit:read'], route: '/(admin)/historico-de-logs' },
-	{ keys: PORTAL_ACCESS_KEYS, route: '/(admin)/configuracoes' },
+	{ keys: [...PORTAL_ACCESS_KEYS, ...SLA_POLICY_ACCESS_KEYS], route: '/(admin)/configuracoes' },
 	{ keys: ['request:track'], route: '/(public)/acompanhar' }
 ];
 
 export const ADMIN_AREA_KEYS: readonly PermissionKey[] = [
 	...OPERATIONAL_AREA_KEYS,
-	...PORTAL_ACCESS_KEYS
+	...PORTAL_ACCESS_KEYS,
+	...SLA_POLICY_ACCESS_KEYS
 ];
 
 export function isIgnoredReturnToRoute(pathname: string): boolean {

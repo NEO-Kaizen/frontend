@@ -88,8 +88,14 @@ function sanitizePermissions(raw: unknown): Permission[] {
 
 	for (const item of raw) {
 		if (!isRecord(item)) continue;
-		if (!isPermissionKey(item.key) || !isPermissionCustody(item.custody)) continue;
-		if (!isAllowedPermissionCustody(item.key, item.custody)) continue;
+		if (typeof item.key !== 'string' || !item.key || !isPermissionCustody(item.custody)) continue;
+		// Chave conhecida com vínculo incoerente é dado inválido e cai. Chave
+		// desconhecida (ex.: concedida por um backend mais novo que este
+		// frontend) é PRESERVADA: descartá-la quebra silenciosamente a
+		// contenção de autoridade da UI (#414). O backend é a autoridade final
+		// e revalida cada chave no servidor; o tipo `PermissionKey` aqui é só
+		// o catálogo conhecido pelo frontend.
+		if (isPermissionKey(item.key) && !isAllowedPermissionCustody(item.key, item.custody)) continue;
 
 		const signature = `${item.key}:${item.custody}`;
 		if (seen.has(signature)) continue;
