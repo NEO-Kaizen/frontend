@@ -18,7 +18,7 @@
 	} from '$lib/services/triage-draft.service';
 	import { triageExitOptions } from '$lib/utils/status';
 	import { YES_NO_OPTIONS } from '$lib/types/request';
-	import { MAX_PRELIMINARY_COMPLEXITY_LENGTH } from '$lib/types/prioritization';
+	import { MAX_PRELIMINARY_COMPLEXITY_LENGTH } from '$lib/types/triage';
 	import type { InternalRequestDetail } from '$lib/types/request';
 	import type { TriageAssessment } from '$lib/types/triage';
 	import {
@@ -162,9 +162,13 @@
 	});
 
 	// Expõe o rascunho atual da Complexidade Preliminar para a sugestão de
-	// prioridade. Um único efeito cobre digitação, carga inicial, cancelar e
-	// começar nova triagem; o pai guarda o valor sem devolvê-lo, sem loop.
+	// prioridade. O gate `triageLoaded` impede que o draft vazio inicial/reset
+	// sobrescreva a seed do pai antes do GET /triage resolver (mesmo cuidado do
+	// efeito de persistência acima); depois da carga, um único efeito cobre
+	// digitação, cancelar e começar nova triagem — o pai guarda o valor sem
+	// devolvê-lo, sem loop.
 	$effect(() => {
+		if (!triageLoaded) return;
 		onPreliminaryComplexityChange?.(draft.preliminaryComplexity);
 	});
 	let errors = $state<Record<string, string>>({});

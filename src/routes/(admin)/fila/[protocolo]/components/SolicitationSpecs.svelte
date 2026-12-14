@@ -19,6 +19,7 @@
 	import { SvelteMap } from 'svelte/reactivity';
 	import { buildFieldLookup } from '$lib/pendency/field-catalog';
 	import { can, has } from '$lib/services/access.service';
+	import { loadDraftFromSession } from '$lib/services/triage-draft.service';
 	import { canAccessCurrentResponsible, canAccessResponsible } from '$lib/utils/permission-checks';
 	import FieldPendencyModal from './pendency/FieldPendencyModal.svelte';
 	import PendencyRequestModal from './pendency/PendencyRequestModal.svelte';
@@ -376,19 +377,29 @@
 	let isCalculatorOpen = $state(false);
 	let isCalculatorMinimized = $state(false);
 	let calculatorPos = $state<{ x: number; y: number } | null>(null);
-	// svelte-ignore state_referenced_locally
-	let triagePreliminaryComplexity = $state(solicitation.triage?.preliminaryComplexity ?? '');
-	let triageComplexityProtocol = '';
+	function seededPreliminaryComplexity(protocol: string): string {
+		// Rascunho de sessão (edição não salva) tem precedência sobre o detalhe
+		// interno — mesma precedência de applyDraftPrecedence na TriageSection.
+		return (
+			loadDraftFromSession(protocol)?.preliminaryComplexity ??
+			solicitation.triage?.preliminaryComplexity ??
+			''
+		);
+	}
 
-	// Ao trocar de protocolo, não vaza o texto da Triagem anterior: semeia com a
-	// complexidade salva no detalhe interno (cobre a Calculadora aberta via
-	// QuickAction antes de a Triagem montar); ao montar, a TriageSection passa
-	// a emitir o rascunho atual (servidor/sessão), que prevalece daí em diante.
+	// svelte-ignore state_referenced_locally
+	let triagePreliminaryComplexity = $state(seededPreliminaryComplexity(solicitation.protocol));
+	let lastSeededComplexityProtocol = '';
+
+	// Ao trocar de protocolo, não vaza o texto da Triagem anterior: semeia com o
+	// rascunho atual (sessão ou detalhe salvo), cobrindo a Calculadora aberta via
+	// QuickAction antes de a Triagem montar — ao montar, a TriageSection emite o
+	// rascunho carregado e esse valor prevalece daí em diante.
 	$effect(() => {
 		const protocol = solicitation.protocol;
-		if (protocol === triageComplexityProtocol) return;
-		triageComplexityProtocol = protocol;
-		triagePreliminaryComplexity = solicitation.triage?.preliminaryComplexity ?? '';
+		if (protocol === lastSeededComplexityProtocol) return;
+		lastSeededComplexityProtocol = protocol;
+		triagePreliminaryComplexity = seededPreliminaryComplexity(protocol);
 	});
 
 	function handlePreliminaryComplexityChange(preliminaryComplexity: string): void {

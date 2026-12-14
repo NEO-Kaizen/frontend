@@ -1,10 +1,10 @@
 import {
 	createEmptyTriageAssessment,
+	MAX_PRELIMINARY_COMPLEXITY_LENGTH,
 	type CreateTriagePayload,
 	type TriageAssessment
 } from '$lib/types/triage';
 import type { PortalCategory, PortalStatus } from '$lib/types/portal-config';
-import { MAX_PRELIMINARY_COMPLEXITY_LENGTH } from '$lib/types/prioritization';
 import { isTriageExitStatus } from '$lib/utils/status';
 
 function trim(value: string): string {

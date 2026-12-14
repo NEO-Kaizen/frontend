@@ -5,10 +5,10 @@ import {
 } from '$lib/api/prioritization.api';
 import { ApiError, type Result } from '$lib/types/result';
 import { toApiFailure } from '$lib/utils/api-error';
+import { MAX_PRELIMINARY_COMPLEXITY_LENGTH } from '$lib/types/triage';
 import {
 	MAX_JUSTIFICATION_LENGTH,
 	MAX_NOTE,
-	MAX_PRELIMINARY_COMPLEXITY_LENGTH,
 	MIN_NOTE,
 	PRIORITIZATION_SIGNAL_FIELDS,
 	type CriterionNote,
@@ -206,8 +206,7 @@ export async function loadPrioritizationSuggestion(
 		return {
 			ok: false,
 			error: {
-				message:
-					'A complexidade preliminar excede o limite de 4.000 caracteres. Encurte o texto na aba Triagem e tente novamente.'
+				message: `A complexidade preliminar excede o limite de ${MAX_PRELIMINARY_COMPLEXITY_LENGTH.toLocaleString('pt-BR')} caracteres. Encurte o texto na aba Triagem e tente novamente.`
 			}
 		};
 	}
