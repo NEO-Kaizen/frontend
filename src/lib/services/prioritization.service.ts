@@ -6,6 +6,7 @@ import {
 import { ApiError, type Result } from '$lib/types/result';
 import { toApiFailure } from '$lib/utils/api-error';
 import {
+	MAX_JUSTIFICATION_LENGTH,
 	MAX_NOTE,
 	MIN_NOTE,
 	PRIORITIZATION_SIGNAL_FIELDS,
@@ -21,6 +22,9 @@ import {
 } from '$lib/types/prioritization';
 
 const MAX_PRELIMINARY_COMPLEXITY_LENGTH = 4000;
+
+// Contrato #321 (v1): exatamente 10 critérios × nota máxima 5.
+const EXPECTED_MAX_SCORE_V1 = 50;
 
 type SavePrioritizationError = {
 	status?: number;
@@ -98,6 +102,14 @@ function isFiniteNumber(value: unknown): value is number {
 	return typeof value === 'number' && Number.isFinite(value);
 }
 
+function isNonBlankString(value: unknown): value is string {
+	return typeof value === 'string' && value.trim().length > 0;
+}
+
+function isNonNegativeFiniteNumber(value: unknown): value is number {
+	return isFiniteNumber(value) && value >= 0;
+}
+
 function isSuggestionNote(value: unknown): value is CriterionNote {
 	return (
 		typeof value === 'number' && Number.isInteger(value) && value >= MIN_NOTE && value <= MAX_NOTE
@@ -114,7 +126,7 @@ function isSuggestionSource(value: unknown): value is PrioritizationSuggestionSo
 	return (
 		isRecord(value) &&
 		isSignalField(value.field) &&
-		isFiniteNumber(value.weight) &&
+		isNonNegativeFiniteNumber(value.weight) &&
 		isSuggestionNote(value.score) &&
 		typeof value.isDefault === 'boolean'
 	);
@@ -123,12 +135,13 @@ function isSuggestionSource(value: unknown): value is PrioritizationSuggestionSo
 function isSuggestionCriterion(value: unknown): value is PrioritizationSuggestionCriterion {
 	return (
 		isRecord(value) &&
-		typeof value.id === 'string' &&
-		typeof value.name === 'string' &&
-		isFiniteNumber(value.weight) &&
+		isNonBlankString(value.id) &&
+		isNonBlankString(value.name) &&
+		isNonNegativeFiniteNumber(value.weight) &&
 		isSuggestionNote(value.note) &&
 		typeof value.isDefault === 'boolean' &&
 		Array.isArray(value.sources) &&
+		value.sources.length >= 1 &&
 		value.sources.every(isSuggestionSource)
 	);
 }
@@ -137,7 +150,8 @@ function isPrioritizationSuggestion(value: unknown): value is PrioritizationSugg
 	if (!isRecord(value) || !isRecord(value.notes)) return false;
 	if (!Object.values(value.notes).every(isSuggestionNote)) return false;
 	if (!isFiniteNumber(value.score) || !isFiniteNumber(value.maxScore)) return false;
-	if (value.maxScore <= 0 || value.score < 0 || value.score > value.maxScore) return false;
+	if (value.maxScore !== EXPECTED_MAX_SCORE_V1) return false;
+	if (value.score < 0 || value.score > value.maxScore) return false;
 	if (
 		value.classification !== 'Baixa' &&
 		value.classification !== 'Média' &&
@@ -146,15 +160,34 @@ function isPrioritizationSuggestion(value: unknown): value is PrioritizationSugg
 	) {
 		return false;
 	}
-	if (typeof value.justification !== 'string' || typeof value.rulesVersion !== 'string') {
+	if (
+		typeof value.justification !== 'string' ||
+		value.justification.length > MAX_JUSTIFICATION_LENGTH ||
+		!isNonBlankString(value.rulesVersion)
+	) {
 		return false;
 	}
 	if (!Array.isArray(value.criteria) || value.criteria.length === 0) return false;
 
-	const notes = value.notes;
+	const criteria: PrioritizationSuggestionCriterion[] = [];
 	for (const criterion of value.criteria) {
 		if (!isSuggestionCriterion(criterion)) return false;
-		if (!isSuggestionNote(notes[criterion.id])) return false;
+		criteria.push(criterion);
+	}
+
+	const notes = value.notes;
+	const criterionIds = criteria.map((criterion) => criterion.id);
+	const criterionIdSet = new Set(criterionIds);
+
+	// Sem ids duplicados e com correspondência exata notes × criteria:
+	// nenhuma chave extra, nenhuma faltante.
+	if (criterionIdSet.size !== criterionIds.length) return false;
+	if (Object.keys(notes).length !== criterionIdSet.size) return false;
+	if (Object.keys(notes).some((id) => !criterionIdSet.has(id))) return false;
+
+	// A nota exibida por critério precisa ser a nota aplicada ao aceitar.
+	for (const criterion of criteria) {
+		if (criterion.note !== notes[criterion.id]) return false;
 	}
 
 	return true;
@@ -187,11 +220,7 @@ export async function loadPrioritizationSuggestion(
 		const data: unknown = await suggestPrioritization(protocol, payload);
 		const suggestion = isRecord(data) ? data.suggestion : undefined;
 
-		if (
-			!isRecord(data) ||
-			typeof data.protocol !== 'string' ||
-			!isPrioritizationSuggestion(suggestion)
-		) {
+		if (!isRecord(data) || data.protocol !== protocol || !isPrioritizationSuggestion(suggestion)) {
 			return {
 				ok: false,
 				error: {

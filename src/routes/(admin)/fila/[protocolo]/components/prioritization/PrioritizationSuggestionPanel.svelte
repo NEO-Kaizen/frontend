@@ -9,11 +9,15 @@
 		PrioritizationSuggestion
 	} from '$lib/types/prioritization';
 
+	interface ExistingEvaluation {
+		notes: CriterionNotes;
+		justification: string;
+		hasSavedEvaluation: boolean;
+	}
+
 	interface Props {
 		suggestion: PrioritizationSuggestion;
-		existingNotes?: CriterionNotes;
-		existingJustification?: string;
-		hasExistingEvaluation?: boolean;
+		existingEvaluation?: ExistingEvaluation;
 		isSaving?: boolean;
 		onAccept: () => void;
 		onDiscard: () => void;
@@ -21,9 +25,7 @@
 
 	let {
 		suggestion,
-		existingNotes = {},
-		existingJustification = '',
-		hasExistingEvaluation = false,
+		existingEvaluation = { notes: {}, justification: '', hasSavedEvaluation: false },
 		isSaving = false,
 		onAccept,
 		onDiscard
@@ -57,10 +59,10 @@
 	let isConfirmOpen = $state(false);
 
 	const hasExistingNotes = $derived(
-		Object.values(existingNotes).some((note) => note !== undefined)
+		Object.values(existingEvaluation.notes).some((note) => note !== undefined)
 	);
-	const hasExistingSavedNotes = $derived(hasExistingNotes || hasExistingEvaluation);
-	const hasExistingJustification = $derived(existingJustification.trim().length > 0);
+	const hasExistingSavedNotes = $derived(hasExistingNotes || existingEvaluation.hasSavedEvaluation);
+	const hasExistingJustification = $derived(existingEvaluation.justification.trim().length > 0);
 	const hasExistingContent = $derived(hasExistingSavedNotes || hasExistingJustification);
 	const confirmDialog = $derived.by(() => {
 		if (hasExistingSavedNotes && hasExistingJustification) {
@@ -93,10 +95,6 @@
 		panelEl?.focus();
 	});
 
-	function sourceLabel(field: PrioritizationSignalField): string {
-		return SOURCE_LABELS[field];
-	}
-
 	function handleAcceptClick() {
 		if (hasExistingContent) {
 			isConfirmOpen = true;
@@ -114,6 +112,10 @@
 		tick().then(() => panelEl?.focus());
 	}
 </script>
+
+{#snippet defaultBadge()}
+	<span class="default-badge">Padrão</span>
+{/snippet}
 
 <section bind:this={panelEl} class="suggestion-panel" tabindex="-1" aria-labelledby={titleId}>
 	<header class="suggestion-header">
@@ -152,13 +154,13 @@
 					<span class="criterion-name">{criterion.name}</span>
 					<span class="note-badge">Nota {criterion.note}</span>
 					{#if criterion.isDefault}
-						<span class="default-badge">Padrão</span>
+						{@render defaultBadge()}
 					{/if}
 				</li>
 			{/each}
 		</ul>
 		<p class="default-legend">
-			<span class="default-badge">Padrão</span>
+			{@render defaultBadge()}
 			Sem sinal de evidência; nota neutra 3.
 		</p>
 	</div>
@@ -172,11 +174,11 @@
 					<ul class="source-list">
 						{#each criterion.sources as source (source.field)}
 							<li class="source-row">
-								<span class="source-label">{sourceLabel(source.field)}</span>
+								<span class="source-label">{SOURCE_LABELS[source.field]}</span>
 								<span class="source-detail">peso {source.weight}</span>
 								<span class="source-detail">sinal {source.score}</span>
 								{#if source.isDefault}
-									<span class="default-badge">Padrão</span>
+									{@render defaultBadge()}
 								{/if}
 							</li>
 						{/each}
@@ -185,7 +187,7 @@
 			{/each}
 		</ul>
 		<p class="default-legend">
-			<span class="default-badge">Padrão</span>
+			{@render defaultBadge()}
 			Sinal ausente; sinal neutro 3.
 		</p>
 	</div>

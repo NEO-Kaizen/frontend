@@ -15,9 +15,11 @@ function renderPanel(
 	render(PrioritizationSuggestionPanel, {
 		props: {
 			suggestion: PRIORITIZATION_SUGGESTION_FIXTURE,
-			existingNotes,
-			existingJustification,
-			hasExistingEvaluation,
+			existingEvaluation: {
+				notes: existingNotes,
+				justification: existingJustification,
+				hasSavedEvaluation: hasExistingEvaluation
+			},
 			onAccept,
 			onDiscard
 		}
@@ -134,7 +136,7 @@ describe('PrioritizationSuggestionPanel', () => {
 		render(PrioritizationSuggestionPanel, {
 			props: {
 				suggestion: PRIORITIZATION_SUGGESTION_FIXTURE,
-				existingNotes: {},
+				existingEvaluation: { notes: {}, justification: '', hasSavedEvaluation: false },
 				isSaving: true,
 				onAccept: vi.fn(),
 				onDiscard: vi.fn()

@@ -375,9 +375,11 @@
 		{#if suggestion}
 			<PrioritizationSuggestionPanel
 				{suggestion}
-				existingNotes={notes}
-				existingJustification={justification}
-				hasExistingEvaluation={result !== null || existingResult !== null}
+				existingEvaluation={{
+					notes,
+					justification,
+					hasSavedEvaluation: result !== null || existingResult !== null
+				}}
 				{isSaving}
 				onAccept={handleAcceptSuggestion}
 				onDiscard={handleDiscardSuggestion}

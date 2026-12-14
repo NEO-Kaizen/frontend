@@ -1,7 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PRIORITIZATION_SUGGESTION_FIXTURE } from '$lib/mocks/prioritization-suggestion.fixture.mock';
 import { ApiError } from '$lib/types/result';
-import type { SuggestPrioritizationResponse } from '$lib/types/prioritization';
+import {
+	MAX_JUSTIFICATION_LENGTH,
+	type PrioritizationSuggestion,
+	type SuggestPrioritizationResponse
+} from '$lib/types/prioritization';
 
 const api = vi.hoisted(() => ({
 	getPrioritizationCriteria: vi.fn(),
@@ -15,6 +19,16 @@ import { loadPrioritizationSuggestion } from './prioritization.service';
 
 function response(protocol = 'PRT-2026-ABCD-0001'): SuggestPrioritizationResponse {
 	return { protocol, suggestion: PRIORITIZATION_SUGGESTION_FIXTURE };
+}
+
+const INVALID_SUGGESTION = {
+	ok: false,
+	error: { message: 'A sugestão de prioridade retornou dados inválidos.' }
+};
+
+async function loadWithSuggestion(suggestion: unknown) {
+	api.suggestPrioritization.mockResolvedValue({ protocol: 'PRT-2026-ABCD-0001', suggestion });
+	return loadPrioritizationSuggestion('PRT-2026-ABCD-0001');
 }
 
 describe('loadPrioritizationSuggestion', () => {
@@ -136,5 +150,132 @@ describe('loadPrioritizationSuggestion', () => {
 			ok: false,
 			error: { message: 'A sugestão de prioridade retornou dados inválidos.' }
 		});
+	});
+
+	it('aceita a fixture válida', async () => {
+		const suggestion = structuredClone(PRIORITIZATION_SUGGESTION_FIXTURE);
+
+		const result = await loadWithSuggestion(suggestion);
+
+		expect(result).toEqual({ ok: true, data: PRIORITIZATION_SUGGESTION_FIXTURE });
+	});
+
+	it('recusa justificativa acima de 1.000 caracteres', async () => {
+		const suggestion = structuredClone(PRIORITIZATION_SUGGESTION_FIXTURE);
+		suggestion.justification = 'a'.repeat(MAX_JUSTIFICATION_LENGTH + 1);
+
+		const result = await loadWithSuggestion(suggestion);
+
+		expect(result).toEqual(INVALID_SUGGESTION);
+	});
+
+	it('aceita justificativa exatamente no limite de 1.000 caracteres', async () => {
+		const suggestion = structuredClone(PRIORITIZATION_SUGGESTION_FIXTURE);
+		suggestion.justification = 'a'.repeat(MAX_JUSTIFICATION_LENGTH);
+
+		const result = await loadWithSuggestion(suggestion);
+
+		expect(result.ok).toBe(true);
+	});
+
+	it('recusa chave extra em notes', async () => {
+		const suggestion: PrioritizationSuggestion = structuredClone(PRIORITIZATION_SUGGESTION_FIXTURE);
+		suggestion.notes.criterio_extra = 3;
+
+		const result = await loadWithSuggestion(suggestion);
+
+		expect(result).toEqual(INVALID_SUGGESTION);
+	});
+
+	it('recusa nota divergente entre criterion.note e notes[id]', async () => {
+		const suggestion: PrioritizationSuggestion = structuredClone(PRIORITIZATION_SUGGESTION_FIXTURE);
+		suggestion.criteria[0].note = 5;
+
+		const result = await loadWithSuggestion(suggestion);
+
+		expect(result).toEqual(INVALID_SUGGESTION);
+	});
+
+	it('recusa critério duplicado', async () => {
+		const suggestion = structuredClone(PRIORITIZATION_SUGGESTION_FIXTURE);
+		suggestion.criteria.push(structuredClone(suggestion.criteria[0]));
+
+		const result = await loadWithSuggestion(suggestion);
+
+		expect(result).toEqual(INVALID_SUGGESTION);
+	});
+
+	it('recusa critério sem sources', async () => {
+		const suggestion = structuredClone(PRIORITIZATION_SUGGESTION_FIXTURE);
+		suggestion.criteria[0].sources = [];
+
+		const result = await loadWithSuggestion(suggestion);
+
+		expect(result).toEqual(INVALID_SUGGESTION);
+	});
+
+	it('recusa maxScore diferente de 50', async () => {
+		const suggestion = structuredClone(PRIORITIZATION_SUGGESTION_FIXTURE);
+		suggestion.maxScore = 40;
+
+		const result = await loadWithSuggestion(suggestion);
+
+		expect(result).toEqual(INVALID_SUGGESTION);
+	});
+
+	it('recusa peso negativo no critério', async () => {
+		const suggestion = structuredClone(PRIORITIZATION_SUGGESTION_FIXTURE);
+		suggestion.criteria[0].weight = -1;
+
+		const result = await loadWithSuggestion(suggestion);
+
+		expect(result).toEqual(INVALID_SUGGESTION);
+	});
+
+	it('recusa peso negativo na source', async () => {
+		const suggestion = structuredClone(PRIORITIZATION_SUGGESTION_FIXTURE);
+		suggestion.criteria[0].sources[0].weight = -1;
+
+		const result = await loadWithSuggestion(suggestion);
+
+		expect(result).toEqual(INVALID_SUGGESTION);
+	});
+
+	it('recusa id de critério vazio ou só com espaços', async () => {
+		const suggestion = structuredClone(PRIORITIZATION_SUGGESTION_FIXTURE);
+		suggestion.criteria[0].id = '   ';
+
+		const result = await loadWithSuggestion(suggestion);
+
+		expect(result).toEqual(INVALID_SUGGESTION);
+	});
+
+	it('recusa nome de critério vazio ou só com espaços', async () => {
+		const suggestion = structuredClone(PRIORITIZATION_SUGGESTION_FIXTURE);
+		suggestion.criteria[0].name = '   ';
+
+		const result = await loadWithSuggestion(suggestion);
+
+		expect(result).toEqual(INVALID_SUGGESTION);
+	});
+
+	it('recusa rulesVersion vazia ou só com espaços', async () => {
+		const suggestion = structuredClone(PRIORITIZATION_SUGGESTION_FIXTURE);
+		suggestion.rulesVersion = '   ';
+
+		const result = await loadWithSuggestion(suggestion);
+
+		expect(result).toEqual(INVALID_SUGGESTION);
+	});
+
+	it('recusa envelope com protocol divergente do solicitado', async () => {
+		api.suggestPrioritization.mockResolvedValue({
+			protocol: 'PRT-2026-OUTRO-0002',
+			suggestion: structuredClone(PRIORITIZATION_SUGGESTION_FIXTURE)
+		});
+
+		const result = await loadPrioritizationSuggestion('PRT-2026-ABCD-0001');
+
+		expect(result).toEqual(INVALID_SUGGESTION);
 	});
 });
