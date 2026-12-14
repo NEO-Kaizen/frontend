@@ -1,10 +1,8 @@
 <script lang="ts">
-	import AttachmentList from '$lib/components/AttachmentList.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import { downloadConversationAttachment } from '$lib/services/conversation.service';
 	import { toastState } from '$lib/states/toast.svelte';
-	import type { AttachmentListItem } from '$lib/types/attachment';
 	import {
 		ALLOWED_FILE_EXTENSIONS,
 		CATEGORY_OPTIONS,
@@ -14,7 +12,6 @@
 		MAX_FILE_SIZE,
 		REQUEST_TYPE_OPTIONS
 	} from '$lib/types/request';
-	import { toAttachmentListItem } from '$lib/utils/attachment-item';
 	import type {
 		PublicRequestDetails,
 		RequesterAttachment,
@@ -98,10 +95,6 @@
 	// RF09: o backend devolve `downloadUrl` relativo à API (`/requests/...`); a
 	// visualização inline e o prefixo da API ficam em `utils/attachment-url.ts`
 	// (prefixo resolvido por `utils/api-assets.ts`).
-	function toAttachmentItem(attachment: RequesterAttachment): AttachmentListItem {
-		return toAttachmentListItem(attachment, attachment.id);
-	}
-
 	function formatBytes(bytes: number): string {
 		if (bytes < 1024) return `${bytes} B`;
 		if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
