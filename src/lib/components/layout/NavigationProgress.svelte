@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { navigating } from '$app/state';
+	import { m } from '$lib/paraglide/messages.js';
 
 	const DISPLAY_DELAY_MS = 180;
 
@@ -20,11 +21,15 @@
 </script>
 
 <span class="sr-only" role="status" aria-live="polite" aria-atomic="true">
-	{isVisible ? 'Carregando página…' : ''}
+	{isVisible ? m['layout.navigation.loading']() : ''}
 </span>
 
 {#if isVisible}
-	<div class="navigation-progress" role="progressbar" aria-label="Carregando página">
+	<div
+		class="navigation-progress"
+		role="progressbar"
+		aria-label={m['layout.navigation.loadingLabel']()}
+	>
 		<span class="navigation-progress__indicator"></span>
 	</div>
 {/if}

@@ -4,6 +4,7 @@
 	import { page } from '$app/state';
 	import AssetImage from '$lib/components/AssetImage.svelte';
 	import Icon from '$lib/components/Icon.svelte';
+	import { m } from '$lib/paraglide/messages.js';
 	import { getHomePath, has, hasAny } from '$lib/services/access.service';
 	import { PORTAL_ACCESS_KEYS } from '$lib/types/permission';
 	import { logout } from '$lib/services/auth.service';
@@ -50,35 +51,64 @@
 		const items: NavItem[] = [];
 
 		if (!currentUser) {
-			items.push({ name: 'Portal', icon: 'home', href: PUBLIC_HOME_PATH, exact: true });
+			items.push({
+				name: m['layout.sidebar.nav.portal'](),
+				icon: 'home',
+				href: PUBLIC_HOME_PATH,
+				exact: true
+			});
 		}
 
 		if (has('request:create', currentUser)) {
-			items.push({ name: 'Nova Solicitação', icon: 'addCircle', href: NEW_REQUEST_PATH });
+			items.push({
+				name: m['layout.sidebar.nav.newRequest'](),
+				icon: 'addCircle',
+				href: NEW_REQUEST_PATH
+			});
 		}
 
 		if (has('request:track', currentUser)) {
-			items.push({ name: 'Acompanhamento', icon: 'search', href: TRACKING_PATH });
+			items.push({
+				name: m['layout.sidebar.nav.tracking'](),
+				icon: 'search',
+				href: TRACKING_PATH
+			});
 		}
 
 		if (has('queue:read', currentUser)) {
-			items.push({ name: 'Fila Centralizada', icon: 'centralQueue', href: QUEUE_PATH });
+			items.push({
+				name: m['layout.sidebar.nav.queue'](),
+				icon: 'centralQueue',
+				href: QUEUE_PATH
+			});
 		}
 
 		if (has('reports:read', currentUser)) {
-			items.push({ name: 'Painel Gerencial', icon: 'queueChart', href: DASHBOARD_PATH });
+			items.push({
+				name: m['layout.sidebar.nav.dashboard'](),
+				icon: 'queueChart',
+				href: DASHBOARD_PATH
+			});
 		}
 
 		if (has('audit:read', currentUser)) {
-			items.push({ name: 'Histórico de Logs', icon: 'history', href: LOGS_PATH });
+			items.push({ name: m['layout.sidebar.nav.logs'](), icon: 'history', href: LOGS_PATH });
 		}
 
 		if (hasAny(['user:read', 'profile:read'], currentUser)) {
-			items.push({ name: 'Gerenciar Usuários', icon: 'manageUsers', href: USERS_PATH });
+			items.push({
+				name: m['layout.sidebar.nav.users'](),
+				icon: 'manageUsers',
+				href: USERS_PATH
+			});
 		}
 
 		if (hasAny(PORTAL_ACCESS_KEYS, currentUser)) {
-			items.push({ name: 'Configurações', icon: 'settings', href: SETTINGS_PATH });
+			items.push({
+				name: m['layout.sidebar.nav.settings'](),
+				icon: 'settings',
+				href: SETTINGS_PATH
+			});
 		}
 
 		return items;
@@ -112,7 +142,7 @@
 	class="sidebar"
 	class:open={isOpen}
 	class:collapsed
-	aria-label="Navegação principal"
+	aria-label={m['layout.sidebar.ariaLabel']()}
 >
 	<div class="sidebar__header">
 		<a class="sidebar__brand" href={homeHref} onclick={onClose}>
@@ -127,15 +157,17 @@
 				/>
 			</span>
 			<span class="sidebar__brand-text">
-				<span class="sidebar__brand-title">Portal {appConfig.platformName}</span>
-				<span class="sidebar__brand-subtitle">Suíte Administrativa</span>
+				<span class="sidebar__brand-title">
+					{m['layout.sidebar.portalTitle']({ platformName: appConfig.platformName })}
+				</span>
+				<span class="sidebar__brand-subtitle">{m['layout.sidebar.subtitle']()}</span>
 			</span>
 		</a>
 
 		<button
 			class="sidebar__collapse"
 			type="button"
-			aria-label={collapsed ? 'Expandir menu' : 'Recolher menu'}
+			aria-label={collapsed ? m['layout.sidebar.expand']() : m['layout.sidebar.collapse']()}
 			aria-controls="app-sidebar"
 			aria-expanded={!collapsed}
 			onclick={onToggleCollapse}
@@ -143,12 +175,17 @@
 			<Icon iconName={collapsed ? 'panelOpen' : 'panelClose'} iconSize="md" />
 		</button>
 
-		<button class="sidebar__close" type="button" aria-label="Fechar menu" onclick={onClose}>
+		<button
+			class="sidebar__close"
+			type="button"
+			aria-label={m['layout.sidebar.close']()}
+			onclick={onClose}
+		>
 			<Icon iconName="close" iconSize="md" />
 		</button>
 	</div>
 
-	<nav class="sidebar__nav" aria-label="Menu">
+	<nav class="sidebar__nav" aria-label={m['layout.sidebar.menuLabel']()}>
 		{#each navItems as item (item.name)}
 			{@const active = isItemActive(item, page.url.pathname)}
 			<a
@@ -171,21 +208,25 @@
 			<button
 				class="sidebar__item"
 				type="button"
-				title={collapsed ? 'Sair' : undefined}
-				aria-label="Sair"
+				title={collapsed ? m['layout.sidebar.logout']() : undefined}
+				aria-label={m['layout.sidebar.logout']()}
 				disabled={isLoggingOut}
 				aria-busy={isLoggingOut}
 				onclick={handleLogout}
 			>
 				<Icon iconName="logout" iconSize="md" />
-				<span class="sidebar__item-label">Sair</span>
+				<span class="sidebar__item-label">{m['layout.sidebar.logout']()}</span>
 			</button>
 		</div>
 	{/if}
 </aside>
 
 {#if isOpen}
-	<button class="sidebar__backdrop" type="button" aria-label="Fechar menu" onclick={onClose}
+	<button
+		class="sidebar__backdrop"
+		type="button"
+		aria-label={m['layout.sidebar.close']()}
+		onclick={onClose}
 	></button>
 {/if}
 

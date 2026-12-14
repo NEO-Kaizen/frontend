@@ -1,12 +1,22 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import AppTopBar from './AppTopBar.svelte';
+import { overwriteGetLocale } from '$lib/paraglide/runtime.js';
 import type { SessionUser } from '$lib/types/auth';
+
+// Fixa o idioma padrão do produto nos testes, independente do navigator.language
+// do ambiente (jsdom usa en-US por padrão).
+overwriteGetLocale(() => 'pt-BR');
+
+afterEach(() => {
+	overwriteGetLocale(() => 'pt-BR');
+});
 
 const mocks = vi.hoisted(() => ({
 	page: {
 		data: {
 			user: null as SessionUser | null,
+			locale: 'pt-BR' as 'pt-BR' | 'en-US',
 			portalConfig: {
 				platformName: 'MAAT fictício',
 				statuses: [],
@@ -94,9 +104,11 @@ function renderTopBar(
 	canSearchQueue = false,
 	canTrack = false,
 	pathname = '/acompanhar',
-	homePath?: string
+	homePath?: string,
+	locale: 'pt-BR' | 'en-US' = 'pt-BR'
 ) {
 	mocks.page.data.user = user;
+	mocks.page.data.locale = locale;
 	mocks.page.url = new URL(pathname, 'http://localhost');
 	mocks.hasAny.mockReturnValue(canSearchQueue);
 	mocks.can.mockReturnValue(canTrack);
@@ -126,6 +138,29 @@ describe('AppTopBar — identidade do Perfil', () => {
 		renderTopBar(visualizador);
 
 		expect(screen.getByText('Visualizador')).toBeInTheDocument();
+	});
+
+	it('inclui o nome do usuário no aria-label do link de perfil', () => {
+		renderTopBar(analista, true);
+
+		expect(screen.getByRole('link', { name: 'Abrir perfil de Pessoa Fictícia' })).toHaveAttribute(
+			'href',
+			'/perfil'
+		);
+	});
+});
+
+describe('AppTopBar — idioma', () => {
+	it('renderiza os textos do layout em en-US quando o locale vem do SSR', () => {
+		overwriteGetLocale(() => 'en-US');
+		renderTopBar(analista, true, false, '/fila', '/fila', 'en-US');
+
+		expect(screen.getByRole('searchbox', { name: 'Search requests' })).toBeInTheDocument();
+		expect(screen.getByRole('link', { name: 'Open profile for Pessoa Fictícia' })).toHaveAttribute(
+			'href',
+			'/perfil'
+		);
+		expect(screen.getByRole('combobox', { name: 'Language' })).toHaveValue('en-US');
 	});
 });
 

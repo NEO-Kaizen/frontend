@@ -1,3 +1,4 @@
+import { paraglideVitePlugin } from '@inlang/paraglide-js';
 import adapter from '@sveltejs/adapter-node';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { loadEnv } from 'vite';
@@ -41,6 +42,9 @@ export default defineConfig(({ mode }) => {
 					// root-relative dentro do base, inclusive nas navegações client-side.
 					relative: false
 				}
+			}),
+			paraglideVitePlugin({
+				project: './project.inlang'
 			})
 		],
 		server: {

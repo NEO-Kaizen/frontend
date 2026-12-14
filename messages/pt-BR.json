@@ -1,0 +1,50 @@
+{
+	"$schema": "https://inlang.com/schema/inlang-message-format",
+	"layout": {
+		"sidebar": {
+			"ariaLabel": "Navegação principal",
+			"portalTitle": "Portal {platformName}",
+			"subtitle": "Suíte Administrativa",
+			"expand": "Expandir menu",
+			"collapse": "Recolher menu",
+			"close": "Fechar menu",
+			"menuLabel": "Menu",
+			"logout": "Sair",
+			"nav": {
+				"portal": "Portal",
+				"newRequest": "Nova Solicitação",
+				"tracking": "Acompanhamento",
+				"queue": "Fila Centralizada",
+				"dashboard": "Painel Gerencial",
+				"logs": "Histórico de Logs",
+				"users": "Gerenciar Usuários",
+				"settings": "Configurações"
+			}
+		},
+		"topbar": {
+			"openMenu": "Abrir menu",
+			"searchPlaceholder": "Buscar solicitações...",
+			"searchLabel": "Buscar solicitações",
+			"searchAction": "Buscar",
+			"searching": "Buscando…",
+			"searchRetry": "Tentar novamente",
+			"help": "Ajuda",
+			"helpSoon": "Ajuda (em breve)",
+			"themeLight": "Ativar tema claro",
+			"themeDark": "Ativar tema escuro",
+			"openProfile": "Abrir perfil de {name}",
+			"profile": "Meus dados",
+			"avatarAlt": "Foto de perfil de {name}",
+			"defaultAvatarAlt": "Imagem de perfil padrão",
+			"defaultUser": "usuário",
+			"access": "Acessar",
+			"language": "Idioma",
+			"languagePt": "Português (Brasil)",
+			"languageEn": "English (US)"
+		},
+		"navigation": {
+			"loading": "Carregando página…",
+			"loadingLabel": "Carregando página"
+		}
+	}
+}
