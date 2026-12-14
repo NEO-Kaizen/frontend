@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { PRIORITIZATION_SUGGESTION_FIXTURE } from '$lib/mocks/prioritization-suggestion.fixture.mock';
 import type { CriterionNotes } from '$lib/types/prioritization';
 import PrioritizationSuggestionPanel from './PrioritizationSuggestionPanel.svelte';
+import { clickSuggestionDialogButton } from './suggestion-test-utils';
 
 function renderPanel(
 	existingNotes: CriterionNotes = {},
@@ -37,7 +38,7 @@ describe('PrioritizationSuggestionPanel', () => {
 		expect(screen.getByText('Não vinculativa')).toBeInTheDocument();
 		expect(screen.getByText('35')).toBeInTheDocument();
 		expect(screen.getByText('Classificação: Alta')).toBeInTheDocument();
-		expect(screen.getByText('Nota 4')).toBeInTheDocument();
+		expect(screen.getAllByText('Nota 4').length).toBeGreaterThanOrEqual(1);
 		expect(screen.getAllByText('Padrão').length).toBeGreaterThanOrEqual(2);
 		expect(screen.getByText(/Sem sinal de evidência; nota neutra 3\./)).toBeInTheDocument();
 		expect(screen.getByText(/Sinal ausente; sinal neutro 3\./)).toBeInTheDocument();
@@ -61,11 +62,7 @@ describe('PrioritizationSuggestionPanel', () => {
 		await fireEvent.click(screen.getByRole('button', { name: 'Aceitar sugestão' }));
 		expect(onAccept).not.toHaveBeenCalled();
 
-		// O jsdom não implementa `showModal()`; o conteúdo do diálogo continua no
-		// DOM e o clique segue o fluxo real do componente.
-		const confirmButton = screen.getByText('Substituir notas').closest('button');
-		expect(confirmButton).not.toBeNull();
-		await fireEvent.click(confirmButton as HTMLButtonElement);
+		await clickSuggestionDialogButton('Substituir notas');
 
 		await waitFor(() => expect(onAccept).toHaveBeenCalledTimes(1));
 	});
@@ -77,9 +74,7 @@ describe('PrioritizationSuggestionPanel', () => {
 		expect(onAccept).not.toHaveBeenCalled();
 		expect(screen.getByText('Substituir notas existentes?')).toBeInTheDocument();
 
-		const confirmButton = screen.getByText('Substituir notas').closest('button');
-		expect(confirmButton).not.toBeNull();
-		await fireEvent.click(confirmButton as HTMLButtonElement);
+		await clickSuggestionDialogButton('Substituir notas');
 
 		await waitFor(() => expect(onAccept).toHaveBeenCalledTimes(1));
 	});
@@ -91,9 +86,7 @@ describe('PrioritizationSuggestionPanel', () => {
 		expect(onAccept).not.toHaveBeenCalled();
 		expect(screen.getByText('Substituir justificativa existente?')).toBeInTheDocument();
 
-		const confirmButton = screen.getByText('Substituir justificativa').closest('button');
-		expect(confirmButton).not.toBeNull();
-		await fireEvent.click(confirmButton as HTMLButtonElement);
+		await clickSuggestionDialogButton('Substituir justificativa');
 
 		await waitFor(() => expect(onAccept).toHaveBeenCalledTimes(1));
 	});
@@ -105,9 +98,7 @@ describe('PrioritizationSuggestionPanel', () => {
 		expect(onAccept).not.toHaveBeenCalled();
 		expect(screen.getByText('Substituir notas e justificativa existentes?')).toBeInTheDocument();
 
-		const confirmButton = screen.getByText('Substituir notas e justificativa').closest('button');
-		expect(confirmButton).not.toBeNull();
-		await fireEvent.click(confirmButton as HTMLButtonElement);
+		await clickSuggestionDialogButton('Substituir notas e justificativa');
 
 		await waitFor(() => expect(onAccept).toHaveBeenCalledTimes(1));
 	});
@@ -116,9 +107,7 @@ describe('PrioritizationSuggestionPanel', () => {
 		const { onAccept } = renderPanel({ impacto_operacional: 2 });
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Aceitar sugestão' }));
-		const cancelButton = screen.getByText('Cancelar').closest('button');
-		expect(cancelButton).not.toBeNull();
-		await fireEvent.click(cancelButton as HTMLButtonElement);
+		await clickSuggestionDialogButton('Cancelar');
 
 		expect(onAccept).not.toHaveBeenCalled();
 	});

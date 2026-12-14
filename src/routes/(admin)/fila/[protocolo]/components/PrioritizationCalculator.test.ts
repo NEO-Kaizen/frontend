@@ -6,6 +6,7 @@ import {
 } from '$lib/mocks/prioritization-suggestion.fixture.mock';
 import type { PrioritizationResult } from '$lib/types/prioritization';
 import PrioritizationCalculator from './PrioritizationCalculator.svelte';
+import { clickSuggestionDialogButton } from './prioritization/suggestion-test-utils';
 
 const service = vi.hoisted(() => ({
 	loadPrioritizationCriteria: vi.fn(),
@@ -29,6 +30,11 @@ vi.mock('$lib/states/toast.svelte', () => ({
 
 const savedResult: PrioritizationResult = { score: 20, maxScore: 50, level: 'Média' };
 
+// Subconjunto com 2 critérios (10 radios em vez de 50) para manter o custo de
+// renderização do jsdom baixo; o contrato de 10 critérios é coberto pelo
+// fixture compartilhado e pelo teste do service.
+const RENDERED_CRITERIA_FIXTURE = PRIORITIZATION_CRITERIA_FIXTURE.slice(0, 2);
+
 function renderCalculator(
 	initialNotes: Record<string, 1 | 2 | 3 | 4 | 5> = {},
 	preliminaryComplexity?: string
@@ -37,7 +43,8 @@ function renderCalculator(
 		props: {
 			protocol: 'PRT-2026-ABCD-0001',
 			initialNotes,
-			preliminaryComplexity
+			getPreliminaryComplexity:
+				preliminaryComplexity === undefined ? undefined : () => preliminaryComplexity
 		}
 	});
 }
@@ -53,7 +60,7 @@ describe('PrioritizationCalculator — sugestão de prioridade', () => {
 		vi.clearAllMocks();
 		service.loadPrioritizationCriteria.mockResolvedValue({
 			ok: true,
-			data: PRIORITIZATION_CRITERIA_FIXTURE
+			data: RENDERED_CRITERIA_FIXTURE
 		});
 		service.loadPrioritizationSuggestion.mockResolvedValue({
 			ok: true,
@@ -69,7 +76,8 @@ describe('PrioritizationCalculator — sugestão de prioridade', () => {
 
 		expect(service.loadPrioritizationSuggestion).toHaveBeenCalledWith(
 			'PRT-2026-ABCD-0001',
-			'Complexidade digitada na triagem.'
+			'Complexidade digitada na triagem.',
+			RENDERED_CRITERIA_FIXTURE.map((criterion) => criterion.id)
 		);
 	});
 
@@ -86,7 +94,7 @@ describe('PrioritizationCalculator — sugestão de prioridade', () => {
 		await waitFor(() =>
 			expect(service.submitPrioritization).toHaveBeenCalledWith(
 				'PRT-2026-ABCD-0001',
-				PRIORITIZATION_CRITERIA_FIXTURE,
+				RENDERED_CRITERIA_FIXTURE,
 				PRIORITIZATION_SUGGESTION_FIXTURE.notes,
 				PRIORITIZATION_SUGGESTION_FIXTURE.justification
 			)
@@ -130,9 +138,7 @@ describe('PrioritizationCalculator — sugestão de prioridade', () => {
 			screen.getByRole('radio', { name: 'Nota 4 para Impacto operacional' })
 		).not.toBeChecked();
 
-		const confirmButton = screen.getByText('Substituir notas').closest('button');
-		expect(confirmButton).not.toBeNull();
-		await fireEvent.click(confirmButton as HTMLButtonElement);
+		await clickSuggestionDialogButton('Substituir notas');
 
 		expect(screen.getByRole('radio', { name: 'Nota 4 para Impacto operacional' })).toBeChecked();
 	});
@@ -151,9 +157,7 @@ describe('PrioritizationCalculator — sugestão de prioridade', () => {
 		expect(screen.getByText('Substituir justificativa existente?')).toBeInTheDocument();
 		expect(screen.getByLabelText('Justificativa (opcional)')).toHaveValue('Justificativa manual');
 
-		const confirmButton = screen.getByText('Substituir justificativa').closest('button');
-		expect(confirmButton).not.toBeNull();
-		await fireEvent.click(confirmButton as HTMLButtonElement);
+		await clickSuggestionDialogButton('Substituir justificativa');
 
 		const justification = screen.getByLabelText('Justificativa da sugestão (somente leitura)');
 		expect(justification).toHaveValue(PRIORITIZATION_SUGGESTION_FIXTURE.justification);
@@ -241,9 +245,7 @@ describe('PrioritizationCalculator — sugestão de prioridade', () => {
 		await openSuggestion();
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Aceitar sugestão' }));
-		const confirmButton = screen.getByText('Substituir notas').closest('button');
-		expect(confirmButton).not.toBeNull();
-		await fireEvent.click(confirmButton as HTMLButtonElement);
+		await clickSuggestionDialogButton('Substituir notas');
 
 		expect(screen.getByText('SCORE TOTAL').parentElement).toHaveTextContent('—');
 	});

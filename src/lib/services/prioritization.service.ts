@@ -6,10 +6,12 @@ import {
 import { ApiError, type Result } from '$lib/types/result';
 import { toApiFailure } from '$lib/utils/api-error';
 import { MAX_PRELIMINARY_COMPLEXITY_LENGTH } from '$lib/types/triage';
+import { isRecord } from '$lib/utils/validations';
 import {
 	MAX_JUSTIFICATION_LENGTH,
 	MAX_NOTE,
 	MIN_NOTE,
+	isPrioritizationLevel,
 	PRIORITIZATION_SIGNAL_FIELDS,
 	type CriterionNote,
 	type CriterionNotes,
@@ -23,6 +25,7 @@ import {
 } from '$lib/types/prioritization';
 
 // Contrato #321 (v1): exatamente 10 critérios × nota máxima 5.
+const EXPECTED_CRITERIA_COUNT_V1 = 10;
 const EXPECTED_MAX_SCORE_V1 = 50;
 
 type SavePrioritizationError = {
@@ -93,10 +96,6 @@ function validateNotes(
 	return { ok: true };
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-	return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 function isFiniteNumber(value: unknown): value is number {
 	return typeof value === 'number' && Number.isFinite(value);
 }
@@ -145,20 +144,16 @@ function isSuggestionCriterion(value: unknown): value is PrioritizationSuggestio
 	);
 }
 
-function isPrioritizationSuggestion(value: unknown): value is PrioritizationSuggestion {
+function isPrioritizationSuggestion(
+	value: unknown,
+	expectedCriteriaIds?: readonly string[]
+): value is PrioritizationSuggestion {
 	if (!isRecord(value) || !isRecord(value.notes)) return false;
 	if (!Object.values(value.notes).every(isSuggestionNote)) return false;
 	if (!isFiniteNumber(value.score) || !isFiniteNumber(value.maxScore)) return false;
 	if (value.maxScore !== EXPECTED_MAX_SCORE_V1) return false;
 	if (value.score < 0 || value.score > value.maxScore) return false;
-	if (
-		value.classification !== 'Baixa' &&
-		value.classification !== 'Média' &&
-		value.classification !== 'Alta' &&
-		value.classification !== 'Crítica'
-	) {
-		return false;
-	}
+	if (!isPrioritizationLevel(value.classification)) return false;
 	if (
 		typeof value.justification !== 'string' ||
 		value.justification.length > MAX_JUSTIFICATION_LENGTH ||
@@ -166,7 +161,9 @@ function isPrioritizationSuggestion(value: unknown): value is PrioritizationSugg
 	) {
 		return false;
 	}
-	if (!Array.isArray(value.criteria) || value.criteria.length === 0) return false;
+	if (!Array.isArray(value.criteria) || value.criteria.length !== EXPECTED_CRITERIA_COUNT_V1) {
+		return false;
+	}
 
 	const criteria: PrioritizationSuggestionCriterion[] = [];
 	for (const criterion of value.criteria) {
@@ -178,11 +175,23 @@ function isPrioritizationSuggestion(value: unknown): value is PrioritizationSugg
 	const criterionIds = criteria.map((criterion) => criterion.id);
 	const criterionIdSet = new Set(criterionIds);
 
-	// Sem ids duplicados e com correspondência exata notes × criteria:
-	// nenhuma chave extra, nenhuma faltante.
-	if (criterionIdSet.size !== criterionIds.length) return false;
+	// Contrato v1: exatamente 10 critérios únicos e correspondência exata
+	// notes × criteria (nenhuma chave extra, nenhuma faltante).
+	if (criterionIdSet.size !== EXPECTED_CRITERIA_COUNT_V1) return false;
 	if (Object.keys(notes).length !== criterionIdSet.size) return false;
 	if (Object.keys(notes).some((id) => !criterionIdSet.has(id))) return false;
+
+	// Quando os critérios ativos já foram carregados, a sugestão precisa usar
+	// exatamente os mesmos ids: aceitar notas de outro conjunto faria o PUT falhar.
+	if (expectedCriteriaIds) {
+		const expectedIdSet = new Set(expectedCriteriaIds);
+		if (
+			expectedIdSet.size !== criterionIdSet.size ||
+			criterionIds.some((id) => !expectedIdSet.has(id))
+		) {
+			return false;
+		}
+	}
 
 	// A nota exibida por critério precisa ser a nota aplicada ao aceitar.
 	for (const criterion of criteria) {
@@ -198,7 +207,8 @@ function isPrioritizationSuggestion(value: unknown): value is PrioritizationSugg
 // (Calculadora via flow) lê o rascunho atual no clique de "Sugerir prioridade".
 export async function loadPrioritizationSuggestion(
 	protocol: string,
-	preliminaryComplexity?: string
+	preliminaryComplexity?: string,
+	expectedCriteriaIds?: readonly string[]
 ): Promise<Result<PrioritizationSuggestion>> {
 	const trimmedComplexity = preliminaryComplexity?.trim() ?? '';
 
@@ -219,7 +229,11 @@ export async function loadPrioritizationSuggestion(
 		const data: unknown = await suggestPrioritization(protocol, payload);
 		const suggestion = isRecord(data) ? data.suggestion : undefined;
 
-		if (!isRecord(data) || data.protocol !== protocol || !isPrioritizationSuggestion(suggestion)) {
+		if (
+			!isRecord(data) ||
+			data.protocol !== protocol ||
+			!isPrioritizationSuggestion(suggestion, expectedCriteriaIds)
+		) {
 			return {
 				ok: false,
 				error: {

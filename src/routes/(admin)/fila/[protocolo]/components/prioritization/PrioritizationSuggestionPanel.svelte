@@ -4,20 +4,15 @@
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import type {
-		CriterionNotes,
-		PrioritizationSignalField,
+		PrioritizationExistingEvaluation,
 		PrioritizationSuggestion
 	} from '$lib/types/prioritization';
-
-	interface ExistingEvaluation {
-		notes: CriterionNotes;
-		justification: string;
-		hasSavedEvaluation: boolean;
-	}
+	import PrioritizationSuggestionCriteriaList from './PrioritizationSuggestionCriteriaList.svelte';
+	import PrioritizationSuggestionSourcesList from './PrioritizationSuggestionSourcesList.svelte';
 
 	interface Props {
 		suggestion: PrioritizationSuggestion;
-		existingEvaluation?: ExistingEvaluation;
+		existingEvaluation?: PrioritizationExistingEvaluation;
 		isSaving?: boolean;
 		onAccept: () => void;
 		onDiscard: () => void;
@@ -30,27 +25,6 @@
 		onAccept,
 		onDiscard
 	}: Props = $props();
-
-	const SOURCE_LABELS: Record<PrioritizationSignalField, string> = {
-		operationalImpact: 'Impacto operacional',
-		perceivedCriticality: 'Criticidade percebida',
-		hasManualControls: 'Controles manuais',
-		mainRisks: 'Riscos principais',
-		desiredDeadline: 'Prazo desejado',
-		executionFrequency: 'Frequência de execução',
-		approximateVolume: 'Volume aproximado',
-		peopleInvolved: 'Pessoas envolvidas',
-		estimatedMonthlyEffort: 'Esforço mensal estimado',
-		averageDuration: 'Duração média',
-		clientImpact: 'Impacto no cliente',
-		dependsOnOtherAreas: 'Depende de outras áreas',
-		otherAreasDetail: 'Detalhe das áreas',
-		justification: 'Justificativa da solicitação',
-		requestType: 'Tipo de solicitação',
-		preliminaryComplexity: 'Complexidade preliminar',
-		processSteps: 'Etapas do processo',
-		systemsUsed: 'Sistemas utilizados'
-	};
 
 	const uid = $props.id();
 	const titleId = `suggestion-title-${uid}`;
@@ -109,13 +83,9 @@
 		onAccept();
 		// O diálogo nativo pode devolver o foco ao body ao fechar; devolve ao
 		// painel para o leitor de tela continuar no contexto da sugestão.
-		tick().then(() => panelEl?.focus());
+		void tick().then(() => panelEl?.focus());
 	}
 </script>
-
-{#snippet defaultBadge()}
-	<span class="default-badge">Padrão</span>
-{/snippet}
 
 <section bind:this={panelEl} class="suggestion-panel" tabindex="-1" aria-labelledby={titleId}>
 	<header class="suggestion-header">
@@ -148,48 +118,12 @@
 
 	<div class="section">
 		<h4>Notas por critério</h4>
-		<ul class="criteria-list">
-			{#each suggestion.criteria as criterion (criterion.id)}
-				<li class="criterion-row">
-					<span class="criterion-name">{criterion.name}</span>
-					<span class="note-badge">Nota {criterion.note}</span>
-					{#if criterion.isDefault}
-						{@render defaultBadge()}
-					{/if}
-				</li>
-			{/each}
-		</ul>
-		<p class="default-legend">
-			{@render defaultBadge()}
-			Sem sinal de evidência; nota neutra 3.
-		</p>
+		<PrioritizationSuggestionCriteriaList criteria={suggestion.criteria} />
 	</div>
 
 	<div class="section">
 		<h4>Sinais e pesos</h4>
-		<ul class="signals-list">
-			{#each suggestion.criteria as criterion (criterion.id)}
-				<li class="signal-group">
-					<span class="signal-criterion">{criterion.name}</span>
-					<ul class="source-list">
-						{#each criterion.sources as source (source.field)}
-							<li class="source-row">
-								<span class="source-label">{SOURCE_LABELS[source.field]}</span>
-								<span class="source-detail">peso {source.weight}</span>
-								<span class="source-detail">sinal {source.score}</span>
-								{#if source.isDefault}
-									{@render defaultBadge()}
-								{/if}
-							</li>
-						{/each}
-					</ul>
-				</li>
-			{/each}
-		</ul>
-		<p class="default-legend">
-			{@render defaultBadge()}
-			Sinal ausente; sinal neutro 3.
-		</p>
+		<PrioritizationSuggestionSourcesList criteria={suggestion.criteria} />
 	</div>
 
 	<div class="section">
@@ -220,6 +154,11 @@
 
 <style>
 	.suggestion-panel {
+		--suggestion-pill-radius: 999px;
+		--suggestion-badge-padding: 2px 6px;
+		--suggestion-note-padding: 2px 8px;
+		--suggestion-body-size: 13px;
+
 		margin: var(--spacing-lg) 0;
 		padding: var(--spacing-md);
 		border: 1px solid var(--status-blue);
@@ -272,8 +211,8 @@
 	.badge {
 		display: inline-flex;
 		align-items: center;
-		padding: 2px 8px;
-		border-radius: 999px;
+		padding: var(--suggestion-badge-padding);
+		border-radius: var(--suggestion-pill-radius);
 		font-size: 12px;
 		font-weight: 700;
 		line-height: 1.4;
@@ -318,14 +257,14 @@
 	.classification {
 		flex-basis: 100%;
 		color: var(--secondary-color);
-		font-size: 13px;
+		font-size: var(--suggestion-body-size);
 		font-weight: 700;
 	}
 
 	.intro {
 		margin: var(--spacing-sm) 0 var(--spacing-md);
 		color: var(--text-color-primary);
-		font-size: 13px;
+		font-size: var(--suggestion-body-size);
 		line-height: 1.5;
 		overflow-wrap: anywhere;
 	}
@@ -338,121 +277,10 @@
 		margin: 0 0 var(--spacing-sm);
 		color: var(--black);
 		font-family: var(--font-montserrat);
-		font-size: 13px;
+		font-size: var(--suggestion-body-size);
 		font-weight: 700;
 		letter-spacing: 0.02em;
 		text-transform: uppercase;
-	}
-
-	.criteria-list,
-	.signals-list,
-	.source-list {
-		margin: 0;
-		padding: 0;
-		list-style: none;
-	}
-
-	.criteria-list {
-		display: flex;
-		flex-direction: column;
-		gap: 4px;
-	}
-
-	.criterion-row {
-		display: flex;
-		align-items: center;
-		flex-wrap: wrap;
-		gap: var(--spacing-sm);
-		padding: 6px var(--spacing-sm);
-		border-radius: var(--radius-sm);
-		background: var(--white);
-	}
-
-	.criterion-name,
-	.signal-criterion {
-		flex: 1;
-		min-width: 140px;
-		font-size: 13px;
-		font-weight: 600;
-		color: var(--black);
-		overflow-wrap: anywhere;
-	}
-
-	.note-badge {
-		padding: 2px 8px;
-		border: 1px solid var(--secondary-color);
-		border-radius: 999px;
-		color: var(--secondary-color);
-		font-size: 12px;
-		font-weight: 700;
-		white-space: nowrap;
-	}
-
-	.default-badge {
-		padding: 2px 6px;
-		border: 1px solid var(--status-neutral);
-		border-radius: 999px;
-		background: var(--status-neutral-bg);
-		color: var(--status-neutral);
-		font-size: 11px;
-		font-weight: 700;
-		white-space: nowrap;
-	}
-
-	.default-legend {
-		display: flex;
-		align-items: center;
-		flex-wrap: wrap;
-		gap: var(--spacing-xs);
-		margin: var(--spacing-sm) 0 0;
-		color: var(--gray);
-		font-size: 12px;
-		line-height: 1.4;
-	}
-
-	.signals-list {
-		display: flex;
-		flex-direction: column;
-		gap: var(--spacing-sm);
-	}
-
-	.signal-group {
-		padding: var(--spacing-sm);
-		border-radius: var(--radius-sm);
-		background: var(--white);
-	}
-
-	.signal-criterion {
-		display: block;
-		margin-bottom: 4px;
-		font-size: 12px;
-	}
-
-	.source-list {
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
-	}
-
-	.source-row {
-		display: flex;
-		align-items: center;
-		flex-wrap: wrap;
-		gap: var(--spacing-sm);
-		font-size: 12px;
-	}
-
-	.source-label {
-		flex: 1;
-		min-width: 140px;
-		color: var(--text-color-primary);
-		overflow-wrap: anywhere;
-	}
-
-	.source-detail {
-		color: var(--gray);
-		font-variant-numeric: tabular-nums;
-		white-space: nowrap;
 	}
 
 	.justification-text {

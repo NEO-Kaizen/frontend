@@ -1,5 +1,9 @@
 import { browser } from '$app/environment';
-import type { CriterionNotes, PrioritizationResult } from '$lib/types/prioritization';
+import {
+	isPrioritizationLevel,
+	type CriterionNotes,
+	type PrioritizationResult
+} from '$lib/types/prioritization';
 
 const STORAGE_PREFIX = 'maat:prioritization:';
 const DRAFT_SUFFIX = ':draft';
@@ -27,10 +31,7 @@ function isValidResult(value: unknown): boolean {
 	if (typeof value !== 'object' || value === null) return false;
 	const r = value as Record<string, unknown>;
 	return (
-		typeof r.score === 'number' &&
-		typeof r.maxScore === 'number' &&
-		typeof r.level === 'string' &&
-		['Baixa', 'Média', 'Alta', 'Crítica'].includes(r.level as string)
+		typeof r.score === 'number' && typeof r.maxScore === 'number' && isPrioritizationLevel(r.level)
 	);
 }
 

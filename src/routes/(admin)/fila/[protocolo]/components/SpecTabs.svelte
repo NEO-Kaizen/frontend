@@ -82,7 +82,6 @@
 		onTriageSuccess?: (updated: InternalRequestDetail) => void;
 		onMappingSuccess?: () => void;
 		onOpenCalculator?: () => void;
-		onPreliminaryComplexityChange?: (preliminaryComplexity: string) => void;
 		/** Incrementado após mudança de Status, triagem ou mapeamento. */
 		statusTimeRefreshKey?: number;
 	}
@@ -108,7 +107,6 @@
 		onTriageSuccess,
 		onMappingSuccess,
 		onOpenCalculator,
-		onPreliminaryComplexityChange,
 		statusTimeRefreshKey = 0
 	}: Props = $props();
 
@@ -934,7 +932,6 @@
 							onSaveSuccess?.(updated);
 						}}
 						{onOpenCalculator}
-						{onPreliminaryComplexityChange}
 					/>
 				{:else if activeTab === 'mapeamento'}
 					<MappingSection

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount, tick } from 'svelte';
+	import { onMount } from 'svelte';
 	import Button from '$lib/components/Button.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import Textarea from '$lib/components/Textarea.svelte';
@@ -23,13 +23,13 @@
 		type PrioritizationCriterion,
 		type PrioritizationResult
 	} from '$lib/types/prioritization';
-	import PrioritizationSuggestionPanel from './prioritization/PrioritizationSuggestionPanel.svelte';
+	import PrioritizationSuggestionSection from './prioritization/PrioritizationSuggestionSection.svelte';
 	import { createPrioritizationSuggestionFlow } from './prioritization/prioritization-suggestion-flow.svelte';
 
 	interface Props {
 		protocol: string;
-		// Rascunho atual da Complexidade Preliminar da Triagem, lido no clique de sugerir.
-		preliminaryComplexity?: string;
+		// Getter da Complexidade Preliminar da Triagem, lido no clique de sugerir.
+		getPreliminaryComplexity?: () => string | undefined;
 		// Notas já existentes da última avaliação (reavaliação); vêm do
 		// /requests/:protocol/internal via prop do componente pai.
 		initialNotes?: CriterionNotes;
@@ -51,7 +51,7 @@
 
 	let {
 		protocol,
-		preliminaryComplexity,
+		getPreliminaryComplexity,
 		initialNotes = {},
 		existingResult = null,
 		embedded = false,
@@ -60,9 +60,6 @@
 		onclose
 	}: Props = $props();
 
-	const uid = $props.id();
-	const suggestionButtonId = `suggest-priority-${uid}`;
-	const suggestionToolbarId = `suggestion-toolbar-${uid}`;
 	const notesOptions: readonly CriterionNote[] = [1, 2, 3, 4, 5];
 
 	let criteria = $state<PrioritizationCriterion[]>([]);
@@ -77,7 +74,8 @@
 
 	const suggestionFlow = createPrioritizationSuggestionFlow({
 		getProtocol: () => protocol,
-		getPreliminaryComplexity: () => preliminaryComplexity,
+		getPreliminaryComplexity: () => getPreliminaryComplexity?.(),
+		getCriteriaIds: () => criteria.map((criterion) => criterion.id),
 		onAccept: (accepted) => {
 			notes = { ...accepted.notes };
 			justification = accepted.justification;
@@ -92,7 +90,11 @@
 	const suggestionError = $derived(suggestionFlow.error);
 	const suggestionAnnouncement = $derived(suggestionFlow.announcement);
 	const isSuggesting = $derived(suggestionFlow.isSuggesting);
-	const suggestionRetryId = `suggestion-retry-${uid}`;
+	const existingEvaluation = $derived({
+		notes,
+		justification,
+		hasSavedEvaluation: result !== null || existingResult !== null
+	});
 
 	const filledCount = $derived(
 		criteria.filter((criterion) => notes[criterion.id] !== undefined).length
@@ -199,47 +201,6 @@
 		}
 	}
 
-	function focusSuggestionTrigger() {
-		tick().then(() => document.getElementById(suggestionButtonId)?.focus());
-	}
-
-	function focusSuggestionToolbar() {
-		tick().then(() => document.getElementById(suggestionToolbarId)?.focus());
-	}
-
-	// O botão de retry nasce depois do erro; devolve o foco para ele em vez de
-	// tentar focar o gatilho enquanto ele está desabilitado pelo loading.
-	$effect(() => {
-		// Durante o salvamento o retry fica desabilitado; quando ele termina, o
-		// effect roda de novo e devolve o foco ao botão habilitado.
-		if (!suggestionError || isSaving) return;
-		tick().then(() => document.getElementById(suggestionRetryId)?.focus());
-	});
-
-	async function handleSuggestPrioritization() {
-		if (isSaving) return;
-		const request = suggestionFlow.suggest();
-		// Durante o loading o gatilho fica disabled; o toolbar focável mantém
-		// o contexto até a sugestão (painel) ou o erro (retry) assumir o foco.
-		focusSuggestionToolbar();
-		await request;
-	}
-
-	function handleAcceptSuggestion() {
-		if (isSaving) return;
-		suggestionFlow.accept();
-	}
-
-	function handleDiscardSuggestion() {
-		suggestionFlow.discard();
-		focusSuggestionTrigger();
-	}
-
-	function handleContinueManually() {
-		suggestionFlow.continueManually();
-		focusSuggestionTrigger();
-	}
-
 	async function handleSubmit(event: SubmitEvent) {
 		event.preventDefault();
 
@@ -331,64 +292,19 @@
 			</p>
 		{/if}
 
-		<div
-			id={suggestionToolbarId}
-			class="suggestion-toolbar"
-			role="group"
-			aria-label="Ações da sugestão de prioridade"
-			tabindex="-1"
-		>
-			<p class="suggestion-hint">
-				Use uma sugestão automática como ponto de partida ou preencha as notas manualmente.
-			</p>
-			<Button
-				id={suggestionButtonId}
-				type="button"
-				variant="outline"
-				loading={isSuggesting}
-				disabled={isSaving}
-				onclick={handleSuggestPrioritization}
-			>
-				<Icon iconName="suggestion" iconSize="sm" />
-				{isSuggesting ? 'Calculando sugestão...' : 'Sugerir prioridade'}
-			</Button>
-		</div>
+		<PrioritizationSuggestionSection
+			{suggestion}
+			error={suggestionError}
+			{isSuggesting}
+			{isSaving}
+			{existingEvaluation}
+			onSuggest={suggestionFlow.suggest}
+			onAccept={suggestionFlow.accept}
+			onDiscard={suggestionFlow.discard}
+			onContinueManually={suggestionFlow.continueManually}
+		/>
 
 		<p class="sr-only" aria-live="polite" aria-atomic="true">{suggestionAnnouncement}</p>
-
-		{#if suggestionError}
-			<div class="suggestion-error" role="alert">
-				<p>{suggestionError}</p>
-				<p class="suggestion-error-hint">Você pode continuar preenchendo as notas manualmente.</p>
-				<div class="suggestion-error-actions">
-					<Button
-						id={suggestionRetryId}
-						variant="outline"
-						disabled={isSaving}
-						onclick={handleSuggestPrioritization}
-					>
-						Tentar novamente
-					</Button>
-					<Button variant="outline-neutral" disabled={isSaving} onclick={handleContinueManually}>
-						Continuar manualmente
-					</Button>
-				</div>
-			</div>
-		{/if}
-
-		{#if suggestion}
-			<PrioritizationSuggestionPanel
-				{suggestion}
-				existingEvaluation={{
-					notes,
-					justification,
-					hasSavedEvaluation: result !== null || existingResult !== null
-				}}
-				{isSaving}
-				onAccept={handleAcceptSuggestion}
-				onDiscard={handleDiscardSuggestion}
-			/>
-		{/if}
 
 		<form onsubmit={handleSubmit} novalidate>
 			<div class="criteria-list">
@@ -576,66 +492,6 @@
 		color: var(--gray);
 	}
 
-	.suggestion-toolbar {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		flex-wrap: wrap;
-		gap: var(--spacing-md);
-		margin-bottom: var(--spacing-md);
-		padding: var(--spacing-sm) var(--spacing-md);
-		border: 1px dashed var(--white-gray);
-		border-radius: var(--radius-sm);
-		background: var(--background-color);
-	}
-
-	.suggestion-toolbar:focus {
-		outline: none;
-	}
-
-	.suggestion-toolbar:focus-visible {
-		outline: 2px solid var(--secondary-color);
-		outline-offset: 2px;
-	}
-
-	.suggestion-hint {
-		flex: 1;
-		min-width: 180px;
-		margin: 0;
-		color: var(--gray);
-		font-size: 13px;
-		line-height: 1.5;
-		overflow-wrap: anywhere;
-	}
-
-	.suggestion-error {
-		margin-bottom: var(--spacing-md);
-		padding: var(--spacing-md);
-		border: 1px solid var(--status-red);
-		border-radius: var(--radius-sm);
-		background: var(--status-red-bg);
-		color: var(--status-red);
-		font-size: 13px;
-		line-height: 1.5;
-	}
-
-	.suggestion-error p {
-		margin: 0;
-		overflow-wrap: anywhere;
-	}
-
-	.suggestion-error-hint {
-		margin-top: var(--spacing-xs) !important;
-		font-weight: 600;
-	}
-
-	.suggestion-error-actions {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--spacing-sm);
-		margin-top: var(--spacing-sm);
-	}
-
 	.criteria-list {
 		display: flex;
 		flex-direction: column;
@@ -794,19 +650,6 @@
 
 		.footer :global(button) {
 			width: 100%;
-		}
-
-		.suggestion-toolbar {
-			flex-direction: column;
-			align-items: stretch;
-		}
-
-		.suggestion-toolbar :global(button) {
-			width: 100%;
-		}
-
-		.suggestion-error-actions {
-			flex-direction: column;
 		}
 	}
 

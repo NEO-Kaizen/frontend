@@ -18,7 +18,15 @@ export interface PrioritizationCriterion {
 // definitiva; o score final nunca é enviado pelo frontend como fonte de verdade.
 export type CriterionNotes = Partial<Record<string, CriterionNote>>;
 
-export type PrioritizationLevel = 'Baixa' | 'Média' | 'Alta' | 'Crítica';
+// Faixas RN-008 na ordem crescente: fonte única para validação de resposta e
+// rascunho persistido, evitando reenumerar os literais em cada service.
+export const PRIORITIZATION_LEVELS = ['Baixa', 'Média', 'Alta', 'Crítica'] as const;
+
+export type PrioritizationLevel = (typeof PRIORITIZATION_LEVELS)[number];
+
+export function isPrioritizationLevel(value: unknown): value is PrioritizationLevel {
+	return typeof value === 'string' && (PRIORITIZATION_LEVELS as readonly string[]).includes(value);
+}
 
 export interface PrioritizationResult {
 	score: number;
@@ -113,6 +121,14 @@ export interface PrioritizationSuggestion {
 	justification: string;
 	rulesVersion: string;
 	criteria: PrioritizationSuggestionCriterion[];
+}
+
+// Estado atual da avaliação na Calculadora, usado pelo painel da sugestão para
+// decidir se é preciso confirmar antes de substituir notas/justificativa.
+export interface PrioritizationExistingEvaluation {
+	notes: CriterionNotes;
+	justification: string;
+	hasSavedEvaluation: boolean;
 }
 
 // POST /prioritization/:protocol/suggestion — corpo opcional e estrito.

@@ -10,12 +10,17 @@ vi.mock('$lib/services/prioritization.service', () => service);
 
 import { createPrioritizationSuggestionFlow } from './prioritization-suggestion-flow.svelte';
 
-function createFlow(onAccept = vi.fn(), getPreliminaryComplexity?: () => string | undefined) {
+function createFlow(
+	onAccept = vi.fn(),
+	getPreliminaryComplexity?: () => string | undefined,
+	getCriteriaIds?: () => readonly string[]
+) {
 	return {
 		onAccept,
 		flow: createPrioritizationSuggestionFlow({
 			getProtocol: () => 'PRT-2026-ABCD-0001',
 			getPreliminaryComplexity,
+			getCriteriaIds,
 			onAccept
 		})
 	};
@@ -42,6 +47,7 @@ describe('createPrioritizationSuggestionFlow', () => {
 
 		expect(service.loadPrioritizationSuggestion).toHaveBeenCalledWith(
 			'PRT-2026-ABCD-0001',
+			undefined,
 			undefined
 		);
 		expect(flow.isSuggesting).toBe(false);
@@ -58,7 +64,8 @@ describe('createPrioritizationSuggestionFlow', () => {
 
 		expect(service.loadPrioritizationSuggestion).toHaveBeenCalledWith(
 			'PRT-2026-ABCD-0001',
-			'Complexidade digitada na triagem.'
+			'Complexidade digitada na triagem.',
+			undefined
 		);
 
 		// Analista edita a Triagem e recalcula: o getter deve refletir o texto novo.
@@ -67,7 +74,21 @@ describe('createPrioritizationSuggestionFlow', () => {
 
 		expect(service.loadPrioritizationSuggestion).toHaveBeenLastCalledWith(
 			'PRT-2026-ABCD-0001',
-			'Complexidade revisada na triagem.'
+			'Complexidade revisada na triagem.',
+			undefined
+		);
+	});
+
+	it('repassa os ids dos critérios ativos para validar a resposta', async () => {
+		const criteriaIds = ['impacto_operacional', 'risco_operacional'];
+		const { flow } = createFlow(vi.fn(), undefined, () => criteriaIds);
+
+		await flow.suggest();
+
+		expect(service.loadPrioritizationSuggestion).toHaveBeenCalledWith(
+			'PRT-2026-ABCD-0001',
+			undefined,
+			criteriaIds
 		);
 	});
 

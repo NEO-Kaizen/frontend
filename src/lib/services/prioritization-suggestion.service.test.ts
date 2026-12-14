@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { PRIORITIZATION_SUGGESTION_FIXTURE } from '$lib/mocks/prioritization-suggestion.fixture.mock';
+import {
+	PRIORITIZATION_CRITERIA_FIXTURE,
+	PRIORITIZATION_SUGGESTION_FIXTURE
+} from '$lib/mocks/prioritization-suggestion.fixture.mock';
 import { ApiError } from '$lib/types/result';
 import {
 	MAX_JUSTIFICATION_LENGTH,
@@ -26,9 +29,9 @@ const INVALID_SUGGESTION = {
 	error: { message: 'A sugestão de prioridade retornou dados inválidos.' }
 };
 
-async function loadWithSuggestion(suggestion: unknown) {
+async function loadWithSuggestion(suggestion: unknown, expectedCriteriaIds?: readonly string[]) {
 	api.suggestPrioritization.mockResolvedValue({ protocol: 'PRT-2026-ABCD-0001', suggestion });
-	return loadPrioritizationSuggestion('PRT-2026-ABCD-0001');
+	return loadPrioritizationSuggestion('PRT-2026-ABCD-0001', undefined, expectedCriteriaIds);
 }
 
 describe('loadPrioritizationSuggestion', () => {
@@ -153,12 +156,63 @@ describe('loadPrioritizationSuggestion', () => {
 		});
 	});
 
-	it('aceita a fixture válida', async () => {
+	it('aceita a fixture válida com os 10 critérios', async () => {
 		const suggestion = structuredClone(PRIORITIZATION_SUGGESTION_FIXTURE);
 
 		const result = await loadWithSuggestion(suggestion);
 
 		expect(result).toEqual({ ok: true, data: PRIORITIZATION_SUGGESTION_FIXTURE });
+	});
+
+	it('recusa sugestão com menos de 10 critérios', async () => {
+		const suggestion = structuredClone(PRIORITIZATION_SUGGESTION_FIXTURE);
+		const removed = suggestion.criteria.pop();
+		if (removed) delete (suggestion.notes as Record<string, number>)[removed.id];
+
+		const result = await loadWithSuggestion(suggestion);
+
+		expect(result).toEqual(INVALID_SUGGESTION);
+	});
+
+	it('recusa sugestão com menos de 10 notas mesmo com 10 critérios', async () => {
+		const suggestion = structuredClone(PRIORITIZATION_SUGGESTION_FIXTURE);
+		delete (suggestion.notes as Partial<typeof suggestion.notes>).complexidade_estimada;
+
+		const result = await loadWithSuggestion(suggestion);
+
+		expect(result).toEqual(INVALID_SUGGESTION);
+	});
+
+	it('aceita sugestão cujos ids batem com os critérios ativos carregados', async () => {
+		const expectedIds = PRIORITIZATION_CRITERIA_FIXTURE.map((criterion) => criterion.id);
+
+		const result = await loadWithSuggestion(
+			structuredClone(PRIORITIZATION_SUGGESTION_FIXTURE),
+			expectedIds
+		);
+
+		expect(result).toEqual({ ok: true, data: PRIORITIZATION_SUGGESTION_FIXTURE });
+	});
+
+	it('recusa sugestão com critério diferente do conjunto ativo carregado', async () => {
+		const expectedIds = PRIORITIZATION_CRITERIA_FIXTURE.map((criterion) => criterion.id);
+		expectedIds[0] = 'criterio_divergente';
+
+		const result = await loadWithSuggestion(
+			structuredClone(PRIORITIZATION_SUGGESTION_FIXTURE),
+			expectedIds
+		);
+
+		expect(result).toEqual(INVALID_SUGGESTION);
+	});
+
+	it('recusa sugestão com classificação fora das faixas RN-008', async () => {
+		const suggestion = structuredClone(PRIORITIZATION_SUGGESTION_FIXTURE);
+		(suggestion as { classification: string }).classification = 'Urgente';
+
+		const result = await loadWithSuggestion(suggestion);
+
+		expect(result).toEqual(INVALID_SUGGESTION);
 	});
 
 	it('recusa justificativa acima de 1.000 caracteres', async () => {

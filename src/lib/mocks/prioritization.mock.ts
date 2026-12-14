@@ -140,7 +140,12 @@ const MOCK_SUGGESTION_SOURCES = {
 		{ field: 'mainRisks', weight: SECONDARY_SIGNAL_WEIGHT, score: 3, isDefault: true }
 	],
 	areas_impactadas: [
-		{ field: 'dependsOnOtherAreas', weight: PRIMARY_SIGNAL_WEIGHT, score: 3 },
+		{
+			field: 'dependsOnOtherAreas',
+			weight: PRIMARY_SIGNAL_WEIGHT,
+			score: 3,
+			isDefault: true
+		},
 		{ field: 'otherAreasDetail', weight: SECONDARY_SIGNAL_WEIGHT, score: 3, isDefault: true }
 	],
 	alinhamento_estrategico: [
@@ -209,19 +214,56 @@ function buildSuggestionCriterion(
 	};
 }
 
+// Conversão v1 do rascunho da Triagem: rótulo como palavra inteira no texto
+// livre (baixa=1, média=3, alta=4, crítica=5); texto sem rótulo vale 3 com
+// evidência; vazio/ausente é padrão 3. Espelha `convertPreliminaryComplexity`
+// do backend (rules-v1).
+const MOCK_COMPLEXITY_SCORES = {
+	baixa: 1,
+	media: 3,
+	alta: 4,
+	critica: 5
+} as const satisfies Record<string, CriterionNote>;
+
+type MockComplexityLabel = keyof typeof MOCK_COMPLEXITY_SCORES;
+
+function isMockComplexityLabel(token: string): token is MockComplexityLabel {
+	return token in MOCK_COMPLEXITY_SCORES;
+}
+
+function resolvePreliminaryComplexityScore(value: string | undefined): {
+	score: CriterionNote;
+	isDefault: boolean;
+} {
+	const text =
+		value
+			?.trim()
+			.toLowerCase()
+			.normalize('NFD')
+			.replace(/[\u0300-\u036f]/g, '') ?? '';
+	if (!text) return { score: 3, isDefault: true };
+
+	let highest: CriterionNote | null = null;
+	for (const token of text.split(/[^a-z0-9]+/)) {
+		if (!isMockComplexityLabel(token)) continue;
+		const score = MOCK_COMPLEXITY_SCORES[token];
+		if (highest === null || score > highest) highest = score;
+	}
+
+	return { score: highest ?? 3, isDefault: false };
+}
+
 function buildSuggestion(preliminaryComplexity: string | undefined): PrioritizationSuggestion {
-	const hasDraftComplexity = Boolean(preliminaryComplexity?.trim());
+	const complexitySignal = resolvePreliminaryComplexityScore(preliminaryComplexity);
 	const criteria = mockCriteria.map((criterion) => {
 		const rules = MOCK_SUGGESTION_SOURCES[criterion.id];
 		const sources = rules.map((rule) => {
 			if (criterion.id === COMPLEXITY_CRITERION_ID && rule.field === 'preliminaryComplexity') {
-				return buildSuggestionSource({
-					...rule,
-					score: hasDraftComplexity ? 5 : 3,
-					isDefault: !hasDraftComplexity
-				});
+				return buildSuggestionSource({ ...rule, ...complexitySignal });
 			}
 
+			// O mock não recebe os demais Sinais da Solicitação (etapas/sistemas);
+			// por isso processSteps/systemsUsed permanecem como ausentes (padrão).
 			return buildSuggestionSource(rule);
 		});
 
