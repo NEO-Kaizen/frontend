@@ -17,6 +17,13 @@ function mapping(
 			modality: null,
 			meetingLink: null,
 			location: null,
+			appointmentStatus: null,
+			confirmedAt: null,
+			cancelledAt: null,
+			cancellationReason: null,
+			rescheduledFromId: null,
+			rescheduledAt: null,
+			rescheduleReason: null,
 			participants: [],
 			notes: null,
 			mappingAssignee:
