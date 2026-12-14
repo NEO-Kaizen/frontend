@@ -802,7 +802,11 @@
 									<span class="removal-pending-label">Remoção pendente ao salvar</span>
 								{/if}
 								{#if attachment.canDownload}
-									<button type="button" class="attachment-link" onclick={() => void downloadAttachment(attachment)}>Visualizar</button>
+									<button
+										type="button"
+										class="attachment-link"
+										onclick={() => void downloadAttachment(attachment)}>Visualizar</button
+									>
 								{:else}
 									<button
 										type="button"

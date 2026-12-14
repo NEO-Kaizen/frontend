@@ -69,8 +69,9 @@
 			e.handlesRestrictedInfoDetail = 'Detalhe as informações restritas (LGPD).';
 		}
 
-		const scheduleInputs =
-			stepContent.querySelectorAll<HTMLInputElement>('input[type="datetime-local"]');
+		const scheduleInputs = stepContent.querySelectorAll<HTMLInputElement>(
+			'input[type="datetime-local"]'
+		);
 		const nowTimestamp = dateTimeMinutesInBusinessTimeZone(new Date());
 		data.preferredSchedule.forEach((dataAgendada, index) => {
 			if (scheduleInputs[index]?.validity.badInput) {
