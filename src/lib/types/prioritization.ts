@@ -119,7 +119,7 @@ export interface PrioritizationSuggestion {
 // O rascunho só é enviado quando há complexidade preliminar preenchida.
 export interface SuggestPrioritizationRequest {
 	triageDraft?: {
-		preliminaryComplexity?: string;
+		preliminaryComplexity: string;
 	};
 }
 

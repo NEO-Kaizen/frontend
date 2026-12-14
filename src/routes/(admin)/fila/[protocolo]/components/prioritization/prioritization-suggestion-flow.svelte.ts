@@ -3,6 +3,7 @@ import type { PrioritizationSuggestion } from '$lib/types/prioritization';
 
 interface PrioritizationSuggestionFlowOptions {
 	getProtocol: () => string;
+	getPreliminaryComplexity?: () => string | undefined;
 	onAccept: (suggestion: PrioritizationSuggestion) => void;
 }
 
@@ -22,6 +23,7 @@ export interface PrioritizationSuggestionFlow {
 // Calculadora para a tela cuidar apenas do formulário e da apresentação.
 export function createPrioritizationSuggestionFlow({
 	getProtocol,
+	getPreliminaryComplexity,
 	onAccept
 }: PrioritizationSuggestionFlowOptions): PrioritizationSuggestionFlow {
 	let suggestion = $state<PrioritizationSuggestion | null>(null);
@@ -39,7 +41,7 @@ export function createPrioritizationSuggestionFlow({
 		error = '';
 		announcement = 'Calculando sugestão de prioridade.';
 
-		const outcome = await loadPrioritizationSuggestion(getProtocol());
+		const outcome = await loadPrioritizationSuggestion(getProtocol(), getPreliminaryComplexity?.());
 
 		// Reset, descarte ou uma nova sugestão tornam esta resposta obsoleta.
 		if (currentRequestId !== requestId) return;

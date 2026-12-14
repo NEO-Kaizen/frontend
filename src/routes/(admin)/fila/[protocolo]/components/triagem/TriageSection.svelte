@@ -18,6 +18,7 @@
 	} from '$lib/services/triage-draft.service';
 	import { triageExitOptions } from '$lib/utils/status';
 	import { YES_NO_OPTIONS } from '$lib/types/request';
+	import { MAX_PRELIMINARY_COMPLEXITY_LENGTH } from '$lib/types/triage';
 	import type { InternalRequestDetail } from '$lib/types/request';
 	import type { TriageAssessment } from '$lib/types/triage';
 	import {
@@ -32,9 +33,11 @@
 		solicitation: InternalRequestDetail;
 		onTriageSuccess?: (updated: InternalRequestDetail) => void;
 		onOpenCalculator?: () => void;
+		onPreliminaryComplexityChange?: (preliminaryComplexity: string) => void;
 	}
 
-	let { solicitation, onTriageSuccess, onOpenCalculator }: Props = $props();
+	let { solicitation, onTriageSuccess, onOpenCalculator, onPreliminaryComplexityChange }: Props =
+		$props();
 
 	// Opções derivadas do cadastro ativo (contrato de triagem §4) — nunca
 	// enums fixos: `exitStatus` filtra `isActive && triageMode === 'conclusion_only'`
@@ -156,6 +159,17 @@
 		}
 
 		saveDraftToSession(solicitation.protocol, snapshot);
+	});
+
+	// Expõe o rascunho atual da Complexidade Preliminar para a sugestão de
+	// prioridade. O gate `triageLoaded` impede que o draft vazio inicial/reset
+	// sobrescreva a seed do pai antes do GET /triage resolver (mesmo cuidado do
+	// efeito de persistência acima); depois da carga, um único efeito cobre
+	// digitação, cancelar e começar nova triagem — o pai guarda o valor sem
+	// devolvê-lo, sem loop.
+	$effect(() => {
+		if (!triageLoaded) return;
+		onPreliminaryComplexityChange?.(draft.preliminaryComplexity);
 	});
 	let errors = $state<Record<string, string>>({});
 	const exitStatusIsPublic = $derived(
@@ -438,7 +452,7 @@
 				label="Complexidade Preliminar"
 				placeholder="Descreva a complexidade preliminar"
 				bind:value={draft.preliminaryComplexity}
-				maxlength={4000}
+				maxlength={MAX_PRELIMINARY_COMPLEXITY_LENGTH}
 				rows={4}
 				disabled={isFormDisabled}
 				error={errors['preliminaryComplexity'] ?? ''}

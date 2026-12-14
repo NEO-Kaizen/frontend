@@ -10,11 +10,12 @@ vi.mock('$lib/services/prioritization.service', () => service);
 
 import { createPrioritizationSuggestionFlow } from './prioritization-suggestion-flow.svelte';
 
-function createFlow(onAccept = vi.fn()) {
+function createFlow(onAccept = vi.fn(), getPreliminaryComplexity?: () => string | undefined) {
 	return {
 		onAccept,
 		flow: createPrioritizationSuggestionFlow({
 			getProtocol: () => 'PRT-2026-ABCD-0001',
+			getPreliminaryComplexity,
 			onAccept
 		})
 	};
@@ -39,11 +40,35 @@ describe('createPrioritizationSuggestionFlow', () => {
 
 		await request;
 
-		expect(service.loadPrioritizationSuggestion).toHaveBeenCalledWith('PRT-2026-ABCD-0001');
+		expect(service.loadPrioritizationSuggestion).toHaveBeenCalledWith(
+			'PRT-2026-ABCD-0001',
+			undefined
+		);
 		expect(flow.isSuggesting).toBe(false);
 		expect(flow.suggestion).toEqual(PRIORITIZATION_SUGGESTION_FIXTURE);
 		expect(flow.announcement).toContain('35 de 50');
 		expect(flow.announcement).toContain('Alta');
+	});
+
+	it('envia a complexidade preliminar lida no clique e relê a cada sugestão', async () => {
+		let complexity: string | undefined = 'Complexidade digitada na triagem.';
+		const { flow } = createFlow(vi.fn(), () => complexity);
+
+		await flow.suggest();
+
+		expect(service.loadPrioritizationSuggestion).toHaveBeenCalledWith(
+			'PRT-2026-ABCD-0001',
+			'Complexidade digitada na triagem.'
+		);
+
+		// Analista edita a Triagem e recalcula: o getter deve refletir o texto novo.
+		complexity = 'Complexidade revisada na triagem.';
+		await flow.suggest();
+
+		expect(service.loadPrioritizationSuggestion).toHaveBeenLastCalledWith(
+			'PRT-2026-ABCD-0001',
+			'Complexidade revisada na triagem.'
+		);
 	});
 
 	it('expõe erro sem bloquear o fluxo manual', async () => {

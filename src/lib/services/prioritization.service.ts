@@ -5,6 +5,7 @@ import {
 } from '$lib/api/prioritization.api';
 import { ApiError, type Result } from '$lib/types/result';
 import { toApiFailure } from '$lib/utils/api-error';
+import { MAX_PRELIMINARY_COMPLEXITY_LENGTH } from '$lib/types/triage';
 import {
 	MAX_JUSTIFICATION_LENGTH,
 	MAX_NOTE,
@@ -20,8 +21,6 @@ import {
 	type PrioritizationSuggestionSource,
 	type SuggestPrioritizationRequest
 } from '$lib/types/prioritization';
-
-const MAX_PRELIMINARY_COMPLEXITY_LENGTH = 4000;
 
 // Contrato #321 (v1): exatamente 10 critérios × nota máxima 5.
 const EXPECTED_MAX_SCORE_V1 = 50;
@@ -195,8 +194,8 @@ function isPrioritizationSuggestion(value: unknown): value is PrioritizationSugg
 
 // POST /prioritization/:protocol/suggestion — sugestão automática e
 // não vinculativa. O rascunho da Triagem é opcional: só entra no corpo quando
-// há complexidade preliminar e nunca é fonte de verdade do score. A UI do F1
-// não o envia; a integração com o rascunho fica no F2 (#389).
+// há complexidade preliminar e nunca é fonte de verdade do score. Quem chama
+// (Calculadora via flow) lê o rascunho atual no clique de "Sugerir prioridade".
 export async function loadPrioritizationSuggestion(
 	protocol: string,
 	preliminaryComplexity?: string
@@ -207,7 +206,7 @@ export async function loadPrioritizationSuggestion(
 		return {
 			ok: false,
 			error: {
-				message: 'A complexidade preliminar excede o limite de 4.000 caracteres.'
+				message: `A complexidade preliminar excede o limite de ${MAX_PRELIMINARY_COMPLEXITY_LENGTH.toLocaleString('pt-BR')} caracteres. Encurte o texto na aba Triagem e tente novamente.`
 			}
 		};
 	}
