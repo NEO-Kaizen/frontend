@@ -1,8 +1,10 @@
 <script lang="ts">
+	import AttachmentList from '$lib/components/AttachmentList.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import { downloadConversationAttachment } from '$lib/services/conversation.service';
 	import { toastState } from '$lib/states/toast.svelte';
+	import type { AttachmentListItem } from '$lib/types/attachment';
 	import {
 		ALLOWED_FILE_EXTENSIONS,
 		CATEGORY_OPTIONS,
@@ -12,6 +14,8 @@
 		MAX_FILE_SIZE,
 		REQUEST_TYPE_OPTIONS
 	} from '$lib/types/request';
+	import { toAttachmentListItem } from '$lib/utils/attachment-item';
+	import { buildAttachmentViewUrl } from '$lib/utils/attachment-url';
 	import type {
 		PublicRequestDetails,
 		RequesterAttachment,
@@ -95,6 +99,10 @@
 	// RF09: o backend devolve `downloadUrl` relativo à API (`/requests/...`); a
 	// visualização inline e o prefixo da API ficam em `utils/attachment-url.ts`
 	// (prefixo resolvido por `utils/api-assets.ts`).
+	function toAttachmentItem(attachment: RequesterAttachment): AttachmentListItem {
+		return toAttachmentListItem(attachment, attachment.id);
+	}
+
 	function formatBytes(bytes: number): string {
 		if (bytes < 1024) return `${bytes} B`;
 		if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
@@ -766,8 +774,10 @@
 							<ul class="attachments-list queued-attachments">
 								{#each draft.newAttachments ?? [] as file, index (index)}
 									<li class="attachment-item">
-										<span class="attachment-name">{file.name}</span>
-										<span class="attachment-meta">{formatBytes(file.size)}</span>
+										<span class="attachment-info">
+											<span class="attachment-name">{file.name}</span>
+											<span class="attachment-meta">{formatBytes(file.size)}</span>
+										</span>
 										<button
 											type="button"
 											class="remove-queued-attachment"
@@ -782,57 +792,78 @@
 							</ul>
 						{/if}
 					</div>
-				{/if}
-				{#if details.attachments.length > 0}
-					<ul class="attachments-list">
-						{#each details.attachments as attachment (attachment.id)}
-							<li class="attachment-item" class:pending-removal={isPendingRemoval(attachment.id)}>
-								<span class="attachment-name">{attachment.fileName}</span>
-								<span class="attachment-meta"
-									>{attachment.mimeType} • {formatBytes(attachment.sizeBytes)}</span
-								>
-								{#if isPendingRemoval(attachment.id)}
-									<span class="removal-pending-label">Remoção pendente ao salvar</span>
-								{/if}
-								{#if attachment.canDownload}
-									<button
-										type="button"
-										class="attachment-link"
-										onclick={() => void downloadAttachment(attachment)}>Visualizar</button
-									>
-								{:else}
-									<button
-										type="button"
-										class="attachment-link disabled"
-										disabled
-										title="Download indisponível"
-										aria-disabled="true"
-									>
-										Download indisponível
-									</button>
-								{/if}
-								{#if editing && isRemovableAttachment(attachment)}
-									<button
-										type="button"
-										class="remove-existing-attachment"
-										disabled={isSaving}
-										aria-label={isPendingRemoval(attachment.id)
-											? `Desfazer remoção de ${attachment.fileName}`
-											: `Remover anexo ${attachment.fileName}`}
-										onclick={() => toggleAttachmentRemoval(attachment)}
-									>
-										<Icon
-											iconName={isPendingRemoval(attachment.id) ? 'close' : 'delete'}
-											iconSize="sm"
-										/>
-										<span>{isPendingRemoval(attachment.id) ? 'Desfazer' : 'Remover'}</span>
-									</button>
-								{/if}
-							</li>
-						{/each}
-					</ul>
-				{:else if !editing || (draft?.newAttachments?.length ?? 0) === 0}
-					<p class="fallback-text">Nenhum anexo enviado.</p>
+					{#if details.attachments.length > 0}
+						<ul class="attachments-list">
+							{#each details.attachments as attachment (attachment.id)}
+								<li class="attachment-item" class:pending-removal={isPendingRemoval(attachment.id)}>
+									<span class="attachment-info">
+										<span class="attachment-name">{attachment.fileName}</span>
+										<span class="attachment-meta"
+											>{attachment.mimeType} • {formatBytes(attachment.sizeBytes)}</span
+										>
+										{#if isPendingRemoval(attachment.id)}
+											<span class="removal-pending-label">Remoção pendente ao salvar</span>
+										{/if}
+									</span>
+									{#if attachment.canDownload}
+										<span class="attachment-actions">
+											<a
+												href={buildAttachmentViewUrl(attachment.downloadUrl)}
+												target="_blank"
+												rel="external noopener noreferrer"
+												class="attachment-link"
+												aria-label={`Visualizar ${attachment.fileName} em nova aba`}
+											>
+												Visualizar
+											</a>
+											<button
+												type="button"
+												class="attachment-link"
+												onclick={() => void downloadAttachment(attachment)}
+												aria-label={`Baixar ${attachment.fileName}`}
+											>
+												Baixar
+											</button>
+										</span>
+									{:else}
+										<button
+											type="button"
+											class="attachment-link disabled"
+											disabled
+											title="Download indisponível"
+											aria-disabled="true"
+										>
+											Download indisponível
+										</button>
+									{/if}
+									{#if editing && isRemovableAttachment(attachment)}
+										<button
+											type="button"
+											class="remove-existing-attachment"
+											disabled={isSaving}
+											aria-label={isPendingRemoval(attachment.id)
+												? `Desfazer remoção de ${attachment.fileName}`
+												: `Remover anexo ${attachment.fileName}`}
+											onclick={() => toggleAttachmentRemoval(attachment)}
+										>
+											<Icon
+												iconName={isPendingRemoval(attachment.id) ? 'close' : 'delete'}
+												iconSize="sm"
+											/>
+											<span>{isPendingRemoval(attachment.id) ? 'Desfazer' : 'Remover'}</span>
+										</button>
+									{/if}
+								</li>
+							{/each}
+						</ul>
+					{:else if (draft?.newAttachments?.length ?? 0) === 0}
+						<p class="fallback-text">Nenhum anexo enviado.</p>
+					{/if}
+				{:else}
+					<AttachmentList
+						protocol={details.protocol}
+						attachments={details.attachments.map(toAttachmentItem)}
+					/>
 				{/if}
 			{:else if details.attachments.length === 0}
 				<p class="fallback-text">Nenhum anexo enviado — ---</p>
@@ -1113,6 +1144,88 @@
 
 	.remove-queued-attachment {
 		padding: var(--spacing-xs);
+	}
+
+	.attachments-list {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-direction: row;
+		flex-wrap: wrap;
+		gap: 12px;
+	}
+
+	.attachment-item {
+		display: inline-flex;
+		align-items: center;
+		gap: 12px;
+		padding: 10px 12px;
+		background: var(--surface);
+		border: 1px solid var(--border-color);
+		border-radius: var(--radius-sm);
+		flex: 0 0 auto;
+		max-width: 100%;
+		color: var(--gray);
+	}
+
+	.attachment-info {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		min-width: 0;
+	}
+
+	.attachment-name {
+		font-family: var(--font-inter);
+		font-size: 14px;
+		font-weight: 600;
+		color: var(--black);
+		overflow-wrap: anywhere;
+	}
+
+	.attachment-meta {
+		font-family: var(--font-inter);
+		font-size: 12px;
+		color: var(--gray);
+	}
+
+	.attachment-actions {
+		display: inline-flex;
+		align-items: center;
+		gap: 12px;
+	}
+
+	.attachment-link {
+		font-family: var(--font-inter);
+		font-size: 13px;
+		font-weight: 600;
+		color: var(--secondary-color);
+		text-decoration: none;
+		background: none;
+		border: none;
+		cursor: pointer;
+		padding: 0;
+	}
+
+	.attachment-link:hover:not(:disabled) {
+		text-decoration: underline;
+	}
+
+	.attachment-link:focus-visible {
+		outline: 2px solid var(--secondary-color);
+		outline-offset: 2px;
+	}
+
+	.attachment-link:disabled {
+		cursor: progress;
+	}
+
+	.attachment-link.disabled {
+		color: var(--gray);
+		cursor: not-allowed;
+		text-decoration: none;
+		opacity: 0.7;
 	}
 
 	.removal-hint,
