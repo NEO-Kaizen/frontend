@@ -29,11 +29,15 @@ vi.mock('$lib/states/toast.svelte', () => ({
 
 const savedResult: PrioritizationResult = { score: 20, maxScore: 50, level: 'Média' };
 
-function renderCalculator(initialNotes: Record<string, 1 | 2 | 3 | 4 | 5> = {}) {
+function renderCalculator(
+	initialNotes: Record<string, 1 | 2 | 3 | 4 | 5> = {},
+	preliminaryComplexity?: string
+) {
 	return render(PrioritizationCalculator, {
 		props: {
 			protocol: 'PRT-2026-ABCD-0001',
-			initialNotes
+			initialNotes,
+			preliminaryComplexity
 		}
 	});
 }
@@ -57,6 +61,36 @@ describe('PrioritizationCalculator — sugestão de prioridade', () => {
 		});
 		drafts.loadPrioritizationDraft.mockReturnValue(null);
 		drafts.loadPrioritizationFinal.mockReturnValue(null);
+	});
+
+	it('envia a complexidade preliminar da Triagem ao sugerir prioridade', async () => {
+		renderCalculator({}, 'Complexidade digitada na triagem.');
+		await openSuggestion();
+
+		expect(service.loadPrioritizationSuggestion).toHaveBeenCalledWith(
+			'PRT-2026-ABCD-0001',
+			'Complexidade digitada na triagem.'
+		);
+	});
+
+	it('ao salvar após aceitar, envia notas e justificativa fixa ao submit', async () => {
+		service.submitPrioritization.mockResolvedValue({ ok: true, data: savedResult });
+		renderCalculator();
+		await openSuggestion();
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Aceitar sugestão' }));
+		expect(service.submitPrioritization).not.toHaveBeenCalled();
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Salvar notas' }));
+
+		await waitFor(() =>
+			expect(service.submitPrioritization).toHaveBeenCalledWith(
+				'PRT-2026-ABCD-0001',
+				PRIORITIZATION_CRITERIA_FIXTURE,
+				PRIORITIZATION_SUGGESTION_FIXTURE.notes,
+				PRIORITIZATION_SUGGESTION_FIXTURE.justification
+			)
+		);
 	});
 
 	it('aceita a sugestão sem salvar e o descarte mantém as notas aplicadas', async () => {

@@ -28,6 +28,8 @@
 
 	interface Props {
 		protocol: string;
+		// Rascunho atual da Complexidade Preliminar da Triagem, lido no clique de sugerir.
+		preliminaryComplexity?: string;
 		// Notas já existentes da última avaliação (reavaliação); vêm do
 		// /requests/:protocol/internal via prop do componente pai.
 		initialNotes?: CriterionNotes;
@@ -49,6 +51,7 @@
 
 	let {
 		protocol,
+		preliminaryComplexity,
 		initialNotes = {},
 		existingResult = null,
 		embedded = false,
@@ -74,6 +77,7 @@
 
 	const suggestionFlow = createPrioritizationSuggestionFlow({
 		getProtocol: () => protocol,
+		getPreliminaryComplexity: () => preliminaryComplexity,
 		onAccept: (accepted) => {
 			notes = { ...accepted.notes };
 			justification = accepted.justification;

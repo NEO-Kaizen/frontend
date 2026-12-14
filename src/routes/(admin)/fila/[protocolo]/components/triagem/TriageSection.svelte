@@ -32,9 +32,11 @@
 		solicitation: InternalRequestDetail;
 		onTriageSuccess?: (updated: InternalRequestDetail) => void;
 		onOpenCalculator?: () => void;
+		onPreliminaryComplexityChange?: (preliminaryComplexity: string) => void;
 	}
 
-	let { solicitation, onTriageSuccess, onOpenCalculator }: Props = $props();
+	let { solicitation, onTriageSuccess, onOpenCalculator, onPreliminaryComplexityChange }: Props =
+		$props();
 
 	// Opções derivadas do cadastro ativo (contrato de triagem §4) — nunca
 	// enums fixos: `exitStatus` filtra `isActive && triageMode === 'conclusion_only'`
@@ -156,6 +158,13 @@
 		}
 
 		saveDraftToSession(solicitation.protocol, snapshot);
+	});
+
+	// Expõe o rascunho atual da Complexidade Preliminar para a sugestão de
+	// prioridade. Um único efeito cobre digitação, carga inicial, cancelar e
+	// começar nova triagem; o pai guarda o valor sem devolvê-lo, sem loop.
+	$effect(() => {
+		onPreliminaryComplexityChange?.(draft.preliminaryComplexity);
 	});
 	let errors = $state<Record<string, string>>({});
 	const exitStatusIsPublic = $derived(

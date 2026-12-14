@@ -376,6 +376,18 @@
 	let isCalculatorOpen = $state(false);
 	let isCalculatorMinimized = $state(false);
 	let calculatorPos = $state<{ x: number; y: number } | null>(null);
+	let triagePreliminaryComplexity = $state('');
+
+	// Ao trocar de protocolo, não vaza o texto da Triagem anterior. A
+	// TriageSection também emite '' ao iniciar a carga (redundância barata).
+	$effect(() => {
+		void solicitation.protocol;
+		triagePreliminaryComplexity = '';
+	});
+
+	function handlePreliminaryComplexityChange(preliminaryComplexity: string): void {
+		triagePreliminaryComplexity = preliminaryComplexity;
+	}
 
 	let isAssignModalOpen = $state(false);
 	let statusModalProtocol = $state<string | null>(null);
@@ -540,6 +552,7 @@
 		{onSaveError}
 		{onTriageSuccess}
 		onOpenCalculator={handleOpenCalculator}
+		onPreliminaryComplexityChange={handlePreliminaryComplexityChange}
 		{isPendencyMode}
 		{pendencyCount}
 		{isPendencySaving}
@@ -570,6 +583,7 @@
 
 	<FloatingPrioritizationPanel
 		protocol={solicitation.protocol}
+		preliminaryComplexity={triagePreliminaryComplexity}
 		initialNotes={solicitation.prioritization.notes}
 		existingResult={existingPriorityResult}
 		isOpen={isCalculatorOpen && canCalculate}

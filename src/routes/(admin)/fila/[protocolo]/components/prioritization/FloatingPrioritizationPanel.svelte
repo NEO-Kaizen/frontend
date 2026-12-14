@@ -8,6 +8,7 @@
 
 	interface Props {
 		protocol: string;
+		preliminaryComplexity?: string;
 		initialNotes?: CriterionNotes;
 		existingResult?: PrioritizationResult | null;
 		isOpen: boolean;
@@ -23,6 +24,7 @@
 
 	let {
 		protocol,
+		preliminaryComplexity,
 		initialNotes = {},
 		existingResult = null,
 		isOpen,
@@ -241,6 +243,7 @@
 				{#key protocol}
 					<PrioritizationCalculator
 						{protocol}
+						{preliminaryComplexity}
 						{initialNotes}
 						{existingResult}
 						floating={true}
