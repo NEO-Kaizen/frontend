@@ -4,6 +4,7 @@
 	import Input from '$lib/components/Input.svelte';
 	import Select from '$lib/components/Select.svelte';
 	import Textarea from '$lib/components/Textarea.svelte';
+	import { SOLICITATION_HELP } from '$lib/constants/solicitation-help';
 	import type { ComplementaryData, StepFieldErrors } from '$lib/types/request';
 	import { YES_NO_OPTIONS } from '$lib/types/request';
 	import { isFutureOrToday, isRequired } from '$lib/utils/validations';
@@ -83,6 +84,7 @@
 		<div class="fields-grid">
 			<Select
 				label="Existe documentação do processo?"
+				{...SOLICITATION_HELP.complementary.hasProcessDocumentation}
 				placeholder="Selecione"
 				options={YES_NO_OPTIONS}
 				bind:value={data.hasProcessDocumentation}
@@ -92,6 +94,7 @@
 
 			<Input
 				label="Detalhes da documentação"
+				{...SOLICITATION_HELP.complementary.hasProcessDocumentationDetail}
 				placeholder="Links ou descrição da documentação"
 				maxlength={1000}
 				disabled={data.hasProcessDocumentation !== 'Sim'}
@@ -102,6 +105,7 @@
 
 			<Select
 				label="Existe solução semelhante?"
+				{...SOLICITATION_HELP.complementary.hasSimilarSolution}
 				placeholder="Selecione"
 				options={YES_NO_OPTIONS}
 				bind:value={data.hasSimilarSolution}
@@ -111,6 +115,7 @@
 
 			<Input
 				label="Detalhes da solução semelhante"
+				{...SOLICITATION_HELP.complementary.hasSimilarSolutionDetail}
 				placeholder="Descreva a solução existente, se houver"
 				maxlength={1000}
 				disabled={data.hasSimilarSolution !== 'Sim'}
@@ -121,6 +126,7 @@
 
 			<Select
 				label="A solicitação depende de outras áreas?"
+				{...SOLICITATION_HELP.complementary.dependsOnOtherAreas}
 				placeholder="Selecione"
 				options={YES_NO_OPTIONS}
 				bind:value={data.dependsOnOtherAreas}
@@ -130,6 +136,7 @@
 
 			<Input
 				label="Quais áreas?"
+				{...SOLICITATION_HELP.complementary.dependsOnOtherAreasDetail}
 				placeholder="Ex: Financeiro, TI, Operações"
 				maxlength={1000}
 				disabled={data.dependsOnOtherAreas !== 'Sim'}
@@ -140,6 +147,7 @@
 
 			<Select
 				label="Envolve tratamento de informações restritas?"
+				{...SOLICITATION_HELP.complementary.handlesRestrictedInfo}
 				placeholder="Selecione"
 				options={YES_NO_OPTIONS}
 				bind:value={data.handlesRestrictedInfo}
@@ -149,6 +157,7 @@
 
 			<Input
 				label="Detalhes de LGPD/Sigilo"
+				{...SOLICITATION_HELP.complementary.handlesRestrictedInfoDetail}
 				placeholder="Descreva as informações sensíveis..."
 				maxlength={1000}
 				disabled={data.handlesRestrictedInfo !== 'Sim'}
@@ -161,6 +170,7 @@
 		<div class="field-span-2">
 			<Textarea
 				label="Observações adicionais"
+				{...SOLICITATION_HELP.complementary.additionalNotes}
 				placeholder="Informações complementares que julgar necessárias..."
 				rows={4}
 				maxlength={2000}

@@ -24,6 +24,9 @@
 	--white: #fafafa;
 	--black: #3c3e47;
 	--gray: #757682;
+	/* Texto de apoio de campos: mais escuro que `--gray` para atingir 4,5:1
+		(WCAG AA) sobre a superfície clara. */
+	--text-support: #6b6d78;
 	--white-gray: #e5e7eb;
 	--rich-black: #0f1a2a;
 	/* Backdrop compartilhado por modais e diálogos (mesmo valor usado hoje). */
@@ -140,6 +143,7 @@ html[data-theme='dark'] {
 	--text-color-primary: var(--light-text-primary, #3c3e47);
 	--gray: var(--light-text-secondary, #757682);
 	--text-color-secondary: var(--light-text-secondary, #757682);
+	--text-support: var(--light-text-support, #6b6d78);
 	--rich-black: var(--light-rich-black, #0f1a2a);
 	--tint: var(--light-tint, #d6e7fb);
 	/* Gradiente de destaque (hero/cards): o valor composto vem de
@@ -189,6 +193,7 @@ html[data-theme='dark'] {
 	--text-color-primary: var(--dark-text-primary, #e5e7eb);
 	--gray: var(--dark-text-secondary, #9aa3b2);
 	--text-color-secondary: var(--dark-text-secondary, #9aa3b2);
+	--text-support: var(--dark-text-support, #9aa3b2);
 	--rich-black: var(--dark-rich-black, #0f1a2a);
 	--tint: var(--dark-tint, #1b2942);
 	--gradient: var(--dark-gradient, linear-gradient(143deg, #0b0f1a, #1b2942));
