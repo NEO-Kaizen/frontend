@@ -20,10 +20,11 @@
 	interface Props {
 		detail: SlaPolicyView | null;
 		error: SlaPolicyLoadError | null;
+		actorNames?: Record<string, string>;
 		onclose: () => void;
 	}
 
-	let { detail, error, onclose }: Props = $props();
+	let { detail, error, actorNames = {}, onclose }: Props = $props();
 
 	const enabledStages = $derived(
 		detail ? SLA_STAGES.filter((stage) => detail.slaEnabled[stage]) : []
@@ -66,7 +67,9 @@
 					</div>
 					<div class="meta-item">
 						<dt>Criada por</dt>
-						<dd>{detail.createdBy ?? '—'}</dd>
+						<dd>
+							{detail.createdBy ? (actorNames[detail.createdBy] ?? detail.createdBy) : '—'}
+						</dd>
 					</div>
 					<div class="meta-item">
 						<dt>Criada em</dt>

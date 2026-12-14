@@ -161,6 +161,7 @@ function renderHistory(
 		detail?: SlaPolicyView | null;
 		detailError?: SlaPolicyLoadError | null;
 		canEdit?: boolean;
+		actorNames?: Record<string, string>;
 	} = {}
 ) {
 	return render(SlaPolicyHistory, {
@@ -171,7 +172,8 @@ function renderHistory(
 			loadError: overrides.loadError ?? null,
 			detail: overrides.detail ?? null,
 			detailError: overrides.detailError ?? null,
-			canEdit: overrides.canEdit ?? true
+			canEdit: overrides.canEdit ?? true,
+			actorNames: overrides.actorNames
 		}
 	});
 }
@@ -199,6 +201,15 @@ describe('SlaPolicyHistory', () => {
 		expect(
 			screen.getByText(/70% indicador visual de atenção.*nova versão imutável\./s)
 		).toBeInTheDocument();
+	});
+
+	it('exibe o nome do usuário no lugar do id de createdBy', () => {
+		renderHistory({
+			versions: [makeVersion({ createdBy: '102' })],
+			actorNames: { '102': 'Maria Silva' }
+		});
+
+		expect(screen.getByText(/Criada por Maria Silva em/)).toBeInTheDocument();
 	});
 
 	it('troca o filtro, navega com state=draft e remove page', async () => {

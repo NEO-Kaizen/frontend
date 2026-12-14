@@ -52,7 +52,8 @@ test.describe('RF10 #367 — Política de SLA', () => {
 		await card.getByLabel('Triagem Crítica', { exact: true }).fill('12');
 		await expect(card.getByLabel('Triagem Crítica', { exact: true })).toHaveValue('12');
 		// Lista de fusos vem de GET /sla-policy/timezones (servidor mock do E2E).
-		await card.getByLabel('Fuso horário', { exact: true }).selectOption('America/Manaus');
+		await card.getByLabel('Fuso horário', { exact: true }).click();
+		await card.getByRole('option', { name: 'America/Manaus' }).click();
 		await card.getByRole('button', { name: 'Adicionar feriado' }).click();
 		await card.getByLabel('Data do feriado 1').fill('2026-12-25');
 		await card.getByLabel('Nome do feriado 1').fill('Aniversário fictício da cidade');

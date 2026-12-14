@@ -1,5 +1,18 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('$env/dynamic/public', () => ({ env: { PUBLIC_API_URL: 'http://localhost:3000' } }));
+
+if (!Element.prototype.animate) {
+	Object.defineProperty(Element.prototype, 'animate', {
+		configurable: true,
+		value: () => ({ cancel: () => {}, playState: 'finished', currentTime: 0 })
+	});
+}
+if (!Element.prototype.scrollIntoView) {
+	Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, value: () => {} });
+}
+
 import SlaPolicyCard from './SlaPolicyCard.svelte';
 import {
 	DEFAULT_SLA_CALENDAR,
@@ -444,12 +457,11 @@ describe('SlaPolicyCard', () => {
 		});
 
 		const timezone = screen.getByLabelText('Fuso horário');
-		expect(timezone.tagName).toBe('SELECT');
-		await waitFor(() => {
-			expect(timezone).toHaveValue('America/Sao_Paulo');
-			expect(screen.getByRole('option', { name: 'America/Manaus' })).toBeInTheDocument();
-		});
-		await fireEvent.change(timezone, { target: { value: 'America/Manaus' } });
+		expect(timezone.tagName).toBe('INPUT');
+		expect(timezone).toHaveValue('America/Sao Paulo');
+		await fireEvent.focus(timezone);
+		expect(screen.getByRole('option', { name: 'America/Manaus' })).toBeInTheDocument();
+		await fireEvent.click(screen.getByRole('option', { name: 'America/Manaus' }));
 		expect(timezone).toHaveValue('America/Manaus');
 	});
 

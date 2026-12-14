@@ -2,9 +2,11 @@
 	import { invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
 	import { untrack } from 'svelte';
+	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 	import Button from '$lib/components/Button.svelte';
 	import InfoTip from '$lib/components/InfoTip.svelte';
 	import { has } from '$lib/services/access.service';
+	import { getUser } from '$lib/services/user.service';
 	import { formatNumericDate, formatNumericDateTime } from '$lib/utils/dates';
 	import { formatSlaInterval, formatSlaTimezone, groupSlaIntervals } from '$lib/utils/sla-format';
 	import type {
@@ -100,6 +102,27 @@
 			times: group.intervals.map(formatSlaInterval).join(', ')
 		}));
 	}
+
+	// createdBy chega do backend como id de usuário. Resolvemos o nome para
+	// exibição sem alterar o payload; se a consulta falhar, o id é mantido.
+	const actorNameMap = new SvelteMap<string, string>();
+	const requestedActors = new SvelteSet<string>();
+	const actorNames = $derived(Object.fromEntries(actorNameMap));
+	const actorIds = $derived(
+		[...new Set([...versions.map((version) => version.createdBy), detail?.createdBy ?? ''])].filter(
+			(id): id is string => typeof id === 'string' && id.trim() !== ''
+		)
+	);
+
+	$effect(() => {
+		for (const id of actorIds) {
+			if (actorNameMap.has(id) || requestedActors.has(id)) continue;
+			requestedActors.add(id);
+			void getUser(id).then((result) => {
+				if (result.ok && result.data.fullName) actorNameMap.set(id, result.data.fullName);
+			});
+		}
+	});
 </script>
 
 <SettingsCard iconName="schedule" title="9. Política de SLA">
@@ -224,6 +247,7 @@
 			{detail}
 			{detailError}
 			{canEdit}
+			{actorNames}
 		/>
 	</div>
 </SettingsCard>

@@ -2,6 +2,7 @@
 	import { goto, invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
+	import { onDestroy } from 'svelte';
 	import { SvelteURLSearchParams } from 'svelte/reactivity';
 
 	import Button from '$lib/components/Button.svelte';
@@ -37,10 +38,19 @@
 		detail: SlaPolicyView | null;
 		detailError: SlaPolicyLoadError | null;
 		canEdit: boolean;
+		actorNames?: Record<string, string>;
 	}
 
-	let { versions, historyQuery, pageInfo, loadError, detail, detailError, canEdit }: Props =
-		$props();
+	let {
+		versions,
+		historyQuery,
+		pageInfo,
+		loadError,
+		detail,
+		detailError,
+		canEdit,
+		actorNames = {}
+	}: Props = $props();
 
 	const uid = $props.id();
 
@@ -67,12 +77,32 @@
 	let activationPending = $state(false);
 	let activationJustification = $state('');
 	let detailLoading = $state(false);
-	let activatedResult = $state<{
+	type ActivationResult = {
 		versionNumber: number;
 		effectiveAt: string | null;
 		cutoffAt: string | null;
 		reactivated: boolean;
-	} | null>(null);
+	};
+
+	let activatedResult = $state<ActivationResult | null>(null);
+	let activationResultTimer: ReturnType<typeof setTimeout> | undefined;
+
+	function clearActivationResult(): void {
+		if (activationResultTimer) clearTimeout(activationResultTimer);
+		activationResultTimer = undefined;
+		activatedResult = null;
+	}
+
+	function showActivationResult(result: ActivationResult): void {
+		clearActivationResult();
+		activatedResult = result;
+		activationResultTimer = setTimeout(() => {
+			activatedResult = null;
+			activationResultTimer = undefined;
+		}, 6000);
+	}
+
+	onDestroy(clearActivationResult);
 
 	// Vigência/corte exibidos na confirmação vêm do backend: o detalhe buscado
 	// ao abrir o diálogo é autoritativo; o resumo da lista só entra se o
@@ -107,7 +137,7 @@
 	}
 
 	function handleFilterChange(nextState: string) {
-		activatedResult = null;
+		clearActivationResult();
 		navigate(`${historyPath}${buildParams({ page: null, state: nextState })}`);
 	}
 
@@ -130,7 +160,7 @@
 		activationDetail = null;
 		activationError = null;
 		activationJustification = '';
-		activatedResult = null;
+		clearActivationResult();
 		detailLoading = true;
 
 		if (detail && detail.id === requestId) {
@@ -181,12 +211,12 @@
 		activationPending = false;
 
 		if (result.ok) {
-			activatedResult = {
+			showActivationResult({
 				versionNumber: result.data.versionNumber,
 				effectiveAt: result.data.effectiveAt ?? null,
 				cutoffAt: result.data.cutoffAt ?? null,
 				reactivated: reactivating
-			};
+			});
 			closeActivation();
 			void invalidateAll();
 			return;
@@ -242,7 +272,9 @@
 						</div>
 						<p class="version-meta">{version.justification}</p>
 						<p class="version-meta">
-							Criada por {version.createdBy} em {formatNumericDateTime(version.createdAt)}
+							Criada por {actorNames[version.createdBy] ?? version.createdBy} em {formatNumericDateTime(
+								version.createdAt
+							)}
 						</p>
 						{#if version.effectiveFrom}
 							<p class="version-meta">Vigência: {formatNumericDate(version.effectiveFrom)}</p>
@@ -275,7 +307,7 @@
 	</div>
 
 	{#if detail || detailError}
-		<SlaVersionDetailModal {detail} error={detailError} onclose={closeDetail} />
+		<SlaVersionDetailModal {detail} error={detailError} {actorNames} onclose={closeDetail} />
 	{/if}
 </section>
 
@@ -355,7 +387,7 @@
 		<p>Versão {activatedResult.versionNumber}</p>
 		<p>Vigência registrada: {formatNumericDate(activatedResult.effectiveAt)}</p>
 		<p>Data de corte registrada: {formatNumericDateTime(activatedResult.cutoffAt)}</p>
-		<Button variant="outline-neutral" onclick={() => (activatedResult = null)}>Fechar</Button>
+		<Button variant="outline-neutral" onclick={clearActivationResult}>Fechar</Button>
 	</section>
 {/if}
 
@@ -516,6 +548,7 @@
 		flex-direction: column;
 		align-items: flex-start;
 		gap: var(--spacing-xs);
+		margin-top: var(--spacing-md);
 		padding: var(--spacing-md);
 		border: 1px solid var(--status-green);
 		border-radius: var(--radius-sm);

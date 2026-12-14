@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 	import Button from '$lib/components/Button.svelte';
+	import FilterSelect from '$lib/components/FilterSelect.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import { fetchIbgeMunicipalities, type IbgeMunicipality } from '$lib/api/ibge.api';
 	import { formatSlaTime } from '$lib/utils/sla-format';
@@ -63,6 +64,11 @@
 		[...new Set([calendar.timezone, ...timezones])].filter(
 			(timezone): timezone is string => typeof timezone === 'string' && timezone.trim() !== ''
 		)
+	);
+
+	// Rótulo amigável na UI, identificador IANA preservado no valor da API.
+	const timezoneSelectOptions = $derived(
+		timezoneOptions.map((timezone) => ({ value: timezone, label: timezone.replace(/_/g, ' ') }))
 	);
 
 	const invalidTimes = new SvelteSet<string>();
@@ -190,22 +196,19 @@
 <div class="calendar-editor">
 	<div class="calendar-top">
 		<div class="field timezone-field">
-			<label class="label" for="{uid}-timezone">Fuso horário</label>
-			<select
-				id="{uid}-timezone"
-				class="text timezone-select"
+			<FilterSelect
+				options={timezoneSelectOptions}
 				value={calendar.timezone}
+				label="Fuso horário"
+				ariaLabel="Fuso horário"
+				placeholder="Buscar fuso horário"
 				{disabled}
-				aria-busy={timezonesLoading || undefined}
-				aria-describedby={timezonesError ? `${uid}-timezone-hint` : undefined}
-				onchange={(event) => onchange({ ...snapshot(), timezone: event.currentTarget.value })}
-			>
-				{#each timezoneOptions as timezone (timezone)}
-					<option value={timezone}>{timezone}</option>
-				{/each}
-			</select>
-			{#if timezonesError}
-				<p id="{uid}-timezone-hint" class="field-hint">
+				onchange={(value) => onchange({ ...snapshot(), timezone: value })}
+			/>
+			{#if timezonesLoading}
+				<p class="field-hint" aria-live="polite">Carregando fusos horários…</p>
+			{:else if timezonesError}
+				<p id="{uid}-timezone-hint" class="field-hint error">
 					{timezonesError} Mantido o fuso atual.
 				</p>
 			{/if}
@@ -537,10 +540,6 @@
 	}
 	.timezone-field {
 		width: min(320px, 100%);
-	}
-	.label {
-		font-size: 12px;
-		color: var(--gray);
 	}
 	.field-hint {
 		margin: 0;
