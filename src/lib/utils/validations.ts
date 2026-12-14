@@ -21,6 +21,12 @@ export function isValidHexColor(value: unknown): value is string {
 	return typeof value === 'string' && HEX_COLOR_PATTERN.test(value);
 }
 
+// Objeto simples (não nulo, não array) — guarda compartilhada para validar
+// respostas externas antes de acessar campos.
+export function isRecord(value: unknown): value is Record<string, unknown> {
+	return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
 // Regras da identidade da plataforma (Card 2 / CONTRATO-BACKEND.md) — fonte
 // única usada pelo service (sanitize), pelo mock e pela store (anti-salvar).
 export const MAX_PLATFORM_NAME_LENGTH = 80;

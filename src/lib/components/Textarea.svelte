@@ -7,6 +7,7 @@
 		value?: string;
 		required?: boolean;
 		disabled?: boolean;
+		readonly?: boolean;
 		error?: string;
 		dirty?: boolean;
 		name?: string;
@@ -26,6 +27,7 @@
 		value = $bindable(''),
 		required = false,
 		disabled = false,
+		readonly = false,
 		error = '',
 		dirty = false,
 		name,
@@ -65,6 +67,7 @@
 			{placeholder}
 			{required}
 			{disabled}
+			{readonly}
 			{rows}
 			{maxlength}
 			bind:value
@@ -161,6 +164,11 @@
 	textarea:disabled {
 		cursor: not-allowed;
 		opacity: 0.6;
+	}
+
+	textarea:read-only {
+		background-color: var(--background-color);
+		cursor: default;
 	}
 
 	.textarea-wrapper {
