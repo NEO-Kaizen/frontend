@@ -17,6 +17,9 @@ export interface PrioritizationDraft {
 	justification: string;
 	// Result persistido após cálculo — permite reabrir calculadora com score visível sem recalcular (R5)
 	result?: PrioritizationResult | null;
+	// Justificativa aceita da Sugestão de prioridade — permanece somente leitura
+	// ao reabrir o rascunho.
+	isJustificationFromSuggestion?: boolean;
 }
 
 function isValidResult(value: unknown): boolean {
@@ -44,6 +47,12 @@ function isValidDraft(value: unknown): value is PrioritizationDraft {
 		}
 	}
 	if ('result' in v && !isValidResult(v.result)) return false;
+	if (
+		'isJustificationFromSuggestion' in v &&
+		typeof v.isJustificationFromSuggestion !== 'boolean'
+	) {
+		return false;
+	}
 	return true;
 }
 
