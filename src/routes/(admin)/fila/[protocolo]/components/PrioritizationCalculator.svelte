@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import Button from '$lib/components/Button.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import Textarea from '$lib/components/Textarea.svelte';
@@ -11,9 +11,7 @@
 	import {
 		clearPrioritizationDraft,
 		loadPrioritizationDraft,
-		loadPrioritizationFinal,
-		savePrioritizationDraft,
-		savePrioritizationFinal
+		savePrioritizationDraft
 	} from '$lib/services/prioritization-draft.service';
 	import {
 		MAX_JUSTIFICATION_LENGTH,
@@ -23,7 +21,9 @@
 		type PrioritizationCriterion,
 		type PrioritizationResult
 	} from '$lib/types/prioritization';
+	import PrioritizationSuggestionActions from './prioritization/PrioritizationSuggestionActions.svelte';
 	import PrioritizationSuggestionSection from './prioritization/PrioritizationSuggestionSection.svelte';
+	import { PRIORITIZATION_SIGNAL_LABELS } from './prioritization/prioritization-signal-labels';
 	import { createPrioritizationSuggestionFlow } from './prioritization/prioritization-suggestion-flow.svelte';
 
 	interface Props {
@@ -33,6 +33,8 @@
 		// Notas já existentes da última avaliação (reavaliação); vêm do
 		// /requests/:protocol/internal via prop do componente pai.
 		initialNotes?: CriterionNotes;
+		// Justificativa salva da última avaliação; vem do detalhe interno.
+		initialJustification?: string;
 		// Resultado já persistido no servidor — permite que a UI reflita
 		// "alterar prioridade" (botão/sumário) mesmo sem rascunho local.
 		existingResult?: PrioritizationResult | null;
@@ -42,7 +44,7 @@
 		// esconde o header interno — o shell flutuante fornece seu próprio header
 		// arrastável com minimizar/fechar.
 		floating?: boolean;
-		onsave?: (result: PrioritizationResult, notes: CriterionNotes) => void;
+		onsave?: (result: PrioritizationResult, notes: CriterionNotes, justification: string) => void;
 		// Quando fornecido, exibe o botão X e delega o controle de
 		// visibilidade ao pai (padrão Modal/CreateUserModal: {#if} + onclose).
 		// Em modo flutuante o X não reseta o que foi preenchido.
@@ -53,6 +55,7 @@
 		protocol,
 		getPreliminaryComplexity,
 		initialNotes = {},
+		initialJustification = '',
 		existingResult = null,
 		embedded = false,
 		floating = false,
@@ -71,6 +74,8 @@
 	let result = $state<PrioritizationResult | null>(null);
 	let justification = $state('');
 	let isJustificationFromSuggestion = $state(false);
+	let isSuggestionAccepted = $state(false);
+	let isDirtySinceSave = $state(false);
 
 	const suggestionFlow = createPrioritizationSuggestionFlow({
 		getProtocol: () => protocol,
@@ -80,6 +85,8 @@
 			notes = { ...accepted.notes };
 			justification = accepted.justification;
 			isJustificationFromSuggestion = true;
+			isSuggestionAccepted = true;
+			isDirtySinceSave = true;
 			// A sugestão aceita ainda não foi salva; o score só aparece após o PUT.
 			result = null;
 			missingCriterionIds = [];
@@ -87,6 +94,10 @@
 		}
 	});
 	const suggestion = $derived(suggestionFlow.suggestion);
+	const isSuggestionPreview = $derived(suggestion !== null && !isSuggestionAccepted);
+	const suggestionByCriterion = $derived(
+		new Map((suggestion?.criteria ?? []).map((criterion) => [criterion.id, criterion]))
+	);
 	const suggestionError = $derived(suggestionFlow.error);
 	const suggestionAnnouncement = $derived(suggestionFlow.announcement);
 	const isSuggesting = $derived(suggestionFlow.isSuggesting);
@@ -102,6 +113,12 @@
 	const maxScore = $derived(criteria.length * MAX_NOTE);
 	const criterionErrors = $derived(new Set(missingCriterionIds));
 	const hasSavedNotes = $derived(Object.keys(notes).length > 0);
+	const justificationRows = $derived.by(() => {
+		const length = isSuggestionPreview
+			? (suggestion?.justification.trim().length ?? 0)
+			: justification.trim().length;
+		return length > 140 ? 7 : 4;
+	});
 
 	async function loadCriteria() {
 		isLoading = true;
@@ -109,32 +126,28 @@
 		missingCriterionIds = [];
 		result = null;
 		suggestionFlow.reset();
+		isSuggestionAccepted = false;
 		isJustificationFromSuggestion = false;
 
 		const loaded = await loadPrioritizationCriteria();
 
 		if (loaded.ok) {
 			criteria = loaded.data;
-			// SessionStorage tem prioridade: 1) draft não-salvo, 2) final persistido, 3) initialNotes do servidor
-			// Inclui result para que score persista ao reabrir (correção: score sumia ao sair)
+			// Rascunho não-salvo tem prioridade; o estado salvo vem do servidor
+			// (`initialNotes`, `initialJustification` e `existingResult`).
 			const draft = loadPrioritizationDraft(protocol);
 			if (draft) {
 				notes = { ...draft.notes };
 				justification = draft.justification;
 				result = draft.result ?? null;
 				isJustificationFromSuggestion = draft.isJustificationFromSuggestion ?? false;
+				isDirtySinceSave = true;
 			} else {
-				const final = loadPrioritizationFinal(protocol);
-				if (final) {
-					notes = { ...final.notes };
-					justification = final.justification;
-					result = final.result ?? null;
-				} else {
-					notes = { ...initialNotes };
-					// Sem rascunho/final local, usa o resultado já persistido no
-					// servidor para a UI refletir alteração em vez de cálculo novo.
-					result = existingResult ?? null;
-				}
+				notes = { ...initialNotes };
+				justification = initialJustification;
+				result = existingResult ?? null;
+				isJustificationFromSuggestion = false;
+				isDirtySinceSave = false;
 			}
 		} else {
 			loadError = loaded.error.message;
@@ -145,17 +158,19 @@
 
 	onMount(loadCriteria);
 
-	// Persistência contínua do rascunho — sobrevive a fechar/minimizar/reload via sessionStorage
-	// Inclui result para que score persista ao reabrir sem recalcular
+	// Rascunho contínuo apenas para alterações ainda não salvas. Depois do PUT
+	// bem-sucedido, o estado salvo vem do servidor e o rascunho é limpo.
 	$effect(() => {
-		// Lê snapshot para reagir a qualquer mudança em notes, justification ou result
 		const snapshotNotes = $state.snapshot(notes) as CriterionNotes;
 		const snapshotJust = justification;
 		const snapshotResult = $state.snapshot(result) as PrioritizationResult | null;
 		const snapshotFromSuggestion = isJustificationFromSuggestion;
-		if (isLoading) return;
-		// Não persiste durante salvamento para evitar corrida (handleSubmit gerencia final)
-		if (isSaving) return;
+		const isDirty = isDirtySinceSave;
+		if (isLoading || isSaving) return;
+		if (!isDirty) {
+			clearPrioritizationDraft(protocol);
+			return;
+		}
 		const hasContent =
 			Object.keys(snapshotNotes).length > 0 ||
 			snapshotJust.trim().length > 0 ||
@@ -179,6 +194,8 @@
 		result = null;
 		justification = '';
 		isJustificationFromSuggestion = false;
+		isSuggestionAccepted = false;
+		isDirtySinceSave = false;
 		missingCriterionIds = [];
 		loadError = '';
 		isSaving = false;
@@ -194,11 +211,27 @@
 	function handleNoteChange(criterionId: string) {
 		// Um salvamento anterior perde validade quando uma nota é alterada.
 		result = null;
+		isDirtySinceSave = true;
 
 		// Remove o critério do conjunto de faltantes/erro de validação.
 		if (missingCriterionIds.length > 0) {
 			missingCriterionIds = missingCriterionIds.filter((id) => id !== criterionId);
 		}
+	}
+
+	function handleJustificationInput() {
+		isDirtySinceSave = true;
+	}
+
+	async function handleSuggestPrioritization() {
+		isSuggestionAccepted = false;
+		await suggestionFlow.suggest();
+	}
+
+	function handleDiscardSuggestion() {
+		suggestionFlow.discard();
+		isSuggestionAccepted = false;
+		void tick().then(() => document.getElementById('prioritization-suggest-trigger')?.focus());
 	}
 
 	async function handleSubmit(event: SubmitEvent) {
@@ -211,23 +244,23 @@
 		isSaving = true;
 
 		try {
-			const submission = await submitPrioritization(protocol, criteria, notes, justification);
+			const submittedJustification = justification.trim();
+			const submission = await submitPrioritization(
+				protocol,
+				criteria,
+				notes,
+				submittedJustification
+			);
 
 			if (submission.ok) {
 				result = submission.data;
-				// A justificativa é a nota de auditoria desta avaliação — recomeça
-				// vazia na próxima (o backend só devolve as notas, não o texto).
-				justification = '';
+				// O texto salvo continua visível e volta a ser editável: agora ele
+				// faz parte da avaliação persistida, não de uma sugestão pendente.
+				justification = submittedJustification;
 				isJustificationFromSuggestion = false;
-				// Persiste final (com result) e limpa rascunho — sobrevive a reload e reabertura sem recalcular
+				isDirtySinceSave = false;
 				clearPrioritizationDraft(protocol);
-				savePrioritizationFinal(protocol, {
-					notes: { ...(notes as CriterionNotes) },
-					justification: '',
-					result: submission.data,
-					isJustificationFromSuggestion: false
-				});
-				onsave?.(submission.data, notes as CriterionNotes);
+				onsave?.(submission.data, notes as CriterionNotes, submittedJustification);
 				toastState.add(
 					`Prioridade salva: ${submission.data.score}/${submission.data.maxScore} — ${submission.data.level}`,
 					'success'
@@ -297,10 +330,7 @@
 			error={suggestionError}
 			{isSuggesting}
 			{isSaving}
-			{existingEvaluation}
-			onSuggest={suggestionFlow.suggest}
-			onAccept={suggestionFlow.accept}
-			onDiscard={suggestionFlow.discard}
+			onSuggest={handleSuggestPrioritization}
 			onContinueManually={suggestionFlow.continueManually}
 		/>
 
@@ -309,6 +339,7 @@
 		<form onsubmit={handleSubmit} novalidate>
 			<div class="criteria-list">
 				{#each criteria as criterion (criterion.id)}
+					{@const suggestedCriterion = suggestionByCriterion.get(criterion.id)}
 					<fieldset class="criterion" class:has-error={criterionErrors.has(criterion.id)}>
 						<legend class="criterion-legend">
 							<span class="criterion-name">{criterion.name}</span>
@@ -316,7 +347,13 @@
 
 						<div class="notes-group">
 							{#each notesOptions as note (note)}
-								<label class="note-option" class:selected={notes[criterion.id] === note}>
+								{@const isSuggested = suggestedCriterion?.note === note}
+								<label
+									class="note-option"
+									class:selected={notes[criterion.id] === note}
+									class:suggested={isSuggested}
+									class:suggested-selected={isSuggested && notes[criterion.id] === note}
+								>
 									<input
 										type="radio"
 										name="criterion-{criterion.id}"
@@ -324,15 +361,57 @@
 										bind:group={notes[criterion.id]}
 										onchange={() => handleNoteChange(criterion.id)}
 										disabled={isSaving}
-										aria-describedby={criterionErrors.has(criterion.id)
-											? `criterion-error-${criterion.id}`
-											: undefined}
+										aria-describedby={[
+											isSuggested ? `criterion-suggestion-${criterion.id}` : '',
+											criterionErrors.has(criterion.id) ? `criterion-error-${criterion.id}` : ''
+										]
+											.filter(Boolean)
+											.join(' ') || undefined}
 									/>
 									<span aria-hidden="true">{note}</span>
 									<span class="sr-only">Nota {note} para {criterion.name}</span>
 								</label>
 							{/each}
 						</div>
+
+						{#if suggestedCriterion}
+							<div id={`criterion-suggestion-${criterion.id}`} class="criterion-suggestion">
+								<p
+									class="criterion-suggestion-caption"
+									class:is-neutral={suggestedCriterion.isDefault}
+								>
+									{#if suggestedCriterion.isDefault}
+										Sem sinais suficientes · nota neutra 3
+									{:else}
+										Sinais considerados
+									{/if}
+								</p>
+								<ul
+									class="criterion-signals"
+									aria-label={`Sinais considerados para ${criterion.name}`}
+								>
+									{#each suggestedCriterion.sources as source (source.field)}
+										<li class="criterion-signal" class:is-default={source.isDefault}>
+											<span class="signal-label">
+												{PRIORITIZATION_SIGNAL_LABELS[source.field]}
+												{#if source.isDefault}
+													<span class="signal-default">· sem evidência</span>
+												{/if}
+											</span>
+											<span class="signal-weight">
+												<span class="signal-weight-value">peso {source.weight}</span>
+												<span class="signal-weight-bar" aria-hidden="true">
+													<span
+														class="signal-weight-fill"
+														style:width={`${(source.weight / 10) * 100}%`}
+													></span>
+												</span>
+											</span>
+										</li>
+									{/each}
+								</ul>
+							</div>
+						{/if}
 
 						{#if criterionErrors.has(criterion.id)}
 							<p id={`criterion-error-${criterion.id}`} class="criterion-error">
@@ -345,18 +424,41 @@
 			</div>
 
 			<div class="justification-field">
-				<Textarea
-					label={isJustificationFromSuggestion
-						? 'Justificativa da sugestão (somente leitura)'
-						: 'Justificativa (opcional)'}
-					placeholder="Registrada no histórico da avaliação"
-					rows={3}
-					maxlength={MAX_JUSTIFICATION_LENGTH}
-					disabled={isSaving}
-					readonly={isJustificationFromSuggestion}
-					bind:value={justification}
-				/>
+				{#if isSuggestionPreview && suggestion}
+					<div class="justification-preview">
+						<Textarea
+							label="Justificativa da sugestão (somente leitura)"
+							rows={justificationRows}
+							maxlength={MAX_JUSTIFICATION_LENGTH}
+							disabled={isSaving}
+							readonly={true}
+							value={suggestion.justification}
+						/>
+					</div>
+				{:else}
+					<Textarea
+						label={isJustificationFromSuggestion
+							? 'Justificativa da sugestão (somente leitura)'
+							: 'Justificativa (opcional)'}
+						placeholder="Registrada no histórico da avaliação"
+						rows={justificationRows}
+						maxlength={MAX_JUSTIFICATION_LENGTH}
+						disabled={isSaving}
+						readonly={isJustificationFromSuggestion}
+						bind:value={justification}
+						oninput={handleJustificationInput}
+					/>
+				{/if}
 			</div>
+
+			{#if suggestion}
+				<PrioritizationSuggestionActions
+					{existingEvaluation}
+					{isSaving}
+					onAccept={suggestionFlow.accept}
+					onDiscard={handleDiscardSuggestion}
+				/>
+			{/if}
 
 			<div class="footer">
 				<div class="score-summary" aria-live="polite">
@@ -369,7 +471,14 @@
 					</span>
 				</div>
 
-				<Button type="submit" loading={isSaving}>
+				<Button
+					type="submit"
+					loading={isSaving}
+					disabled={isSuggestionPreview}
+					title={isSuggestionPreview
+						? 'Aceite ou descarte a sugestão para salvar as notas'
+						: undefined}
+				>
 					<Icon iconName="check" iconSize="sm" />
 					{isSaving ? 'Salvando...' : result ? 'Reavaliar e salvar' : 'Salvar notas'}
 				</Button>
@@ -575,9 +684,127 @@
 		color: var(--on-primary);
 	}
 
+	.note-option.suggested {
+		background: var(--suggestion-accent-bg);
+		border: 2px solid var(--suggestion-accent);
+		color: var(--suggestion-accent-text);
+		font-weight: 800;
+	}
+
+	/* Sugerida e escolhida ao mesmo tempo: mantém o preenchimento da seleção e
+		um anel roxo externo para os dois estados continuarem visíveis. */
+	.note-option.suggested.selected {
+		background: var(--primary-color);
+		border: 2px solid var(--primary-color);
+		color: var(--on-primary);
+		box-shadow:
+			0 0 0 2px var(--white),
+			0 0 0 4px var(--suggestion-accent);
+	}
+
 	.note-option:has(input:disabled) {
 		cursor: not-allowed;
 		opacity: 0.6;
+	}
+
+	.criterion-suggestion {
+		margin-top: var(--spacing-sm);
+		padding-top: var(--spacing-sm);
+		border-top: 1px dashed var(--suggestion-accent-border);
+	}
+
+	.criterion-suggestion-caption {
+		margin: 0 0 6px;
+		color: var(--suggestion-accent-text);
+		font-size: 11px;
+		font-weight: 700;
+		letter-spacing: 0.03em;
+		line-height: 1.4;
+		text-transform: uppercase;
+	}
+
+	.criterion-suggestion-caption.is-neutral {
+		color: var(--gray);
+		font-weight: 600;
+		letter-spacing: 0;
+		text-transform: none;
+	}
+
+	.criterion-signals {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	.criterion-signal {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--spacing-sm);
+		min-width: 0;
+	}
+
+	.signal-label {
+		min-width: 0;
+		color: var(--text-color-primary);
+		font-size: 12px;
+		font-weight: 600;
+		line-height: 1.4;
+		overflow-wrap: anywhere;
+	}
+
+	.signal-default {
+		color: var(--gray);
+		font-weight: 500;
+		font-style: italic;
+	}
+
+	.signal-weight {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		flex-shrink: 0;
+	}
+
+	.signal-weight-value {
+		color: var(--suggestion-accent-text);
+		font-size: 11px;
+		font-weight: 700;
+		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
+	}
+
+	.signal-weight-bar {
+		display: block;
+		width: 52px;
+		height: 5px;
+		overflow: hidden;
+		border-radius: 999px;
+		background: var(--suggestion-accent-bg);
+	}
+
+	.signal-weight-fill {
+		display: block;
+		height: 100%;
+		border-radius: 999px;
+		background: var(--suggestion-accent);
+	}
+
+	.criterion-signal.is-default .signal-weight-value {
+		color: var(--gray);
+		font-weight: 600;
+	}
+
+	.criterion-signal.is-default .signal-weight-bar {
+		background: var(--white-gray);
+	}
+
+	.criterion-signal.is-default .signal-weight-fill {
+		background: var(--gray);
+		opacity: 0.55;
 	}
 
 	.note-option input {
@@ -599,6 +826,24 @@
 
 	.justification-field {
 		margin-top: var(--spacing-lg);
+	}
+
+	/* Reserva espaço para o contador de caracteres não sobrepor o texto. */
+	.justification-field :global(textarea) {
+		padding-bottom: 26px;
+	}
+
+	/* Prévia da sugestão: o destaque roxo vive só na justificativa e some
+		quando o analista aceita a sugestão. */
+	.justification-preview :global(label) {
+		color: var(--suggestion-accent-text);
+	}
+
+	.justification-preview :global(textarea) {
+		border-color: var(--suggestion-accent-border);
+		border-left: 4px solid var(--suggestion-accent);
+		background: var(--suggestion-accent-bg);
+		color: var(--text-color-primary);
 	}
 
 	.score-summary {

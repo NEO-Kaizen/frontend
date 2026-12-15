@@ -6,14 +6,13 @@ import {
 } from '$lib/types/prioritization';
 
 const STORAGE_PREFIX = 'maat:prioritization:';
-const DRAFT_SUFFIX = ':draft';
 
 function prioritizationKey(protocol: string): string {
 	return `${STORAGE_PREFIX}${protocol.trim().toLowerCase()}`;
 }
 
 function draftKey(protocol: string): string {
-	return `${prioritizationKey(protocol)}${DRAFT_SUFFIX}`;
+	return `${prioritizationKey(protocol)}:draft`;
 }
 
 export interface PrioritizationDraft {
@@ -94,40 +93,6 @@ export function clearPrioritizationDraft(protocol: string): void {
 	}
 }
 
-// ---- Final salvo (para reidratação após PUT) ----
-// Opcional: espelha triage-draft.service, permite reidratar mesmo após reload
-// O backend/mock já persiste via savedNotesByProtocol, mas sessionStorage garante reload rápido
-export function savePrioritizationFinal(protocol: string, data: PrioritizationDraft | null): void {
-	if (!browser) return;
-	try {
-		const key = prioritizationKey(protocol);
-		if (data === null) {
-			sessionStorage.removeItem(key);
-			return;
-		}
-		sessionStorage.setItem(key, JSON.stringify(data));
-	} catch {
-		// ignore
-	}
-}
-
-export function loadPrioritizationFinal(protocol: string): PrioritizationDraft | null {
-	if (!browser) return null;
-	try {
-		const raw = sessionStorage.getItem(prioritizationKey(protocol));
-		if (!raw) return null;
-		const parsed: unknown = JSON.parse(raw);
-		return isValidDraft(parsed) ? parsed : null;
-	} catch {
-		return null;
-	}
-}
-
-export function clearPrioritizationFinal(protocol: string): void {
-	if (!browser) return;
-	try {
-		sessionStorage.removeItem(prioritizationKey(protocol));
-	} catch {
-		// ignore
-	}
-}
+// O estado salvo vem do detalhe interno do servidor (`notes`, `justification`
+// e `prioritization`), não de um snapshot local: assim a reabertura e o reload
+// refletem a última avaliação persistida.

@@ -1,7 +1,11 @@
 import { ApiError } from '$lib/types/result';
 import { can, has } from '$lib/utils/permission-checks';
 import { listProfilesMock } from './profiles.mock';
-import { computePrioritizationResult, getSavedPrioritizationNotes } from './prioritization.mock';
+import {
+	computePrioritizationResult,
+	getSavedPrioritizationJustification,
+	getSavedPrioritizationNotes
+} from './prioritization.mock';
 import { mockUsers } from './users.mock';
 import { getMeMock, getMockSessionUser } from './auth.mock';
 import { getMockStatuses } from './portal-config.mock';
@@ -569,7 +573,7 @@ function registerCreatedRequest(protocol: string, payload: CreateRequestPayload)
 		protocol,
 		status: 'Solicitação enviada',
 		priority: null,
-		prioritization: { score: null, maxScore: 50, label: null, notes: {} },
+		prioritization: { score: null, maxScore: 50, label: null, notes: {}, justification: '' },
 		assignee: null,
 		mappingAssignee: null,
 		assigneeDeadline: null,
@@ -1221,7 +1225,9 @@ export const mockInternalRequestDetails: InternalRequestDetail[] = [
 				areas_impactadas: 4,
 				alinhamento_estrategico: 5,
 				complexidade_estimada: 3
-			}
+			},
+			justification:
+				'A prioridade sugerida é Alta (38 de 50). Os critérios que mais contribuíram foram Impacto operacional (nota 5), Alinhamento estratégico (nota 5) e Urgência (nota 5).'
 		},
 		assignee: {
 			id: MOCK_ASSIGNEES.fernandoAlves,
@@ -1318,7 +1324,7 @@ export const mockInternalRequestDetails: InternalRequestDetail[] = [
 		protocol: 'MAAT-8K3P-9X2M',
 		status: 'Concluído',
 		priority: null,
-		prioritization: { score: null, maxScore: 50, label: null, notes: {} },
+		prioritization: { score: null, maxScore: 50, label: null, notes: {}, justification: '' },
 		assignee: {
 			id: MOCK_ASSIGNEES.fernandoAlves,
 			name: 'Fernando Alves',
@@ -1380,7 +1386,7 @@ export const mockInternalRequestDetails: InternalRequestDetail[] = [
 		protocol: 'MAAT-7C4F-1NXR',
 		status: 'Pendente de informações',
 		priority: null,
-		prioritization: { score: null, maxScore: 50, label: null, notes: {} },
+		prioritization: { score: null, maxScore: 50, label: null, notes: {}, justification: '' },
 		assignee: {
 			id: MOCK_ASSIGNEES.carlosMendes,
 			name: 'Carlos Mendes',
@@ -1452,7 +1458,7 @@ export const mockInternalRequestDetails: InternalRequestDetail[] = [
 		protocol: 'MAAT-9R3D-7KWF',
 		status: 'Aguardando mapeamento',
 		priority: 'Alta',
-		prioritization: { score: null, maxScore: 50, label: null, notes: {} },
+		prioritization: { score: null, maxScore: 50, label: null, notes: {}, justification: '' },
 		assignee: {
 			id: MOCK_ASSIGNEES.lucasGomes,
 			name: 'Lucas Gomes',
@@ -1528,7 +1534,7 @@ export const mockInternalRequestDetails: InternalRequestDetail[] = [
 		protocol: 'MAAT-3V8K-6JPN',
 		status: 'Priorizado',
 		priority: 'Média',
-		prioritization: { score: null, maxScore: 50, label: null, notes: {} },
+		prioritization: { score: null, maxScore: 50, label: null, notes: {}, justification: '' },
 		assignee: {
 			id: MOCK_ASSIGNEES.anaSouza,
 			name: 'Ana Souza',
@@ -1695,7 +1701,7 @@ export function reopenOwnedRequestMock(protocol: string, userId: string, closure
 	detail.mappingAssigneeId = null;
 	detail.assigneeDeadline = null;
 	detail.priority = null;
-	detail.prioritization = { score: null, maxScore: 50, label: null, notes: {} };
+	detail.prioritization = { score: null, maxScore: 50, label: null, notes: {}, justification: '' };
 	detail.triage = null;
 	detail.mappingDate = null;
 	detail.meeting = null;
@@ -1722,11 +1728,13 @@ export function getInternalRequestMock(protocol: string): Promise<InternalReques
 	const hasEvaluation = Object.keys(savedNotes).length > 0;
 	const computed = hasEvaluation ? computePrioritizationResult(savedNotes) : null;
 
+	const savedJustification = getSavedPrioritizationJustification(normalized);
 	const prioritization = {
 		score: computed ? computed.score : detail.prioritization.score,
 		maxScore: 50 as const,
 		label: computed ? computed.classification : detail.prioritization.label,
-		notes: hasEvaluation ? savedNotes : detail.prioritization.notes
+		notes: hasEvaluation ? savedNotes : detail.prioritization.notes,
+		justification: hasEvaluation ? savedJustification : detail.prioritization.justification
 	};
 
 	return delay(MOCK_LATENCY_MS).then(() => structuredClone({ ...detail, prioritization }));
