@@ -1,5 +1,9 @@
 import { browser } from '$app/environment';
-import type { CriterionNotes, PrioritizationResult } from '$lib/types/prioritization';
+import {
+	isPrioritizationLevel,
+	type CriterionNotes,
+	type PrioritizationResult
+} from '$lib/types/prioritization';
 
 const STORAGE_PREFIX = 'maat:prioritization:';
 const DRAFT_SUFFIX = ':draft';
@@ -17,6 +21,9 @@ export interface PrioritizationDraft {
 	justification: string;
 	// Result persistido após cálculo — permite reabrir calculadora com score visível sem recalcular (R5)
 	result?: PrioritizationResult | null;
+	// Justificativa aceita da Sugestão de prioridade — permanece somente leitura
+	// ao reabrir o rascunho.
+	isJustificationFromSuggestion?: boolean;
 }
 
 function isValidResult(value: unknown): boolean {
@@ -24,10 +31,7 @@ function isValidResult(value: unknown): boolean {
 	if (typeof value !== 'object' || value === null) return false;
 	const r = value as Record<string, unknown>;
 	return (
-		typeof r.score === 'number' &&
-		typeof r.maxScore === 'number' &&
-		typeof r.level === 'string' &&
-		['Baixa', 'Média', 'Alta', 'Crítica'].includes(r.level as string)
+		typeof r.score === 'number' && typeof r.maxScore === 'number' && isPrioritizationLevel(r.level)
 	);
 }
 
@@ -44,6 +48,12 @@ function isValidDraft(value: unknown): value is PrioritizationDraft {
 		}
 	}
 	if ('result' in v && !isValidResult(v.result)) return false;
+	if (
+		'isJustificationFromSuggestion' in v &&
+		typeof v.isJustificationFromSuggestion !== 'boolean'
+	) {
+		return false;
+	}
 	return true;
 }
 

@@ -320,16 +320,16 @@ test.describe('RF21 — Conversa no acompanhamento', () => {
 		await expect(page.getByRole('listbox', { name: 'Referências da solicitação' })).toBeVisible();
 		await page.getByRole('option', { name: /Categoria/ }).click();
 
-		await expect(
-			page.locator('.selected-reference').filter({ hasText: 'Categoria' })
-		).toContainText('Automação');
+		await expect(composer).toHaveValue(`Veja ${marker} #Categoria`);
 		await page.getByRole('button', { name: 'Enviar' }).click();
 
 		const sentMessage = page
 			.locator('[data-testid^="conversation-message-"]')
 			.filter({ hasText: marker });
 		await expect(sentMessage).toBeVisible();
-		await expect(sentMessage.getByText('# Categoria')).toBeVisible();
+		await expect(sentMessage.locator('.message-content')).toContainText('#Categoria');
+		await expect(sentMessage.locator('.message-content')).toContainText('Automação');
+		await expect(sentMessage.locator('.reference-list')).toHaveCount(0);
 
 		await sentMessage.getByRole('button', { name: /Categoria/ }).click();
 		await expect(page.getByRole('tab', { name: /Solicitação/ })).toHaveAttribute(
@@ -523,6 +523,7 @@ test.describe('RF21 — Conversa no acompanhamento', () => {
 		const marker = `Referência interna ${Date.now()}`;
 		await page.getByLabel('Mensagem da Conversa').fill(`${marker} #Categoria`);
 		await page.getByRole('option', { name: /Categoria/ }).click();
+		await expect(page.getByLabel('Mensagem da Conversa')).toHaveValue(`${marker} #Categoria`);
 		await page.getByRole('button', { name: 'Enviar' }).click();
 
 		const referenceMessage = page

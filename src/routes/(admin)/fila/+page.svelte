@@ -7,6 +7,7 @@
 	import MetricsSummary from '$lib/components/MetricsSummary.svelte';
 	import QueueFilters from '$lib/components/QueueFilters.svelte';
 	import SolicitationTable from '$lib/components/tables/SolicitationTable.svelte';
+	import RequestRowActions from '$lib/components/RequestRowActions.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import QuickViewModal from './components/QuickViewModal.svelte';
@@ -389,8 +390,16 @@
 		emptyMessage="Ajuste a busca ou os filtros e tente novamente."
 		onretry={() => void retryQueue()}
 		onpagechange={goToPage}
+<<<<<<< HEAD
 		onselect={openQuickView}
 	/>
+=======
+	>
+		{#snippet rowActions(request: RequestSummary)}
+			<RequestRowActions protocol={request.protocol} />
+		{/snippet}
+	</SolicitationTable>
+>>>>>>> 4d2be0cb7196ea668ad6edfb86b9ce2100b8d720
 </main>
 
 {#if selectedRequest}

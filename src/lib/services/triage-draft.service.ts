@@ -117,3 +117,13 @@ export function clearDraftFromSession(protocol: string): void {
 		// ignore
 	}
 }
+
+// Complexidade Preliminar vigente para a Sugestão de prioridade: o rascunho
+// de sessão (edição não salva) tem precedência sobre o detalhe persistido.
+// Lida sob demanda no clique, sem espelhar estado entre Triagem e Calculadora.
+export function resolvePreliminaryComplexity(
+	protocol: string,
+	savedPreliminaryComplexity?: string | null
+): string {
+	return loadDraftFromSession(protocol)?.preliminaryComplexity ?? savedPreliminaryComplexity ?? '';
+}

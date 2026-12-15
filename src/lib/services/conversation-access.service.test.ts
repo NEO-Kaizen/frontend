@@ -29,6 +29,13 @@ function mapping(
 							email: 'bruno.analista@email.com',
 							jobTitle: null
 						},
+			appointmentStatus: null,
+			confirmedAt: null,
+			cancelledAt: null,
+			cancellationReason: null,
+			rescheduledFromId: null,
+			rescheduledAt: null,
+			rescheduleReason: null,
 			...overrides
 		},
 		occurredAt: '2026-12-07T12:00:00.000Z'

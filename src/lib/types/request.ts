@@ -364,6 +364,12 @@ export interface RequestSummary {
 	status: RequestStatus;
 	assignee: string | null;
 	requesterName: string;
+	// Nome do Designado do mapeamento (custódia `requests.mapping_professional_id`
+	// no backend). `null` sem designação: a tabela exibe "Não atribuído".
+	mappingAssignee: string | null;
+	// Foto da conta vinculada ao solicitante. `null` sem conta, sem foto ou na
+	// consulta anônima por e-mail; a tabela exibe as iniciais do solicitante.
+	requesterAvatarUrl: string | null;
 }
 export interface RequestDetail {
 	protocol: string;

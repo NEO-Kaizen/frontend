@@ -18,6 +18,7 @@
 	} from '$lib/services/triage-draft.service';
 	import { triageExitOptions } from '$lib/utils/status';
 	import { YES_NO_OPTIONS } from '$lib/types/request';
+	import { MAX_PRELIMINARY_COMPLEXITY_LENGTH } from '$lib/types/triage';
 	import type { InternalRequestDetail } from '$lib/types/request';
 	import type { TriageAssessment } from '$lib/types/triage';
 	import {
@@ -157,6 +158,7 @@
 
 		saveDraftToSession(solicitation.protocol, snapshot);
 	});
+
 	let errors = $state<Record<string, string>>({});
 	const exitStatusIsPublic = $derived(
 		draft.exitStatus === ''
@@ -438,7 +440,7 @@
 				label="Complexidade Preliminar"
 				placeholder="Descreva a complexidade preliminar"
 				bind:value={draft.preliminaryComplexity}
-				maxlength={4000}
+				maxlength={MAX_PRELIMINARY_COMPLEXITY_LENGTH}
 				rows={4}
 				disabled={isFormDisabled}
 				error={errors['preliminaryComplexity'] ?? ''}
