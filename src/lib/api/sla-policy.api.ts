@@ -1,11 +1,13 @@
 import { apiClient } from '$lib/api/client';
 import { MOCK_DOMAINS } from '$lib/mocks';
 import type {
+	ActivateSlaPolicyVersionRequest,
 	CreateSlaPolicyVersionRequest,
 	ListSlaPolicyVersionsQuery,
 	SlaPolicyActiveResponse,
 	SlaPolicyVersionListResponse,
-	SlaPolicyVersionResponse
+	SlaPolicyVersionResponse,
+	SlaTimezoneListResponse
 } from '$lib/types/sla-policy';
 
 const SLA_POLICY_PATH = '/sla-policy';
@@ -29,6 +31,17 @@ export async function fetchSlaPolicy(fetchImpl?: typeof fetch): Promise<SlaPolic
 	}
 
 	return apiClient<SlaPolicyActiveResponse>(SLA_POLICY_PATH, {}, fetchImpl);
+}
+
+export async function fetchSlaTimezones(
+	fetchImpl?: typeof fetch
+): Promise<SlaTimezoneListResponse> {
+	if (import.meta.env.DEV && MOCK_DOMAINS && MOCK_DOMAINS.slaPolicy) {
+		const { fetchSlaTimezonesMock } = await import('$lib/mocks/sla-policy.mock');
+		return fetchSlaTimezonesMock();
+	}
+
+	return apiClient<SlaTimezoneListResponse>(`${SLA_POLICY_PATH}/timezones`, {}, fetchImpl);
 }
 
 export async function listSlaPolicyVersions(
@@ -77,16 +90,23 @@ export async function createSlaPolicyVersion(
 
 export async function activateSlaPolicyVersion(
 	id: string,
+	justification?: string,
 	fetchImpl?: typeof fetch
 ): Promise<SlaPolicyActiveResponse> {
 	if (import.meta.env.DEV && MOCK_DOMAINS && MOCK_DOMAINS.slaPolicy) {
 		const { activateSlaPolicyVersionMock } = await import('$lib/mocks/sla-policy.mock');
-		return activateSlaPolicyVersionMock(id);
+		return activateSlaPolicyVersionMock(id, justification);
 	}
 
+	// Corpo opcional (backend#344+): sem justificativa, nenhum body é enviado
+	// e a auditoria usa a justificativa de criação da versão.
+	const trimmed = justification?.trim();
+	const payload: ActivateSlaPolicyVersionRequest | undefined = trimmed
+		? { justification: trimmed }
+		: undefined;
 	return apiClient<SlaPolicyActiveResponse>(
 		`${SLA_VERSIONS_PATH}/${encodeURIComponent(id)}/activate`,
-		{ method: 'POST' },
+		payload ? { method: 'POST', body: JSON.stringify(payload) } : { method: 'POST' },
 		fetchImpl
 	);
 }

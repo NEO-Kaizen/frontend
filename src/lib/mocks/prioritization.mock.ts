@@ -1,12 +1,21 @@
-import type {
-	CriterionNotes,
-	EvaluatePrioritizationResponse,
-	ListCriteriaResponse,
-	PrioritizationCriterion,
-	PrioritizationLevel
+import { ApiError } from '$lib/types/result';
+import {
+	MAX_NOTE,
+	MIN_NOTE,
+	type CriterionNote,
+	type CriterionNotes,
+	type EvaluatePrioritizationResponse,
+	type ListCriteriaResponse,
+	type PrioritizationCriterion,
+	type PrioritizationLevel,
+	type PrioritizationSuggestion,
+	type PrioritizationSuggestionCriterion,
+	type PrioritizationSuggestionSource,
+	type SuggestPrioritizationRequest,
+	type SuggestPrioritizationResponse
 } from '$lib/types/prioritization';
 
-const mockCriteria: PrioritizationCriterion[] = [
+const mockCriteria = [
 	{ id: 'impacto_operacional', name: 'Impacto operacional', weight: 10 },
 	{ id: 'risco_operacional', name: 'Risco operacional', weight: 10 },
 	{ id: 'urgencia', name: 'Urgência', weight: 10 },
@@ -17,7 +26,9 @@ const mockCriteria: PrioritizationCriterion[] = [
 	{ id: 'areas_impactadas', name: 'Áreas impactadas', weight: 10 },
 	{ id: 'alinhamento_estrategico', name: 'Alinhamento estratégico', weight: 10 },
 	{ id: 'complexidade_estimada', name: 'Complexidade estimada', weight: 10 }
-];
+] as const satisfies readonly PrioritizationCriterion[];
+
+type MockCriterionId = (typeof mockCriteria)[number]['id'];
 
 // Simulação de persistência do Backend para que a reavaliação carregue as
 // notas salvas durante a sessão de desenvolvimento (via /requests/:protocol/internal).
@@ -81,5 +92,237 @@ export function savePrioritizationMock(
 		classification,
 		calculatedAt: new Date().toISOString(),
 		calculatedBy: 103
+	});
+}
+
+// ---- Sugestão de prioridade (RF30) ----
+
+const PRIMARY_SIGNAL_WEIGHT = 10;
+const SECONDARY_SIGNAL_WEIGHT = 5;
+const COMPLEXITY_CRITERION_ID = 'complexidade_estimada';
+
+type MockSuggestionSource = Omit<PrioritizationSuggestionSource, 'isDefault'> & {
+	isDefault?: boolean;
+};
+
+const MOCK_SUGGESTION_SOURCES = {
+	impacto_operacional: [
+		{ field: 'operationalImpact', weight: PRIMARY_SIGNAL_WEIGHT, score: 4 },
+		{ field: 'perceivedCriticality', weight: SECONDARY_SIGNAL_WEIGHT, score: 4 }
+	],
+	risco_operacional: [
+		{ field: 'hasManualControls', weight: PRIMARY_SIGNAL_WEIGHT, score: 5 },
+		{ field: 'mainRisks', weight: SECONDARY_SIGNAL_WEIGHT, score: 3, isDefault: true }
+	],
+	urgencia: [
+		{ field: 'desiredDeadline', weight: PRIMARY_SIGNAL_WEIGHT, score: 5 },
+		{ field: 'executionFrequency', weight: SECONDARY_SIGNAL_WEIGHT, score: 5 }
+	],
+	volumetria: [
+		{ field: 'approximateVolume', weight: PRIMARY_SIGNAL_WEIGHT, score: 4 },
+		{ field: 'peopleInvolved', weight: SECONDARY_SIGNAL_WEIGHT, score: 2 }
+	],
+	esforco_manual: [
+		{
+			field: 'estimatedMonthlyEffort',
+			weight: PRIMARY_SIGNAL_WEIGHT,
+			score: 3,
+			isDefault: true
+		},
+		{ field: 'averageDuration', weight: SECONDARY_SIGNAL_WEIGHT, score: 3, isDefault: true }
+	],
+	impacto_cliente: [
+		{ field: 'clientImpact', weight: PRIMARY_SIGNAL_WEIGHT, score: 3, isDefault: true },
+		{ field: 'operationalImpact', weight: SECONDARY_SIGNAL_WEIGHT, score: 4 }
+	],
+	prazo_regulatorio: [
+		{ field: 'desiredDeadline', weight: PRIMARY_SIGNAL_WEIGHT, score: 5 },
+		{ field: 'mainRisks', weight: SECONDARY_SIGNAL_WEIGHT, score: 3, isDefault: true }
+	],
+	areas_impactadas: [
+		{
+			field: 'dependsOnOtherAreas',
+			weight: PRIMARY_SIGNAL_WEIGHT,
+			score: 3,
+			isDefault: true
+		},
+		{ field: 'otherAreasDetail', weight: SECONDARY_SIGNAL_WEIGHT, score: 3, isDefault: true }
+	],
+	alinhamento_estrategico: [
+		{ field: 'justification', weight: PRIMARY_SIGNAL_WEIGHT, score: 3, isDefault: true },
+		{ field: 'requestType', weight: SECONDARY_SIGNAL_WEIGHT, score: 4 }
+	],
+	[COMPLEXITY_CRITERION_ID]: [
+		{
+			field: 'preliminaryComplexity',
+			weight: PRIMARY_SIGNAL_WEIGHT,
+			score: 3,
+			isDefault: true
+		},
+		{ field: 'processSteps', weight: SECONDARY_SIGNAL_WEIGHT, score: 3, isDefault: true },
+		{ field: 'systemsUsed', weight: SECONDARY_SIGNAL_WEIGHT, score: 3, isDefault: true }
+	]
+} satisfies Record<MockCriterionId, MockSuggestionSource[]>;
+
+// Justificativa fixa da v1, gerada da mesma tabela de sinais do mock para
+// manter o texto coerente com a tabela local. Cabe no limite de 1.000.
+function buildJustification(): string {
+	return Object.entries(MOCK_SUGGESTION_SOURCES)
+		.map(([criterion, sources]) => {
+			const signals = sources.map(({ field, weight }) => `${field} (${weight})`).join(' + ');
+			return `${criterion} = ${signals}`;
+		})
+		.join('; ');
+}
+
+export const PRIORITIZATION_SUGGESTION_JUSTIFICATION = buildJustification();
+
+function buildSuggestionSource(source: MockSuggestionSource): PrioritizationSuggestionSource {
+	return {
+		field: source.field,
+		weight: source.weight,
+		score: source.score,
+		isDefault: source.isDefault ?? false
+	};
+}
+
+function buildSuggestionCriterion(
+	criterion: PrioritizationCriterion,
+	sources: PrioritizationSuggestionSource[]
+): PrioritizationSuggestionCriterion {
+	const activeSources = sources.filter((source) => !source.isDefault);
+	const isDefault = activeSources.length === 0;
+	const totalWeight = activeSources.reduce((total, source) => total + source.weight, 0);
+	const weightedScore = activeSources.reduce(
+		(total, source) => total + source.weight * source.score,
+		0
+	);
+	const note = isDefault
+		? (3 as CriterionNote)
+		: (Math.min(
+				MAX_NOTE,
+				Math.max(MIN_NOTE, Math.round(weightedScore / totalWeight))
+			) as CriterionNote);
+
+	return {
+		id: criterion.id,
+		name: criterion.name,
+		weight: criterion.weight,
+		note,
+		isDefault,
+		sources
+	};
+}
+
+// Conversão v1 do rascunho da Triagem: rótulo como palavra inteira no texto
+// livre (baixa=1, média=3, alta=4, crítica=5); texto sem rótulo vale 3 com
+// evidência; vazio/ausente é padrão 3. Espelha `convertPreliminaryComplexity`
+// do backend (rules-v1).
+const MOCK_COMPLEXITY_SCORES = {
+	baixa: 1,
+	media: 3,
+	alta: 4,
+	critica: 5
+} as const satisfies Record<string, CriterionNote>;
+
+type MockComplexityLabel = keyof typeof MOCK_COMPLEXITY_SCORES;
+
+function isMockComplexityLabel(token: string): token is MockComplexityLabel {
+	return token in MOCK_COMPLEXITY_SCORES;
+}
+
+function resolvePreliminaryComplexityScore(value: string | undefined): {
+	score: CriterionNote;
+	isDefault: boolean;
+} {
+	const text =
+		value
+			?.trim()
+			.toLowerCase()
+			.normalize('NFD')
+			.replace(/[\u0300-\u036f]/g, '') ?? '';
+	if (!text) return { score: 3, isDefault: true };
+
+	let highest: CriterionNote | null = null;
+	for (const token of text.split(/[^a-z0-9]+/)) {
+		if (!isMockComplexityLabel(token)) continue;
+		const score = MOCK_COMPLEXITY_SCORES[token];
+		if (highest === null || score > highest) highest = score;
+	}
+
+	return { score: highest ?? 3, isDefault: false };
+}
+
+function buildSuggestion(preliminaryComplexity: string | undefined): PrioritizationSuggestion {
+	const complexitySignal = resolvePreliminaryComplexityScore(preliminaryComplexity);
+	const criteria = mockCriteria.map((criterion) => {
+		const rules = MOCK_SUGGESTION_SOURCES[criterion.id];
+		const sources = rules.map((rule) => {
+			if (criterion.id === COMPLEXITY_CRITERION_ID && rule.field === 'preliminaryComplexity') {
+				return buildSuggestionSource({ ...rule, ...complexitySignal });
+			}
+
+			// O mock não recebe os demais Sinais da Solicitação (etapas/sistemas);
+			// por isso processSteps/systemsUsed permanecem como ausentes (padrão).
+			return buildSuggestionSource(rule);
+		});
+
+		return buildSuggestionCriterion(criterion, sources);
+	});
+
+	const notes = Object.fromEntries(
+		criteria.map((criterion) => [criterion.id, criterion.note])
+	) as Record<string, CriterionNote>;
+	const { score, classification } = computePrioritizationResult(notes);
+
+	return {
+		notes,
+		score,
+		maxScore: mockCriteria.length * MAX_NOTE,
+		classification,
+		justification: PRIORITIZATION_SUGGESTION_JUSTIFICATION,
+		rulesVersion: 'rules-v1',
+		criteria
+	};
+}
+
+export type PrioritizationSuggestionMockScenario = 'success' | 'error';
+
+let suggestionScenario: PrioritizationSuggestionMockScenario = 'success';
+
+// Hook de desenvolvimento/teste: alterna sucesso e erro sem mudar o contrato
+// consumido pela API.
+export function __setPrioritizationSuggestionMockScenario(
+	next: PrioritizationSuggestionMockScenario
+): void {
+	suggestionScenario = next;
+}
+
+export function __resetPrioritizationSuggestionMockScenario(): void {
+	suggestionScenario = 'success';
+}
+
+const MOCK_SUGGESTION_LATENCY_MS = 400;
+
+function delaySuggestion<T>(value: T): Promise<T> {
+	return new Promise((resolve) => setTimeout(() => resolve(value), MOCK_SUGGESTION_LATENCY_MS));
+}
+
+export function suggestPrioritizationMock(
+	protocol: string,
+	payload?: SuggestPrioritizationRequest
+): Promise<SuggestPrioritizationResponse> {
+	return delaySuggestion(undefined).then(() => {
+		if (suggestionScenario === 'error') {
+			throw new ApiError(
+				500,
+				'Não foi possível calcular a sugestão de prioridade. Continue preenchendo manualmente.'
+			);
+		}
+
+		return {
+			protocol,
+			suggestion: structuredClone(buildSuggestion(payload?.triageDraft?.preliminaryComplexity))
+		};
 	});
 }

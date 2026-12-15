@@ -64,6 +64,32 @@ describe('sanitizeSessionUser — contrato de sessão', () => {
 		expect(semRole?.profile.name).toBe(UNNAMED_PROFILE_LABEL);
 	});
 
+	it('preserva chave fora do catálogo do frontend vinda do backend (#414)', () => {
+		// Um backend mais novo pode conceder chave que este frontend ainda não
+		// conhece; descartá-la do ator quebra a contenção de autoridade da UI.
+		const user = sanitizeSessionUser(
+			payload({ permissions: [{ key: 'request:future_pause', custody: 'assigned' }] })
+		);
+
+		expect(user?.permissions).toEqual([{ key: 'request:future_pause', custody: 'assigned' }]);
+	});
+
+	it('descarta chave conhecida com vínculo inválido e entradas malformadas', () => {
+		const user = sanitizeSessionUser(
+			payload({
+				permissions: [
+					{ key: 'request:sla_pause', custody: 'global' },
+					{ key: 'request:read', custody: 'own' },
+					{ key: 42, custody: 'all' },
+					{ key: 'request:read', custody: 'bogus' },
+					'nao-e-objeto'
+				]
+			})
+		);
+
+		expect(user?.permissions).toEqual([]);
+	});
+
 	it('ignora isRoot no topo: profile.isRoot é a única fonte de autoridade', () => {
 		const falsoNoProfile = sanitizeSessionUser(
 			payload({

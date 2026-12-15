@@ -55,6 +55,7 @@ export const iconDictionary = {
 	pending: 'pending',
 	palette: 'palette',
 	calculate: 'calculate',
+	suggestion: 'lightbulb',
 	link: 'link',
 	info: 'info',
 	warning: 'warning',

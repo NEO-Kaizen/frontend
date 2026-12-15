@@ -1,5 +1,6 @@
 import {
 	fetchSlaPolicy,
+	fetchSlaTimezones,
 	createSlaPolicyVersion,
 	listSlaPolicyVersions,
 	getSlaPolicyVersion,
@@ -176,12 +177,14 @@ function toFriendlyActionError(
 	error: unknown,
 	fallbackMessage: string,
 	permissionAction: string,
-	conflictFallbackMessage = 'Não foi possível ativar a versão. Recarregue a página e tente novamente.'
+	conflictFallbackMessage = 'Não foi possível ativar a versão. Recarregue a página e tente novamente.',
+	extraRules: readonly FriendlySlaErrorRule[] = []
 ): SlaPolicyLoadError {
 	return toFriendlySlaError(error, {
 		fallbackMessage,
 		permissionMessage: `Você não tem permissão para ${permissionAction}.`,
 		rules: [
+			...extraRules,
 			{ status: 404, message: 'A versão selecionada não foi encontrada.' },
 			{
 				status: 409,
@@ -189,6 +192,8 @@ function toFriendlyActionError(
 				message: 'Essa versão já está vigente.'
 			},
 			{
+				// Backend#344+ permite reativar substituídas; a regra fica para
+				// rollback seguro contra backend anterior, que ainda rejeita.
 				status: 409,
 				code: 'sla_policy_version_immutable',
 				message: 'Essa versão foi substituída e não pode ser ativada.'
@@ -249,7 +254,11 @@ function parseDevelopment(raw: unknown): SlaPolicyDraft['development'] | null {
 }
 
 function parseCalendar(raw: unknown): SlaCalendar | null {
-	if (!isValidSlaCalendar(raw) || !isRecord(raw)) return null;
+	// Parse apenas estrutural (tipos por item, abaixo): a validação semântica
+	// (formatos de feriado/fuso) roda sobre o draft já resolvido — inclusive o
+	// fallback legado de nome — em validateSlaPolicyDraft, não sobre o payload
+	// cru do servidor, que pode trazer o formato anterior ao backend#344.
+	if (!isRecord(raw) || typeof raw.timezone !== 'string') return null;
 	if (!Array.isArray(raw.intervals) || !Array.isArray(raw.holidays)) return null;
 
 	const intervals: SlaCalendar['intervals'] = [];
@@ -269,19 +278,35 @@ function parseCalendar(raw: unknown): SlaCalendar | null {
 	const holidays: SlaHoliday[] = [];
 	for (const item of raw.holidays) {
 		if (!isRecord(item)) return null;
-		const { date, scope, scopeValue, description } = item;
+		const { date, scope, scopeValue, name, description } = item;
+		// Contrato do backend#344: `name` obrigatório e `description` opcional
+		// (string ou null). Resposta de backend anterior, sem `name`, usa a
+		// description como nome — o mesmo preenchimento da migration de dados.
+		const resolvedName =
+			typeof name === 'string' && name.trim().length > 0
+				? name
+				: typeof description === 'string' && description.trim().length > 0
+					? description
+					: null;
 		if (
 			typeof date !== 'string' ||
 			!isHolidayScope(scope) ||
 			!isNullableString(scopeValue) ||
-			typeof description !== 'string'
+			!resolvedName ||
+			(description !== undefined && !isNullableString(description))
 		) {
 			return null;
 		}
-		holidays.push({ date, scope, scopeValue, description });
+		holidays.push({
+			date,
+			name: resolvedName,
+			scope,
+			scopeValue,
+			description: typeof description === 'string' ? description : null
+		});
 	}
 
-	return { timezone: raw.timezone as string, intervals, holidays };
+	return { timezone: raw.timezone, intervals, holidays };
 }
 
 function parseTriggers(raw: unknown): SlaConsumptionTrigger[] | null {
@@ -525,6 +550,24 @@ function normalizeDraftForSave(payload: SlaPolicyDraft): SlaPolicyDraft {
 		(trigger) => draft.slaEnabled[trigger.stageKey]
 	);
 	draft.justification = draft.justification.trim();
+	// Espelha a normalização do backend#344: nome e descrição sem espaços
+	// nas bordas (descrição em branco vira null), UF em maiúsculas e
+	// abrangência nacional sempre null.
+	draft.calendar = {
+		...draft.calendar,
+		timezone: draft.calendar.timezone.trim(),
+		holidays: draft.calendar.holidays.map((holiday) => ({
+			...holiday,
+			name: holiday.name.trim(),
+			description: holiday.description?.trim() ? holiday.description.trim() : null,
+			scopeValue:
+				holiday.scope === 'national'
+					? null
+					: holiday.scope === 'state'
+						? (holiday.scopeValue?.trim().toUpperCase() ?? null)
+						: (holiday.scopeValue?.trim() ?? null)
+		}))
+	};
 	return draft;
 }
 
@@ -597,6 +640,28 @@ export async function loadSlaPolicyStrict(
 	}
 }
 
+export async function loadSlaTimezones(fetchImpl?: typeof fetch): Promise<Result<string[]>> {
+	try {
+		const raw = await fetchSlaTimezones(fetchImpl);
+		if (!isRecord(raw) || !Array.isArray(raw.data) || raw.data.length === 0) {
+			return invalidResponse('Resposta inválida da lista de fusos horários.');
+		}
+		if (raw.data.some((item) => typeof item !== 'string' || item.trim().length === 0)) {
+			return invalidResponse('Resposta inválida da lista de fusos horários.');
+		}
+		return { ok: true, data: [...new Set(raw.data as string[])] };
+	} catch (error) {
+		console.warn('[sla-policy] Falha ao carregar fusos horários.', error);
+		return {
+			ok: false,
+			error: toFriendlySlaError(error, {
+				fallbackMessage: 'Não foi possível carregar a lista de fusos horários.',
+				permissionMessage: 'Você não tem permissão para visualizar os fusos horários.'
+			})
+		};
+	}
+}
+
 export async function loadSlaPolicyHistory(
 	query: SlaPolicyHistoryQuery = {},
 	fetchImpl?: typeof fetch
@@ -649,10 +714,22 @@ export async function loadSlaPolicyVersionDetail(
 
 export async function activateSlaPolicyVersion(
 	id: string,
+	justification?: string,
 	fetchImpl?: typeof fetch
 ): Promise<Result<SlaPolicyView>> {
+	// Justificativa da ativação (em especial da reativação) é opcional no
+	// backend: vazia significa omitir o body e usar a da criação da versão.
+	const trimmed = justification?.trim() ?? '';
+	if (trimmed.length > 1000) {
+		return {
+			ok: false,
+			error: { message: 'A justificativa deve ter no máximo 1000 caracteres.' }
+		};
+	}
 	try {
-		const parsed = parseVersion(await requestActivateSlaPolicyVersion(id, fetchImpl));
+		const parsed = parseVersion(
+			await requestActivateSlaPolicyVersion(id, trimmed.length > 0 ? trimmed : undefined, fetchImpl)
+		);
 		if (!parsed) return invalidResponse('Resposta inválida da versão de SLA.');
 		return { ok: true, data: toView(parsed) };
 	} catch (error) {
@@ -661,7 +738,15 @@ export async function activateSlaPolicyVersion(
 			error: toFriendlyActionError(
 				error,
 				'Não foi possível ativar a versão da política de SLA.',
-				'ativar a política de SLA'
+				'ativar a política de SLA',
+				'Não foi possível ativar a versão. Recarregue a página e tente novamente.',
+				[
+					{
+						status: 400,
+						code: 'validation_error',
+						message: 'Revise a justificativa e tente novamente.'
+					}
+				]
 			)
 		};
 	}

@@ -19,6 +19,7 @@
 	import { SvelteMap } from 'svelte/reactivity';
 	import { buildFieldLookup } from '$lib/pendency/field-catalog';
 	import { can, has } from '$lib/services/access.service';
+	import { resolvePreliminaryComplexity } from '$lib/services/triage-draft.service';
 	import { canAccessCurrentResponsible, canAccessResponsible } from '$lib/utils/permission-checks';
 	import FieldPendencyModal from './pendency/FieldPendencyModal.svelte';
 	import PendencyRequestModal from './pendency/PendencyRequestModal.svelte';
@@ -381,6 +382,15 @@
 	let isCalculatorMinimized = $state(false);
 	let calculatorPos = $state<{ x: number; y: number } | null>(null);
 
+	// Lida no clique de "Sugerir prioridade": o rascunho de sessão da Triagem
+	// prevalece sobre o detalhe salvo, sem estado espelhado nem $effect.
+	function getPreliminaryComplexity(): string {
+		return resolvePreliminaryComplexity(
+			solicitation.protocol,
+			solicitation.triage?.preliminaryComplexity
+		);
+	}
+
 	let isAssignModalOpen = $state(false);
 	let statusModalProtocol = $state<string | null>(null);
 
@@ -582,6 +592,7 @@
 
 	<FloatingPrioritizationPanel
 		protocol={solicitation.protocol}
+		{getPreliminaryComplexity}
 		initialNotes={solicitation.prioritization.notes}
 		existingResult={existingPriorityResult}
 		isOpen={isCalculatorOpen && canCalculate}

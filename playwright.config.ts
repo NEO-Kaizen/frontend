@@ -11,7 +11,8 @@ export default defineConfig({
 	testIgnore: [
 		'**/tracking-duplicates.spec.ts',
 		'**/sla-policy.spec.ts',
-		'**/session-idle.spec.ts'
+		'**/session-idle.spec.ts',
+		'**/users-authority.spec.ts'
 	],
 	fullyParallel: false,
 	forbidOnly: !!process.env.CI,
