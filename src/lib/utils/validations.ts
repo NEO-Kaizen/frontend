@@ -1,8 +1,11 @@
 import type { AssetKey, PortalCategory, PortalStatus } from '$lib/types/portal-config';
 import {
+	SLA_FEDERATION_UNITS,
 	SLA_HOLIDAY_SCOPES,
+	SLA_IBGE_UF_PREFIXES,
 	SLA_PRIORITIES,
 	SLA_STAGES,
+	type SlaFederationUnit,
 	type SlaHolidayScope,
 	type SlaStageKey
 } from '$lib/types/sla-policy';
@@ -484,6 +487,48 @@ export function isValidSlaInterval(value: unknown): boolean {
 	return v.startTime < v.endTime;
 }
 
+/**
+ * Fuso IANA conhecido pelo runtime (mesma checagem do backend#344, que
+ * canonicaliza via Intl): texto livre que não é um fuso IANA é rejeitado
+ * já no cliente, em vez de voltar como erro 400 genérico do servidor.
+ */
+export function isValidSlaTimezone(value: unknown): value is string {
+	if (typeof value !== 'string' || value.trim().length === 0 || value.trim() === 'Factory') {
+		return false;
+	}
+	try {
+		new Intl.DateTimeFormat('en-US', { timeZone: value.trim() });
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+export function isSlaFederationUnit(value: unknown): value is SlaFederationUnit {
+	return (
+		typeof value === 'string' && Object.hasOwn(SLA_FEDERATION_UNITS, value.trim().toUpperCase())
+	);
+}
+
+/**
+ * Formato fechado do `scopeValue` por escopo (backend#344): `null` no
+ * nacional, UF de duas letras no estadual (caixa-insensível; a normalização
+ * para maiúsculas acontece no salvamento) e código IBGE de 7 dígitos com
+ * prefixo de UF válido no municipal.
+ */
+export function isValidSlaHolidayScopeValue(scope: unknown, scopeValue: unknown): boolean {
+	if (scope === 'national') return scopeValue === null;
+	if (scope === 'state') return isSlaFederationUnit(scopeValue);
+	if (scope === 'municipal') {
+		return (
+			typeof scopeValue === 'string' &&
+			/^\d{7}$/.test(scopeValue) &&
+			SLA_IBGE_UF_PREFIXES.has(scopeValue.slice(0, 2))
+		);
+	}
+	return false;
+}
+
 export function isValidSlaHolidayDate(value: unknown): value is string {
 	if (typeof value !== 'string' || !SLA_DATE_PATTERN.test(value)) return false;
 	const [year, month, day] = value.split('-').map(Number);
@@ -499,8 +544,11 @@ export function isValidSlaCalendar(value: unknown): { valid: boolean; message?: 
 	}
 	const calendar = value as Record<string, unknown>;
 
-	if (typeof calendar.timezone !== 'string' || calendar.timezone.trim().length === 0) {
-		return { valid: false, message: 'Informe o fuso horário do calendário.' };
+	if (!isValidSlaTimezone(calendar.timezone)) {
+		return {
+			valid: false,
+			message: 'Informe um fuso horário IANA válido para o calendário (ex.: America/Sao_Paulo).'
+		};
 	}
 
 	if (!Array.isArray(calendar.intervals) || calendar.intervals.length === 0) {
@@ -542,17 +590,30 @@ export function isValidSlaCalendar(value: unknown): { valid: boolean; message?: 
 		if (!SLA_HOLIDAY_SCOPES.includes(h.scope as SlaHolidayScope)) {
 			return { valid: false, message: 'Abrangência do feriado inválida.' };
 		}
-		if (h.scope === 'national') {
-			if (h.scopeValue !== null) {
-				return { valid: false, message: 'Feriado nacional não deve informar abrangência.' };
-			}
-		} else if (typeof h.scopeValue !== 'string' || h.scopeValue.trim().length === 0) {
-			return { valid: false, message: 'Feriado estadual ou municipal exige a abrangência.' };
+		if (typeof h.name !== 'string' || h.name.trim().length === 0 || h.name.length > 500) {
+			return { valid: false, message: 'Nomeie cada feriado cadastrado.' };
 		}
-		if (typeof h.description !== 'string' || h.description.trim().length === 0) {
-			return { valid: false, message: 'Descreva cada feriado cadastrado.' };
+		if (!isValidSlaHolidayScopeValue(h.scope, h.scopeValue)) {
+			return {
+				valid: false,
+				message:
+					h.scope === 'national'
+						? 'Feriado nacional não deve informar abrangência.'
+						: h.scope === 'state'
+							? 'Feriado estadual exige uma UF válida (ex.: SP).'
+							: 'Feriado municipal exige o código IBGE do município (7 dígitos).'
+			};
 		}
-		const key = `${h.date}:${h.scope}:${h.scopeValue ?? ''}`;
+		if (
+			h.description !== null &&
+			h.description !== undefined &&
+			(typeof h.description !== 'string' || h.description.length > 500)
+		) {
+			return { valid: false, message: 'Descrição do feriado inválida.' };
+		}
+		const normalizedScopeValue =
+			typeof h.scopeValue === 'string' ? h.scopeValue.trim().toUpperCase() : '';
+		const key = `${h.date}:${h.scope}:${normalizedScopeValue}`;
 		if (seenHolidays.has(key)) {
 			return { valid: false, message: 'Há feriados duplicados para a mesma data e abrangência.' };
 		}

@@ -52,7 +52,7 @@ do CI instala o Chromium e executa `npm run test:e2e:rf23`.
 ## RF10 (#367)
 
 A suíte `tests/e2e/sla-policy.spec.ts` usa um mock HTTP stateful para `/auth/me`,
-`/sla-policy` e as rotas de versões, incluindo os fetches do `+page.server.ts`.
+`/sla-policy`, `/sla-policy/timezones` e as rotas de versões, incluindo os fetches do `+page.server.ts`.
 Roda sobre `npm run build && npm run preview` para desligar os mocks internos de
 dev, que interceptariam as chamadas antes do servidor HTTP. O config também
 neutraliza `API_INTERNAL_URL`, evitando que um `.env` redirecione os fetches SSR

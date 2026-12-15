@@ -19,7 +19,8 @@ import type {
 	SlaMatrixValues,
 	SlaPolicyActiveResponse,
 	SlaPolicyVersionListResponse,
-	SlaPolicyVersionResponse
+	SlaPolicyVersionResponse,
+	SlaTimezoneListResponse
 } from '$lib/types/sla-policy';
 
 const MOCK_LATENCY_MS = 250;
@@ -112,6 +113,15 @@ export function fetchSlaPolicyMock(): Promise<SlaPolicyActiveResponse> {
 	}));
 }
 
+export function fetchSlaTimezonesMock(): Promise<SlaTimezoneListResponse> {
+	// Mesmo catálogo que o backend serve (Intl/ICU), sem o fuso-sintoma Factory.
+	const data =
+		typeof Intl.supportedValuesOf === 'function'
+			? Intl.supportedValuesOf('timeZone').filter((timeZone) => timeZone !== 'Factory')
+			: ['America/Sao_Paulo', 'America/Manaus', 'UTC'];
+	return delay().then(() => ({ data }));
+}
+
 export function listSlaPolicyVersionsMock(
 	query: ListSlaPolicyVersionsQuery
 ): Promise<SlaPolicyVersionListResponse> {
@@ -177,22 +187,22 @@ export function createSlaPolicyVersionMock(
 	return delay().then(() => structuredClone(version));
 }
 
-export function activateSlaPolicyVersionMock(id: string): Promise<SlaPolicyActiveResponse> {
+export function activateSlaPolicyVersionMock(
+	id: string,
+	_justification?: string
+): Promise<SlaPolicyActiveResponse> {
+	void _justification; // Aceito para paridade com a API; o mock não persiste auditoria.
 	const target = versions.find((version) => String(version.versionId) === id);
 	if (!target) {
 		return Promise.reject(
 			new ApiError(404, 'Versão não encontrada.', 'sla_policy_version_not_found')
 		);
 	}
-	if (target.state !== 'draft') {
+	// Rascunho (primeira ativação) e substituída (reativação) são ativáveis;
+	// apenas a já vigente é rejeitada — espelha o backend#344.
+	if (target.state === 'active') {
 		return Promise.reject(
-			new ApiError(
-				409,
-				'Versão não pode ser ativada.',
-				target.state === 'active'
-					? 'sla_policy_version_already_active'
-					: 'sla_policy_version_immutable'
-			)
+			new ApiError(409, 'Versão não pode ser ativada.', 'sla_policy_version_already_active')
 		);
 	}
 

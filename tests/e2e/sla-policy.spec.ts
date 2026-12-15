@@ -46,15 +46,19 @@ test.describe('RF10 #367 — Política de SLA', () => {
 		await openConfiguracoes(page, context);
 		const card = slaCard(page);
 		await expect(card.getByRole('heading', { name: '9. Política de SLA' })).toBeVisible();
-		await expect(card.locator('.summary')).toContainText(/Versão\s*1/);
+		await expect(card.locator('.version-badge')).toContainText(/Versão\s*1/);
 
 		await card.getByLabel('Justificativa').fill('Ajuste E2E');
 		await card.getByLabel('Triagem Crítica', { exact: true }).fill('12');
 		await expect(card.getByLabel('Triagem Crítica', { exact: true })).toHaveValue('12');
+		// Lista de fusos vem de GET /sla-policy/timezones (servidor mock do E2E).
+		await card.getByLabel('Fuso horário', { exact: true }).click();
+		await card.getByRole('option', { name: 'America/Manaus' }).click();
 		await card.getByRole('button', { name: 'Adicionar feriado' }).click();
 		await card.getByLabel('Data do feriado 1').fill('2026-12-25');
-		await card.getByLabel('Abrangência do feriado 1', { exact: true }).selectOption('municipal');
-		await card.getByLabel('Valor da abrangência do feriado 1').fill('Cidade Fictícia');
+		await card.getByLabel('Nome do feriado 1').fill('Aniversário fictício da cidade');
+		await card.getByLabel('Abrangência do feriado 1', { exact: true }).selectOption('state');
+		await card.getByLabel('Valor da abrangência do feriado 1').selectOption('SP');
 		await card.getByLabel('Descrição do feriado 1').fill('Feriado fictício');
 		await card.getByLabel('Limiar da etapa Triagem').first().fill('85');
 
@@ -68,6 +72,7 @@ test.describe('RF10 #367 — Política de SLA', () => {
 		await saved;
 
 		await expect(card.getByText('Versão criada como rascunho.')).toBeVisible();
+		await card.getByRole('tab', { name: /Histórico/ }).click();
 		const draftRow = history(page).locator('li').filter({ hasText: 'Versão 2' });
 		await expect(draftRow).toContainText('Rascunho');
 
@@ -77,7 +82,7 @@ test.describe('RF10 #367 — Política de SLA', () => {
 		await dialog.getByRole('button', { name: 'Confirmar ativação' }).click();
 
 		await expect(page.getByRole('region', { name: 'Versão ativada' })).toBeVisible();
-		await expect(card.locator('.summary')).toContainText(/Versão\s*2/);
+		await expect(card.locator('.version-badge')).toContainText(/Versão\s*2/);
 
 		const post = mock.requests.find(
 			(request) => request.method === 'POST' && request.path === '/sla-policy/versions'
@@ -98,9 +103,10 @@ test.describe('RF10 #367 — Política de SLA', () => {
 				intervals: unknown[];
 				holidays: {
 					date: string;
+					name: string;
 					scope: string;
 					scopeValue: string | null;
-					description: string;
+					description: string | null;
 				}[];
 			};
 			consumptionTriggers: { stageKey: string; thresholdPercent: number }[];
@@ -123,13 +129,14 @@ test.describe('RF10 #367 — Política de SLA', () => {
 			targetMinutes: 720
 		});
 		expect(payload.development).toEqual({ defaultHours: 40, minHours: 4, maxHours: 160 });
-		expect(payload.calendar.timezone).toBe('America/Sao_Paulo');
+		expect(payload.calendar.timezone).toBe('America/Manaus');
 		expect(payload.calendar.intervals).toHaveLength(10);
 		expect(payload.calendar.holidays).toHaveLength(1);
 		expect(payload.calendar.holidays[0]).toMatchObject({
 			date: '2026-12-25',
-			scope: 'municipal',
-			scopeValue: 'Cidade Fictícia',
+			name: 'Aniversário fictício da cidade',
+			scope: 'state',
+			scopeValue: 'SP',
 			description: 'Feriado fictício'
 		});
 		expect(payload.consumptionTriggers).toHaveLength(15);
@@ -146,8 +153,63 @@ test.describe('RF10 #367 — Política de SLA', () => {
 		expect(
 			mock.requests.some((request) => request.method === 'GET' && request.path === '/sla-policy')
 		).toBe(true);
+		expect(
+			mock.requests.some(
+				(request) => request.method === 'GET' && request.path === '/sla-policy/timezones'
+			)
+		).toBe(true);
 		expect(slaUrls.length).toBeGreaterThan(0);
 		expect(slaUrls.every((url) => url.startsWith(E2E_SLA_API_ORIGIN.origin))).toBe(true);
+	});
+
+	test('reativa versão substituída com justificativa registrada (backend#344)', async ({
+		page,
+		context
+	}) => {
+		await openConfiguracoes(page, context);
+		const card = slaCard(page);
+
+		// Cria e ativa a v2: a v1 vigente vira substituída.
+		await card.getByLabel('Justificativa').fill('Versão dois E2E');
+		const saved = page.waitForResponse(
+			(response) =>
+				response.url().includes('/sla-policy/versions') &&
+				response.request().method() === 'POST' &&
+				response.status() === 201
+		);
+		await card.getByRole('button', { name: 'Salvar' }).click();
+		await saved;
+		await card.getByRole('tab', { name: /Histórico/ }).click();
+		const draftRow = history(page).locator('li').filter({ hasText: 'Versão 2' });
+		await draftRow.getByRole('button', { name: 'Ativar' }).click();
+		const activateDialog = page.getByRole('alertdialog', { name: 'Ativar versão da política' });
+		await activateDialog.getByRole('button', { name: 'Confirmar ativação' }).click();
+		await expect(card.locator('.version-badge')).toContainText(/Versão\s*2/);
+
+		// Reativa a v1 (substituída): justificativa é obrigatória e vai no body.
+		await card.getByRole('tab', { name: /Histórico/ }).click();
+		const supersededRow = history(page).locator('li').filter({ hasText: 'Versão 1' });
+		await expect(supersededRow).toContainText('Substituída');
+		await supersededRow.getByRole('button', { name: 'Reativar' }).click();
+		const reactivateDialog = page.getByRole('alertdialog', {
+			name: 'Reativar versão da política'
+		});
+		await expect(reactivateDialog).toBeVisible();
+		const confirmReactivation = reactivateDialog.getByRole('button', {
+			name: 'Confirmar reativação'
+		});
+		await expect(confirmReactivation).toBeDisabled();
+		await reactivateDialog.getByLabel(/Justificativa da reativação/).fill('  Regressão fictícia  ');
+		await expect(confirmReactivation).toBeEnabled();
+		await confirmReactivation.click();
+
+		await expect(page.getByRole('region', { name: 'Versão reativada' })).toBeVisible();
+		await expect(card.locator('.version-badge')).toContainText(/Versão\s*1/);
+
+		const reactivation = mock.requests.find(
+			(request) => request.method === 'POST' && request.path === '/sla-policy/versions/1/activate'
+		);
+		expect(reactivation?.body).toEqual({ justification: 'Regressão fictícia' });
 	});
 
 	test('guard por sla_policy:manage mantém o card somente leitura', async ({ page, context }) => {
@@ -246,6 +308,9 @@ test.describe('RF10 #367 — Política de SLA', () => {
 		});
 		await openConfiguracoes(page, context);
 
+		await slaCard(page)
+			.getByRole('tab', { name: /Histórico/ })
+			.click();
 		const draftRow = history(page).locator('li').filter({ hasText: 'Versão 2' });
 		await draftRow.getByRole('button', { name: 'Ativar' }).click();
 		const dialog = page.getByRole('alertdialog', { name: 'Ativar versão da política' });
