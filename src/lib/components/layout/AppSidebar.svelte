@@ -269,8 +269,6 @@
 		}
 	}
 
-	const currentYear = new Date().getFullYear();
-
 	function handleTrapKeydown(event: KeyboardEvent) {
 		if (!isOpen) return;
 
@@ -459,46 +457,41 @@
 		</div>
 
 		{#if currentUser}
-			<a class="sidebar__user" href={PROFILE_PATH} onclick={onClose} title="Meus dados">
-				<span class="sidebar__icon-slot">
-					<span class="sidebar__avatar">
-						{#if userAvatarUrl}
-							<img src={userAvatarUrl} alt={`Foto de perfil de ${currentUser.name}`} />
-						{:else}
-							<AssetImage
-								lightSrc={appConfig.assets.avatarLightUrl}
-								darkSrc={appConfig.assets.avatarDarkUrl}
-								alt="Imagem de perfil padrão"
-								width="100%"
-								height="100%"
-							/>
-						{/if}
+			<div class="sidebar__user-row">
+				<a class="sidebar__user" href={PROFILE_PATH} onclick={onClose} title="Meus dados">
+					<span class="sidebar__icon-slot">
+						<span class="sidebar__avatar">
+							{#if userAvatarUrl}
+								<img src={userAvatarUrl} alt={`Foto de perfil de ${currentUser.name}`} />
+							{:else}
+								<AssetImage
+									lightSrc={appConfig.assets.avatarLightUrl}
+									darkSrc={appConfig.assets.avatarDarkUrl}
+									alt="Imagem de perfil padrão"
+									width="100%"
+									height="100%"
+								/>
+							{/if}
+						</span>
 					</span>
-				</span>
-				<span class="sidebar__user-text">
-					<span class="sidebar__user-name">{currentUser.name}</span>
-					<span class="sidebar__user-role">{profileLabel}</span>
-				</span>
-			</a>
+					<span class="sidebar__user-text">
+						<span class="sidebar__user-name">{currentUser.name}</span>
+						<span class="sidebar__user-role">{profileLabel}</span>
+					</span>
+				</a>
 
-			<button
-				class="sidebar__logout"
-				type="button"
-				aria-label="Sair"
-				disabled={isLoggingOut}
-				aria-busy={isLoggingOut}
-				onclick={handleLogout}
-			>
-				<span class="sidebar__icon-slot">
+				<button
+					class="sidebar__logout"
+					type="button"
+					aria-label="Sair"
+					title="Sair"
+					disabled={isLoggingOut}
+					aria-busy={isLoggingOut}
+					onclick={handleLogout}
+				>
 					<Icon iconName="logout" iconSize="md" />
-				</span>
-				<span class="sidebar__logout-label">Sair</span>
-			</button>
-
-			<p class="sidebar__copyright">
-				© {currentYear}
-				{appConfig.platformName} Flow. Todos os direitos reservados.
-			</p>
+				</button>
+			</div>
 		{:else}
 			<a class="sidebar__admin-access" href={LOGIN_PATH} onclick={onClose}>
 				<span class="sidebar__icon-slot">
@@ -506,8 +499,6 @@
 				</span>
 				<span class="sidebar__admin-access-label">Acesso Administrativo</span>
 			</a>
-
-			<p class="sidebar__copyright">{appConfig.platformName} Flow</p>
 		{/if}
 	</div>
 </aside>
@@ -811,7 +802,6 @@
 	.sidebar__item-label,
 	.sidebar__utility-label,
 	.sidebar__admin-access-label,
-	.sidebar__logout-label,
 	.sidebar__utilities :global(.notification-bell__label) {
 		flex: 0 0 auto;
 		white-space: nowrap;
@@ -874,11 +864,20 @@
 		opacity: 0.55;
 	}
 
+	.sidebar__user-row {
+		display: flex;
+		align-items: center;
+		gap: var(--spacing-xs);
+		width: 100%;
+		height: 40px;
+		min-width: 0;
+	}
+
 	.sidebar__user {
 		display: flex;
 		align-items: center;
+		flex: 1 1 auto;
 		gap: var(--spacing-sm);
-		width: 100%;
 		height: 40px;
 		min-width: 0;
 
@@ -928,6 +927,7 @@
 		font: var(--paragrafo);
 		font-size: 14px;
 		font-weight: 600;
+		line-height: 1.2;
 		color: var(--text-color-primary);
 		text-overflow: ellipsis;
 		white-space: nowrap;
@@ -937,28 +937,26 @@
 		overflow: hidden;
 		font: var(--paragrafo);
 		font-size: 12px;
+		line-height: 1.25;
 		color: var(--text-color-secondary);
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
 
 	.sidebar__logout {
-		display: flex;
+		display: inline-flex;
 		align-items: center;
-		gap: var(--spacing-sm);
+		justify-content: center;
+		flex-shrink: 0;
 
-		width: 100%;
+		width: 40px;
 		height: 40px;
-		padding: 0 var(--spacing-md);
+		padding: 0;
 
 		border: none;
 		border-radius: var(--radius-sm);
 		background: none;
-		color: var(--text-color-primary);
-
-		font: var(--paragrafo);
-		font-size: 14px;
-		text-align: left;
+		color: var(--text-color-secondary);
 
 		cursor: pointer;
 		transition: var(--transition-default);
@@ -1012,13 +1010,6 @@
 		outline-offset: 2px;
 	}
 
-	.sidebar__copyright {
-		font: var(--paragrafo);
-		font-size: 11px;
-		line-height: 1.5;
-		color: var(--text-color-secondary);
-	}
-
 	.sidebar__close {
 		display: none;
 		align-items: center;
@@ -1063,7 +1054,9 @@
 			z-index: 50;
 
 			width: var(--sidebar-width-compact);
+			padding-block: var(--spacing-md);
 			padding-inline: var(--spacing-md);
+			gap: 12px;
 			overflow-x: hidden;
 
 			transition: width 0.2s ease-in-out;
@@ -1093,7 +1086,6 @@
 		   compacto, mas preservam a altura ocupada. */
 		.sidebar__section-label,
 		.sidebar__hint,
-		.sidebar__copyright,
 		.sidebar__search-feedback {
 			width: calc(var(--sidebar-width-expanded) - 2 * var(--spacing-md));
 			flex-shrink: 0;
@@ -1101,25 +1093,34 @@
 
 		.sidebar__section-label,
 		.sidebar__hint,
-		.sidebar__copyright,
 		.sidebar__search-feedback {
 			transition: opacity 0.15s ease-in-out;
 		}
 
-		/* Todas as linhas de ação compartilham a mesma caixa: 40px de altura e
-		   um slot de ícone de 44px ancorado à esquerda. A largura da linha
-		   acompanha a da sidebar (44px no compacto, 264px no expandido), sem
-		   alterar a posição do ícone nem o fluxo do rótulo. */
+		/* Todas as linhas de ação compartilham a mesma caixa compacta: 36px de
+		   altura e um slot de ícone de 44px ancorado à esquerda. A largura da
+		   linha acompanha a da sidebar, sem alterar a posição do ícone nem o
+		   fluxo do rótulo. */
+		.sidebar__search,
+		.sidebar__cta,
+		.sidebar__item,
+		.sidebar__utility,
+		.sidebar__admin-access,
+		.sidebar__user,
+		.sidebar__user-row,
+		.sidebar__utilities :global(.notification-bell) {
+			height: 36px;
+		}
+
 		.sidebar__icon-slot,
 		.sidebar__utilities :global(.notification-bell__icon) {
 			width: 44px;
-			height: 40px;
+			height: 36px;
 		}
 
 		.sidebar__cta,
 		.sidebar__item,
 		.sidebar__utility,
-		.sidebar__logout,
 		.sidebar__admin-access,
 		.sidebar__user,
 		.sidebar__utilities :global(.notification-bell) {
@@ -1129,9 +1130,32 @@
 			justify-content: flex-start;
 		}
 
-		.sidebar__user-text {
-			flex: 0 0 auto;
-			width: calc(var(--sidebar-width-expanded) - 2 * var(--spacing-md) - 44px);
+		.sidebar__user-row {
+			position: relative;
+			display: block;
+		}
+
+		.sidebar__user-row .sidebar__user {
+			width: 100%;
+			padding-right: calc(36px + var(--spacing-xs));
+		}
+
+		.sidebar__avatar {
+			width: 36px;
+			height: 36px;
+		}
+
+		.sidebar__logout {
+			position: absolute;
+			top: 0;
+			right: 0;
+
+			width: 36px;
+			height: 36px;
+
+			opacity: 0;
+			pointer-events: none;
+			transition: opacity 0.12s ease-in-out;
 		}
 
 		.sidebar__search {
@@ -1147,7 +1171,7 @@
 
 		.sidebar__search-button {
 			width: 42px;
-			height: 38px;
+			height: 34px;
 		}
 
 		.sidebar__search-input {
@@ -1162,11 +1186,9 @@
 		.sidebar__item-label,
 		.sidebar__utility-label,
 		.sidebar__admin-access-label,
-		.sidebar__logout-label,
 		.sidebar__user-text,
 		.sidebar__section-label,
 		.sidebar__hint,
-		.sidebar__copyright,
 		.sidebar__search-feedback,
 		.sidebar__utilities :global(.notification-bell__label) {
 			opacity: 0;
@@ -1199,6 +1221,13 @@
 			background-color: var(--surface);
 		}
 
+		.sidebar:hover .sidebar__logout,
+		.sidebar:has(:focus-visible) .sidebar__logout {
+			opacity: 1;
+			pointer-events: auto;
+			transition: opacity 0.12s ease-in-out 0.1s;
+		}
+
 		.sidebar:hover .sidebar__search-input,
 		.sidebar:has(:focus-visible) .sidebar__search-input,
 		.sidebar:hover .sidebar__cta-label,
@@ -1209,22 +1238,66 @@
 		.sidebar:has(:focus-visible) .sidebar__utility-label,
 		.sidebar:hover .sidebar__admin-access-label,
 		.sidebar:has(:focus-visible) .sidebar__admin-access-label,
-		.sidebar:hover .sidebar__logout-label,
-		.sidebar:has(:focus-visible) .sidebar__logout-label,
 		.sidebar:hover .sidebar__user-text,
 		.sidebar:has(:focus-visible) .sidebar__user-text,
 		.sidebar:hover .sidebar__section-label,
 		.sidebar:has(:focus-visible) .sidebar__section-label,
 		.sidebar:hover .sidebar__hint,
 		.sidebar:has(:focus-visible) .sidebar__hint,
-		.sidebar:hover .sidebar__copyright,
-		.sidebar:has(:focus-visible) .sidebar__copyright,
 		.sidebar:hover .sidebar__search-feedback,
 		.sidebar:has(:focus-visible) .sidebar__search-feedback,
 		.sidebar:hover .sidebar__utilities :global(.notification-bell__label),
 		.sidebar:has(:focus-visible) .sidebar__utilities :global(.notification-bell__label) {
 			opacity: 1;
 			pointer-events: auto;
+		}
+	}
+
+	/* Viewports baixos (ex.: notebooks com escala do sistema): aperta a
+	   densidade mantendo os mesmos eixos de ícone e a ausência de reflow. */
+	@media (hover: hover) and (pointer: fine) and (min-width: 1025px) and (max-height: 639px) {
+		.sidebar {
+			padding-block: 12px;
+			gap: var(--spacing-sm);
+		}
+
+		.sidebar__search,
+		.sidebar__cta,
+		.sidebar__item,
+		.sidebar__utility,
+		.sidebar__admin-access,
+		.sidebar__user,
+		.sidebar__user-row,
+		.sidebar__utilities :global(.notification-bell) {
+			height: 32px;
+		}
+
+		.sidebar__icon-slot,
+		.sidebar__utilities :global(.notification-bell__icon) {
+			height: 32px;
+		}
+
+		.sidebar__avatar,
+		.sidebar__logout {
+			width: 32px;
+			height: 32px;
+		}
+
+		.sidebar__user-row .sidebar__user {
+			padding-right: calc(32px + var(--spacing-xs));
+		}
+
+		.sidebar__search-button {
+			height: 30px;
+		}
+
+		.sidebar__nav,
+		.sidebar__utilities {
+			gap: 2px;
+		}
+
+		.sidebar__footer {
+			gap: var(--spacing-xs);
 		}
 	}
 

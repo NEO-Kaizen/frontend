@@ -227,6 +227,19 @@ describe('AppSidebar — navegação por permissões', () => {
 	});
 });
 
+describe('AppSidebar — rodapé', () => {
+	it('agrupa perfil e sair na mesma linha e não repete o copyright do conteúdo', () => {
+		renderSidebar(gestor);
+
+		const userLink = screen.getByRole('link', { name: /Pessoa Fictícia/ });
+		const logoutButton = screen.getByRole('button', { name: 'Sair' });
+
+		expect(userLink.parentElement).toHaveClass('sidebar__user-row');
+		expect(logoutButton.parentElement).toBe(userLink.parentElement);
+		expect(screen.queryByText(/Todos os direitos reservados/)).not.toBeInTheDocument();
+	});
+});
+
 describe('AppSidebar — tema', () => {
 	it('mantém o controle de tema disponível na página de configurações', async () => {
 		renderSidebar(gestor, '/configuracoes');
