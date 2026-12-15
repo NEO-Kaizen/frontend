@@ -88,10 +88,29 @@
 	// `isMounted` evita divergência de hidratação: no SSR o modo é sempre o
 	// claro; no cliente o valor real vem do localStorage/sistema.
 	let isMounted = $state(false);
+	const SIDEBAR_HOVER_EXPAND_KEY = 'maat.sidebar.hover-expand';
+	// Padr?o: trilho compacto com expans?o por hover/foco (comportamento atual do homolog).
+	let hoverExpandEnabled = $state(true);
 	onMount(() => {
 		isMounted = true;
+		try {
+			const stored = localStorage.getItem(SIDEBAR_HOVER_EXPAND_KEY);
+			if (stored === 'false') hoverExpandEnabled = false;
+			if (stored === 'true') hoverExpandEnabled = true;
+		} catch {
+			// Storage indispon?vel: mant?m padr?o.
+		}
 	});
 	const isDarkTheme = $derived(isMounted && getThemeMode() === 'dark');
+
+	function toggleSidebarHoverExpand() {
+		hoverExpandEnabled = !hoverExpandEnabled;
+		try {
+			localStorage.setItem(SIDEBAR_HOVER_EXPAND_KEY, String(hoverExpandEnabled));
+		} catch {
+			// Sem persist?ncia: mant?m apenas o estado em mem?ria.
+		}
+	}
 
 	const navItems = $derived.by((): NavItem[] => {
 		const items: NavItem[] = [];
@@ -303,6 +322,7 @@
 	id="app-sidebar"
 	class="sidebar"
 	class:open={isOpen}
+	class:sidebar--no-hover-expand={!hoverExpandEnabled}
 	aria-label="Navegação principal"
 	inert={isInert}
 	bind:this={sidebarElement}
@@ -337,15 +357,29 @@
 				</span>
 			</a>
 
-			<button
-				class="sidebar__close"
-				type="button"
-				aria-label="Fechar menu"
-				bind:this={closeButton}
-				onclick={onClose}
-			>
-				<Icon iconName="close" iconSize="md" />
-			</button>
+			<div class="sidebar__header-actions">
+				<button
+					class="sidebar__collapse-toggle"
+					type="button"
+					aria-label={hoverExpandEnabled ? 'Recolher menu lateral' : 'Expandir menu lateral'}
+					aria-pressed={!hoverExpandEnabled}
+					aria-controls="app-sidebar"
+					title={hoverExpandEnabled ? 'Recolher menu lateral' : 'Expandir menu lateral'}
+					onclick={toggleSidebarHoverExpand}
+				>
+					<Icon iconName={hoverExpandEnabled ? 'panelClose' : 'panelOpen'} iconSize="md" />
+				</button>
+
+				<button
+					class="sidebar__close"
+					type="button"
+					aria-label="Fechar menu"
+					bind:this={closeButton}
+					onclick={onClose}
+				>
+					<Icon iconName="close" iconSize="md" />
+				</button>
+			</div>
 		</div>
 	</div>
 
@@ -981,6 +1015,40 @@
 		color: var(--text-color-secondary);
 	}
 
+	.sidebar__header-actions {
+		display: flex;
+		align-items: center;
+		gap: var(--spacing-xs);
+		margin-left: auto;
+		flex-shrink: 0;
+	}
+
+	.sidebar__collapse-toggle {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 40px;
+		height: 40px;
+		flex-shrink: 0;
+		border: none;
+		border-radius: 100%;
+		background: none;
+		color: var(--text-color-secondary);
+		cursor: pointer;
+		transition: var(--transition-default);
+	}
+
+	.sidebar__collapse-toggle:hover,
+	.sidebar__collapse-toggle:focus-visible {
+		background-color: var(--tint);
+		color: var(--primary-color);
+	}
+
+	.sidebar__collapse-toggle:focus-visible {
+		outline: 2px solid var(--secondary-color);
+		outline-offset: 2px;
+	}
+
 	.sidebar__close {
 		display: none;
 		align-items: center;
@@ -1032,8 +1100,8 @@
 				padding 0.2s ease-in-out;
 		}
 
-		.sidebar:hover,
-		.sidebar:has(:focus-visible) {
+		.sidebar:not(.sidebar--no-hover-expand):hover,
+		.sidebar:not(.sidebar--no-hover-expand):has(:focus-visible) {
 			width: var(--sidebar-width-expanded);
 			padding-inline: var(--spacing-lg);
 		}
@@ -1127,45 +1195,45 @@
 		}
 
 		/* Expansão: restaura o layout completo por cima do conteúdo. */
-		.sidebar:hover .sidebar__header,
-		.sidebar:has(:focus-visible) .sidebar__header {
+		.sidebar:not(.sidebar--no-hover-expand):hover .sidebar__header,
+		.sidebar:not(.sidebar--no-hover-expand):has(:focus-visible) .sidebar__header {
 			align-items: stretch;
 		}
 
-		.sidebar:hover .sidebar__brand,
-		.sidebar:has(:focus-visible) .sidebar__brand {
+		.sidebar:not(.sidebar--no-hover-expand):hover .sidebar__brand,
+		.sidebar:not(.sidebar--no-hover-expand):has(:focus-visible) .sidebar__brand {
 			justify-content: flex-start;
 		}
 
-		.sidebar:hover .sidebar__logo-collapsed,
-		.sidebar:has(:focus-visible) .sidebar__logo-collapsed {
+		.sidebar:not(.sidebar--no-hover-expand):hover .sidebar__logo-collapsed,
+		.sidebar:not(.sidebar--no-hover-expand):has(:focus-visible) .sidebar__logo-collapsed {
 			display: none;
 		}
 
-		.sidebar:hover .sidebar__logo-expanded,
-		.sidebar:has(:focus-visible) .sidebar__logo-expanded {
+		.sidebar:not(.sidebar--no-hover-expand):hover .sidebar__logo-expanded,
+		.sidebar:not(.sidebar--no-hover-expand):has(:focus-visible) .sidebar__logo-expanded {
 			display: inline-flex;
 		}
 
-		.sidebar:hover .sidebar__section-label,
-		.sidebar:has(:focus-visible) .sidebar__section-label,
-		.sidebar:hover .sidebar__hint,
-		.sidebar:has(:focus-visible) .sidebar__hint,
-		.sidebar:hover .sidebar__copyright,
-		.sidebar:has(:focus-visible) .sidebar__copyright {
+		.sidebar:not(.sidebar--no-hover-expand):hover .sidebar__section-label,
+		.sidebar:not(.sidebar--no-hover-expand):has(:focus-visible) .sidebar__section-label,
+		.sidebar:not(.sidebar--no-hover-expand):hover .sidebar__hint,
+		.sidebar:not(.sidebar--no-hover-expand):has(:focus-visible) .sidebar__hint,
+		.sidebar:not(.sidebar--no-hover-expand):hover .sidebar__copyright,
+		.sidebar:not(.sidebar--no-hover-expand):has(:focus-visible) .sidebar__copyright {
 			display: block;
 		}
 
-		.sidebar:hover .sidebar__cta-label,
-		.sidebar:has(:focus-visible) .sidebar__cta-label,
-		.sidebar:hover .sidebar__item-label,
-		.sidebar:has(:focus-visible) .sidebar__item-label,
-		.sidebar:hover .sidebar__utility-label,
-		.sidebar:has(:focus-visible) .sidebar__utility-label,
-		.sidebar:hover .sidebar__admin-access-label,
-		.sidebar:has(:focus-visible) .sidebar__admin-access-label,
-		.sidebar:hover .sidebar__logout-label,
-		.sidebar:has(:focus-visible) .sidebar__logout-label {
+		.sidebar:not(.sidebar--no-hover-expand):hover .sidebar__cta-label,
+		.sidebar:not(.sidebar--no-hover-expand):has(:focus-visible) .sidebar__cta-label,
+		.sidebar:not(.sidebar--no-hover-expand):hover .sidebar__item-label,
+		.sidebar:not(.sidebar--no-hover-expand):has(:focus-visible) .sidebar__item-label,
+		.sidebar:not(.sidebar--no-hover-expand):hover .sidebar__utility-label,
+		.sidebar:not(.sidebar--no-hover-expand):has(:focus-visible) .sidebar__utility-label,
+		.sidebar:not(.sidebar--no-hover-expand):hover .sidebar__admin-access-label,
+		.sidebar:not(.sidebar--no-hover-expand):has(:focus-visible) .sidebar__admin-access-label,
+		.sidebar:not(.sidebar--no-hover-expand):hover .sidebar__logout-label,
+		.sidebar:not(.sidebar--no-hover-expand):has(:focus-visible) .sidebar__logout-label {
 			position: static;
 			display: inline;
 			width: auto;
@@ -1176,62 +1244,64 @@
 			clip: auto;
 		}
 
-		.sidebar:hover .sidebar__search-input,
-		.sidebar:has(:focus-visible) .sidebar__search-input {
+		.sidebar:not(.sidebar--no-hover-expand):hover .sidebar__search-input,
+		.sidebar:not(.sidebar--no-hover-expand):has(:focus-visible) .sidebar__search-input {
 			display: block;
 		}
 
-		.sidebar:hover .sidebar__search,
-		.sidebar:has(:focus-visible) .sidebar__search {
+		.sidebar:not(.sidebar--no-hover-expand):hover .sidebar__search,
+		.sidebar:not(.sidebar--no-hover-expand):has(:focus-visible) .sidebar__search {
 			justify-content: flex-start;
 			padding-inline: var(--spacing-sm);
 			border-color: var(--white-gray);
 			background-color: var(--white);
 		}
 
-		:global([data-theme='dark']) .sidebar:hover .sidebar__search,
-		:global([data-theme='dark']) .sidebar:has(:focus-visible) .sidebar__search {
+		:global([data-theme='dark']) .sidebar:not(.sidebar--no-hover-expand):hover .sidebar__search,
+		:global([data-theme='dark'])
+			.sidebar:not(.sidebar--no-hover-expand):has(:focus-visible)
+			.sidebar__search {
 			background-color: var(--surface);
 		}
 
-		.sidebar:hover .sidebar__cta,
-		.sidebar:has(:focus-visible) .sidebar__cta {
+		.sidebar:not(.sidebar--no-hover-expand):hover .sidebar__cta,
+		.sidebar:not(.sidebar--no-hover-expand):has(:focus-visible) .sidebar__cta {
 			width: auto;
 			margin-inline: 0;
 			padding-inline: var(--spacing-md);
 		}
 
-		.sidebar:hover .sidebar__item,
-		.sidebar:has(:focus-visible) .sidebar__item {
+		.sidebar:not(.sidebar--no-hover-expand):hover .sidebar__item,
+		.sidebar:not(.sidebar--no-hover-expand):has(:focus-visible) .sidebar__item {
 			justify-content: flex-start;
 			padding-inline: var(--spacing-md);
 		}
 
-		.sidebar:hover .sidebar__utility,
-		.sidebar:has(:focus-visible) .sidebar__utility {
+		.sidebar:not(.sidebar--no-hover-expand):hover .sidebar__utility,
+		.sidebar:not(.sidebar--no-hover-expand):has(:focus-visible) .sidebar__utility {
 			justify-content: flex-start;
 			padding-inline: var(--spacing-md);
 		}
 
-		.sidebar:hover .sidebar__notification,
-		.sidebar:has(:focus-visible) .sidebar__notification {
+		.sidebar:not(.sidebar--no-hover-expand):hover .sidebar__notification,
+		.sidebar:not(.sidebar--no-hover-expand):has(:focus-visible) .sidebar__notification {
 			justify-content: flex-start;
 			padding-inline: var(--spacing-md);
 		}
 
-		.sidebar:hover .sidebar__user,
-		.sidebar:has(:focus-visible) .sidebar__user {
+		.sidebar:not(.sidebar--no-hover-expand):hover .sidebar__user,
+		.sidebar:not(.sidebar--no-hover-expand):has(:focus-visible) .sidebar__user {
 			justify-content: flex-start;
 		}
 
-		.sidebar:hover .sidebar__logout,
-		.sidebar:has(:focus-visible) .sidebar__logout {
+		.sidebar:not(.sidebar--no-hover-expand):hover .sidebar__logout,
+		.sidebar:not(.sidebar--no-hover-expand):has(:focus-visible) .sidebar__logout {
 			display: flex;
 			justify-content: flex-start;
 		}
 
-		.sidebar:hover .sidebar__user-text,
-		.sidebar:has(:focus-visible) .sidebar__user-text {
+		.sidebar:not(.sidebar--no-hover-expand):hover .sidebar__user-text,
+		.sidebar:not(.sidebar--no-hover-expand):has(:focus-visible) .sidebar__user-text {
 			position: static;
 			display: flex;
 			width: auto;
@@ -1242,8 +1312,8 @@
 			clip: auto;
 		}
 
-		.sidebar:hover .sidebar__admin-access,
-		.sidebar:has(:focus-visible) .sidebar__admin-access {
+		.sidebar:not(.sidebar--no-hover-expand):hover .sidebar__admin-access,
+		.sidebar:not(.sidebar--no-hover-expand):has(:focus-visible) .sidebar__admin-access {
 			width: auto;
 			margin-inline: 0;
 			padding-inline: var(--spacing-md);
@@ -1273,6 +1343,10 @@
 
 		.sidebar__close {
 			display: inline-flex;
+		}
+
+		.sidebar__collapse-toggle {
+			display: none;
 		}
 
 		.sidebar__backdrop {
