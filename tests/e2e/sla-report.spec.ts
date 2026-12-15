@@ -132,7 +132,12 @@ function buildReport(params: URLSearchParams) {
 			timeStats: stats(count(6), 3 * DAY, 5 * DAY),
 			current: isCategory
 				? current(1, 6 * DAY, [oldest('MAAT-E2E-0001', 6 * DAY)])
-				: current(8, 4 * DAY, [oldest('MAAT-E2E-0001', 6 * DAY), oldest('MAAT-E2E-0002', 5 * DAY)]),
+				: current(8, 4 * DAY, [
+						oldest('MAAT-E2E-0001', 6 * DAY),
+						oldest('MAAT-E2E-0002', 5 * DAY),
+						oldest('MAAT-E2E-0003', 4 * DAY),
+						oldest('MAAT-E2E-0004', 3 * DAY)
+					]),
 			sla: null
 		},
 		{
@@ -184,7 +189,7 @@ function buildReport(params: URLSearchParams) {
 				statusName: 'Pausada',
 				slaMode: 'pause',
 				timeStats: stats(count(3), 5 * HOUR, 9 * HOUR),
-				current: current(1, 7 * HOUR, [oldest('MAAT-E2E-0040', 7 * HOUR, 4, 'Pausada')])
+				current: current(4, 7 * HOUR, [oldest('MAAT-E2E-0040', 7 * HOUR, 4, 'Pausada')])
 			},
 			{
 				statusId: 11,
@@ -236,7 +241,19 @@ test.beforeAll(async () => {
 			return;
 		}
 
-		if (url.pathname === '/reports/sla' || url.pathname === '/reports/sla.csv') {
+		if (url.pathname === '/reports/sla/requests') {
+			reportRequests.push(url);
+			const page = Number(url.searchParams.get('page'));
+			const items = Array.from({ length: page === 1 ? 10 : 2 }, (_, index) => {
+				const position = (page - 1) * 10 + index + 1;
+				return oldest(`MAAT-E2E-${String(position).padStart(4, '0')}`, (20 - position) * DAY);
+			});
+			sendJson(response, 200, { items, page, pageSize: 10, total: 12, totalPages: 2 });
+			return;
+		}
+
+		const isFile = url.pathname === '/reports/sla.csv' || url.pathname === '/reports/sla.xlsx';
+		if (url.pathname === '/reports/sla' || isFile) {
 			reportRequests.push(url);
 
 			if (!USER_PERMISSIONS[user].some((permission) => permission.key === 'reports:read')) {
@@ -250,11 +267,12 @@ test.beforeAll(async () => {
 				return;
 			}
 
-			if (url.pathname === '/reports/sla.csv') {
+			if (isFile) {
+				const extension = url.pathname.split('.').at(-1);
 				response.writeHead(200, {
 					...corsHeaders,
-					'Content-Type': 'text/csv; charset=utf-8',
-					'Content-Disposition': 'attachment; filename="relatorio-sla-2026-12-05.csv"',
+					'Content-Type': 'application/octet-stream',
+					'Content-Disposition': `attachment; filename="relatorio-sla-2026-12-05.${extension}"`,
 					'Cache-Control': 'private, no-store'
 				});
 				response.end('﻿Tipo;Linha;Modo;Concluídas\r\nEtapa;Mapeamento;;6\r\n');
@@ -317,12 +335,14 @@ async function waitForHydration(page: Page): Promise<void> {
 test.describe('RF15 — Relatório de SLA e gargalos', () => {
 	test.use({ storageState: { cookies: [], origins: [] } });
 
-	test('mostra seções, aviso de SLA indisponível e destaca o maior acúmulo', async ({ page }) => {
+	test('mostra seções, total analisado e destaca o maior acúmulo', async ({ page }) => {
 		await openReport(page, 'gestor');
 
 		await expect(page.getByRole('heading', { name: 'Relatório de SLA e gargalos' })).toBeVisible();
-		await expect(page.getByRole('note')).toContainText('ainda não estão disponíveis');
-		await expect(page.getByRole('note')).toContainText('tempo corrido');
+		const population = page.getByRole('region', { name: 'Solicitações analisadas' });
+		await expect(population).toContainText('40 solicitações criadas no período analisadas');
+		await expect(population).toContainText('Tempo corrido');
+		await expect(page.getByText('ainda não estão disponíveis')).toHaveCount(0);
 
 		const mappingRow = accumulationTable(page).getByRole('row', { name: /^Mapeamento/ });
 		await expect(mappingRow).toContainText('Maior acúmulo');
@@ -393,18 +413,55 @@ test.describe('RF15 — Relatório de SLA e gargalos', () => {
 		await expect(accumulationTable(page)).toBeVisible();
 	});
 
-	test('exporta o CSV com os filtros aplicados', async ({ page }) => {
-		await openReport(page, 'gestor', '?categoryId=2');
+	test('mostra só as 3 mais antigas e abre a lista completa paginada', async ({ page }) => {
+		await openReport(page, 'gestor', '?categoryId=1&from=2026-01-01');
 		await waitForHydration(page);
 
-		const downloadPromise = page.waitForEvent('download');
-		await page.getByRole('button', { name: 'Exportar CSV' }).click();
-		const download = await downloadPromise;
+		const mappingRow = accumulationTable(page).getByRole('row', { name: /^Mapeamento/ });
+		await expect(mappingRow.getByRole('listitem')).toHaveCount(3);
+		await mappingRow.getByRole('button', { name: /Ver todas as 8 solicitações/ }).click();
 
-		expect(download.suggestedFilename()).toBe('relatorio-sla-2026-12-05.csv');
-		const csvRequest = reportRequests.find((url) => url.pathname === '/reports/sla.csv');
-		expect(csvRequest?.searchParams.get('categoryId')).toBe('2');
+		const dialog = page.getByRole('dialog', { name: 'Em andamento: Mapeamento' });
+		await expect(dialog).toContainText('12 solicitações');
+		await expect(dialog.getByRole('link')).toHaveCount(10);
+		await dialog.getByRole('button', { name: 'Próxima página' }).click();
+		await expect(dialog.getByRole('link')).toHaveCount(2);
+
+		const listRequest = reportRequests.find((url) => url.pathname === '/reports/sla/requests');
+		expect(listRequest?.search).toBe('?stageId=3&categoryId=1&page=1&pageSize=10');
+
+		await page.keyboard.press('Escape');
+		await expect(dialog).toHaveCount(0);
 	});
+
+	test('a lista completa abre nos Status sem etapa, sem link para quem não vê a fila', async ({
+		page
+	}) => {
+		await openReport(page, 'visualizador');
+		await waitForHydration(page);
+
+		await page.getByRole('button', { name: /solicitações de Pausada/ }).click();
+
+		const dialog = page.getByRole('dialog', { name: 'Em andamento: Pausada' });
+		await expect(dialog).toContainText('MAAT-E2E-0001');
+		await expect(dialog.getByRole('link')).toHaveCount(0);
+		expect(reportRequests.at(-1)?.searchParams.get('statusId')).toBe('4');
+	});
+
+	for (const format of ['csv', 'xlsx']) {
+		test(`exporta o ${format.toUpperCase()} com os filtros aplicados`, async ({ page }) => {
+			await openReport(page, 'gestor', '?categoryId=2');
+			await waitForHydration(page);
+
+			const downloadPromise = page.waitForEvent('download');
+			await page.getByRole('button', { name: `Exportar ${format.toUpperCase()}` }).click();
+			const download = await downloadPromise;
+
+			expect(download.suggestedFilename()).toBe(`relatorio-sla-2026-12-05.${format}`);
+			const fileRequest = reportRequests.find((url) => url.pathname === `/reports/sla.${format}`);
+			expect(fileRequest?.searchParams.get('categoryId')).toBe('2');
+		});
+	}
 
 	test('sem acesso à fila, os protocolos aparecem sem link', async ({ page }) => {
 		await openReport(page, 'visualizador');
