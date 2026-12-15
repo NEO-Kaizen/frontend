@@ -8,9 +8,10 @@
 	interface Props {
 		statuses: SlaReportStatusRow[];
 		canOpenRequest: boolean;
+		onShowAll: (status: SlaReportStatusRow) => void;
 	}
 
-	let { statuses, canOpenRequest }: Props = $props();
+	let { statuses, canOpenRequest, onShowAll }: Props = $props();
 </script>
 
 <ReportTable caption="Tempo em pausas, esperas e decisões">
@@ -35,7 +36,13 @@
 				<td class="numeric">{formatOptionalDuration(status.timeStats.p90Ms)}</td>
 				<td class="numeric">{status.current.count}</td>
 				<td>
-					<OldestRequests requests={status.current.oldest} {canOpenRequest} />
+					<OldestRequests
+						requests={status.current.oldest}
+						total={status.current.count}
+						rowLabel={status.statusName}
+						{canOpenRequest}
+						onShowAll={() => onShowAll(status)}
+					/>
 				</td>
 			</tr>
 		{/each}

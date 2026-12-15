@@ -8,9 +8,10 @@
 	interface Props {
 		stages: SlaReportStageRow[];
 		canOpenRequest: boolean;
+		onShowAll: (stage: SlaReportStageRow) => void;
 	}
 
-	let { stages, canOpenRequest }: Props = $props();
+	let { stages, canOpenRequest, onShowAll }: Props = $props();
 
 	// Destaque do gargalo: a etapa com mais solicitações paradas agora.
 	// Sem destaque quando nada está em andamento.
@@ -41,8 +42,11 @@
 				<td>
 					<OldestRequests
 						requests={stage.current.oldest}
+						total={stage.current.count}
+						rowLabel={getSlaStageLabel(stage)}
 						{canOpenRequest}
 						showStatus={stage.stageKey === 'assignment'}
+						onShowAll={() => onShowAll(stage)}
 					/>
 				</td>
 			</tr>
