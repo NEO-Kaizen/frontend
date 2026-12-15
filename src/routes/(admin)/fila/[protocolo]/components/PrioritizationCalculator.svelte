@@ -11,6 +11,7 @@
 	import {
 		clearPrioritizationDraft,
 		loadPrioritizationDraft,
+		loadPrioritizationMockSaved,
 		savePrioritizationDraft
 	} from '$lib/services/prioritization-draft.service';
 	import {
@@ -74,8 +75,8 @@
 	let result = $state<PrioritizationResult | null>(null);
 	let justification = $state('');
 	let isJustificationFromSuggestion = $state(false);
-	let isSuggestionAccepted = $state(false);
 	let isDirtySinceSave = $state(false);
+	let saveButtonElement = $state<HTMLButtonElement | null>(null);
 
 	const suggestionFlow = createPrioritizationSuggestionFlow({
 		getProtocol: () => protocol,
@@ -85,16 +86,17 @@
 			notes = { ...accepted.notes };
 			justification = accepted.justification;
 			isJustificationFromSuggestion = true;
-			isSuggestionAccepted = true;
 			isDirtySinceSave = true;
 			// A sugestão aceita ainda não foi salva; o score só aparece após o PUT.
 			result = null;
 			missingCriterionIds = [];
 			toastState.add('Sugestão aplicada. Revise as notas e salve para confirmar.', 'success');
+			// O bloco de ações da sugestão desmonta ao aceitar; o próximo passo é salvar.
+			void tick().then(() => saveButtonElement?.focus());
 		}
 	});
 	const suggestion = $derived(suggestionFlow.suggestion);
-	const isSuggestionPreview = $derived(suggestion !== null && !isSuggestionAccepted);
+	const isSuggestionPreview = $derived(suggestion !== null);
 	const suggestionByCriterion = $derived(
 		new Map((suggestion?.criteria ?? []).map((criterion) => [criterion.id, criterion]))
 	);
@@ -126,7 +128,6 @@
 		missingCriterionIds = [];
 		result = null;
 		suggestionFlow.reset();
-		isSuggestionAccepted = false;
 		isJustificationFromSuggestion = false;
 
 		const loaded = await loadPrioritizationCriteria();
@@ -134,14 +135,22 @@
 		if (loaded.ok) {
 			criteria = loaded.data;
 			// Rascunho não-salvo tem prioridade; o estado salvo vem do servidor
-			// (`initialNotes`, `initialJustification` e `existingResult`).
+			// (`initialNotes`, `initialJustification` e `existingResult`). No
+			// modo mock DEV, o snapshot simula a reidratação do backend no reload.
 			const draft = loadPrioritizationDraft(protocol);
+			const mockSaved = draft ? null : loadPrioritizationMockSaved(protocol);
 			if (draft) {
 				notes = { ...draft.notes };
 				justification = draft.justification;
 				result = draft.result ?? null;
 				isJustificationFromSuggestion = draft.isJustificationFromSuggestion ?? false;
 				isDirtySinceSave = true;
+			} else if (mockSaved) {
+				notes = { ...mockSaved.notes };
+				justification = mockSaved.justification;
+				result = mockSaved.result ?? null;
+				isJustificationFromSuggestion = false;
+				isDirtySinceSave = false;
 			} else {
 				notes = { ...initialNotes };
 				justification = initialJustification;
@@ -194,7 +203,6 @@
 		result = null;
 		justification = '';
 		isJustificationFromSuggestion = false;
-		isSuggestionAccepted = false;
 		isDirtySinceSave = false;
 		missingCriterionIds = [];
 		loadError = '';
@@ -224,13 +232,11 @@
 	}
 
 	async function handleSuggestPrioritization() {
-		isSuggestionAccepted = false;
 		await suggestionFlow.suggest();
 	}
 
 	function handleDiscardSuggestion() {
 		suggestionFlow.discard();
-		isSuggestionAccepted = false;
 		void tick().then(() => document.getElementById('prioritization-suggest-trigger')?.focus());
 	}
 
@@ -472,6 +478,7 @@
 				</div>
 
 				<Button
+					bind:buttonElement={saveButtonElement}
 					type="submit"
 					loading={isSaving}
 					disabled={isSuggestionPreview}

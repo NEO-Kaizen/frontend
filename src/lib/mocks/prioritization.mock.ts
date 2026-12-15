@@ -1,3 +1,7 @@
+import {
+	loadPrioritizationMockSaved,
+	savePrioritizationMockSaved
+} from '$lib/services/prioritization-draft.service';
 import { ApiError } from '$lib/types/result';
 import {
 	MAX_NOTE,
@@ -36,11 +40,19 @@ const savedNotesByProtocol = new Map<string, CriterionNotes>();
 const savedJustificationByProtocol = new Map<string, string>();
 
 export function getSavedPrioritizationNotes(protocol: string): CriterionNotes {
-	return savedNotesByProtocol.get(protocol.toLowerCase().trim()) ?? {};
+	const normalized = protocol.toLowerCase().trim();
+	return (
+		loadPrioritizationMockSaved(normalized)?.notes ?? savedNotesByProtocol.get(normalized) ?? {}
+	);
 }
 
 export function getSavedPrioritizationJustification(protocol: string): string {
-	return savedJustificationByProtocol.get(protocol.toLowerCase().trim()) ?? '';
+	const normalized = protocol.toLowerCase().trim();
+	return (
+		loadPrioritizationMockSaved(normalized)?.justification ??
+		savedJustificationByProtocol.get(normalized) ??
+		''
+	);
 }
 
 // RN-007: score = (Σ (nota × peso) / Σ peso) × 10, 1 casa decimal (10..50).
@@ -94,6 +106,11 @@ export function savePrioritizationMock(
 	else savedJustificationByProtocol.delete(normalized);
 
 	const { score, classification } = computePrioritizationResult(notes);
+	savePrioritizationMockSaved(normalized, {
+		notes: { ...notes },
+		justification: trimmedJustification,
+		result: { score, maxScore: mockCriteria.length * MAX_NOTE, level: classification }
+	});
 
 	return Promise.resolve({
 		protocol,

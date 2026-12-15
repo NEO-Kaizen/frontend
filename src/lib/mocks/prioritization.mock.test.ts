@@ -3,6 +3,9 @@ import {
 	PRIORITIZATION_SUGGESTION_JUSTIFICATION,
 	__resetPrioritizationSuggestionMockScenario,
 	__setPrioritizationSuggestionMockScenario,
+	getSavedPrioritizationJustification,
+	getSavedPrioritizationNotes,
+	savePrioritizationMock,
 	suggestPrioritizationMock
 } from './prioritization.mock';
 
@@ -10,6 +13,7 @@ describe('suggestPrioritizationMock', () => {
 	beforeEach(() => {
 		vi.useFakeTimers();
 		__resetPrioritizationSuggestionMockScenario();
+		sessionStorage.clear();
 	});
 
 	afterEach(() => {
@@ -106,5 +110,25 @@ describe('suggestPrioritizationMock', () => {
 
 		await vi.advanceTimersByTimeAsync(400);
 		await assertion;
+	});
+});
+
+describe('persistência do mock de priorização', () => {
+	beforeEach(() => {
+		sessionStorage.clear();
+	});
+
+	it('mantém notas e justificativa salvas após recarregar os módulos do browser', async () => {
+		const protocol = 'PRT-2026-ABCD-0001';
+		const notes = { impacto_operacional: 4 as const, urgencia: 5 as const };
+
+		await savePrioritizationMock(protocol, notes, '  Justificativa salva  ');
+		vi.resetModules();
+		const reloaded = await import('./prioritization.mock');
+
+		expect(reloaded.getSavedPrioritizationNotes(protocol)).toEqual(notes);
+		expect(reloaded.getSavedPrioritizationJustification(protocol)).toBe('Justificativa salva');
+		expect(getSavedPrioritizationNotes(protocol)).toEqual(notes);
+		expect(getSavedPrioritizationJustification(protocol)).toBe('Justificativa salva');
 	});
 });

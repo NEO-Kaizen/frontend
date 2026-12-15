@@ -15,6 +15,16 @@ function draftKey(protocol: string): string {
 	return `${prioritizationKey(protocol)}:draft`;
 }
 
+function mockSavedKey(protocol: string): string {
+	return `${prioritizationKey(protocol)}:mock-saved`;
+}
+
+function isMockPrioritizationEnabled(): boolean {
+	// Compilado para `false` no build de produção; o snapshot só é escrito
+	// pelo módulo de mock, nunca pelo fluxo real.
+	return import.meta.env.DEV;
+}
+
 export interface PrioritizationDraft {
 	notes: CriterionNotes;
 	justification: string;
@@ -93,6 +103,32 @@ export function clearPrioritizationDraft(protocol: string): void {
 	}
 }
 
+// ---- Estado salvo simulado pelo backend mock (somente DEV) ----
+// O backend real devolve o estado salvo pelo detalhe interno. No modo mock o
+// PUT roda no browser, enquanto o reload executa o load no servidor; este
+// snapshot local evita que a simulação perca notas/justificativa no reload.
+// Nunca é usado quando os mocks estão desligados.
+export function savePrioritizationMockSaved(protocol: string, draft: PrioritizationDraft): void {
+	if (!browser || !isMockPrioritizationEnabled()) return;
+	try {
+		sessionStorage.setItem(mockSavedKey(protocol), JSON.stringify(draft));
+	} catch {
+		// storage indisponível — o mock mantém apenas o estado em memória
+	}
+}
+
+export function loadPrioritizationMockSaved(protocol: string): PrioritizationDraft | null {
+	if (!browser || !isMockPrioritizationEnabled()) return null;
+	try {
+		const raw = sessionStorage.getItem(mockSavedKey(protocol));
+		if (!raw) return null;
+		const parsed: unknown = JSON.parse(raw);
+		return isValidDraft(parsed) ? parsed : null;
+	} catch {
+		return null;
+	}
+}
+
 // O estado salvo vem do detalhe interno do servidor (`notes`, `justification`
 // e `prioritization`), não de um snapshot local: assim a reabertura e o reload
-// refletem a última avaliação persistida.
+// refletem a última avaliação persistida. O snapshot acima cobre apenas o mock.

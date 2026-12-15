@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { tick } from 'svelte';
 	import Button from '$lib/components/Button.svelte';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import type { PrioritizationExistingEvaluation } from '$lib/types/prioritization';
@@ -18,7 +17,6 @@
 		onDiscard
 	}: Props = $props();
 
-	let actionsEl = $state<HTMLElement | null>(null);
 	let isConfirmOpen = $state(false);
 
 	const hasExistingNotes = $derived(
@@ -66,18 +64,10 @@
 	function applySuggestion() {
 		isConfirmOpen = false;
 		onAccept();
-		// O diálogo nativo pode devolver o foco ao body ao fechar; devolve ao
-		// bloco de ações para o leitor de tela continuar no contexto da decisão.
-		void tick().then(() => actionsEl?.focus());
 	}
 </script>
 
-<section
-	bind:this={actionsEl}
-	class="suggestion-actions"
-	aria-label="Decisão da sugestão de prioridade"
-	tabindex="-1"
->
+<section class="suggestion-actions" aria-label="Decisão da sugestão de prioridade">
 	<p class="suggestion-actions-hint">Revise os critérios acima antes de decidir.</p>
 	<div class="buttons">
 		<Button type="button" variant="outline-neutral" disabled={isSaving} onclick={onDiscard}>
@@ -110,15 +100,6 @@
 		border: 1px solid var(--suggestion-accent-border);
 		border-radius: var(--radius-sm);
 		background: var(--suggestion-accent-bg);
-	}
-
-	.suggestion-actions:focus {
-		outline: none;
-	}
-
-	.suggestion-actions:focus-visible {
-		outline: 2px solid var(--secondary-color);
-		outline-offset: 2px;
 	}
 
 	.suggestion-actions-hint {
