@@ -410,6 +410,8 @@ export interface PrioritizationResult {
 	label: RequestPriority | null;
 	// Notas salvas da última avaliação (reavaliação). Vazio na primeira vez.
 	notes: CriterionNotes;
+	// Justificativa salva da última avaliação; vazio sem avaliação.
+	justification: string;
 }
 
 // PATCH /requests/:protocol/status — v4 único (free + ADMIN bypass)

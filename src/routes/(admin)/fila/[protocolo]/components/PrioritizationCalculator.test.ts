@@ -17,9 +17,8 @@ const service = vi.hoisted(() => ({
 const drafts = vi.hoisted(() => ({
 	clearPrioritizationDraft: vi.fn(),
 	loadPrioritizationDraft: vi.fn(),
-	loadPrioritizationFinal: vi.fn(),
-	savePrioritizationDraft: vi.fn(),
-	savePrioritizationFinal: vi.fn()
+	loadPrioritizationMockSaved: vi.fn(),
+	savePrioritizationDraft: vi.fn()
 }));
 
 vi.mock('$lib/services/prioritization.service', () => service);
@@ -37,12 +36,16 @@ const RENDERED_CRITERIA_FIXTURE = PRIORITIZATION_CRITERIA_FIXTURE.slice(0, 2);
 
 function renderCalculator(
 	initialNotes: Record<string, 1 | 2 | 3 | 4 | 5> = {},
-	preliminaryComplexity?: string
+	preliminaryComplexity?: string,
+	initialJustification = '',
+	existingResult: PrioritizationResult | null = null
 ) {
 	return render(PrioritizationCalculator, {
 		props: {
 			protocol: 'PRT-2026-ABCD-0001',
 			initialNotes,
+			initialJustification,
+			existingResult,
 			getPreliminaryComplexity:
 				preliminaryComplexity === undefined ? undefined : () => preliminaryComplexity
 		}
@@ -67,7 +70,7 @@ describe('PrioritizationCalculator — sugestão de prioridade', () => {
 			data: PRIORITIZATION_SUGGESTION_FIXTURE
 		});
 		drafts.loadPrioritizationDraft.mockReturnValue(null);
-		drafts.loadPrioritizationFinal.mockReturnValue(null);
+		drafts.loadPrioritizationMockSaved.mockReturnValue(null);
 	});
 
 	it('envia a complexidade preliminar da Triagem ao sugerir prioridade', async () => {
@@ -101,7 +104,7 @@ describe('PrioritizationCalculator — sugestão de prioridade', () => {
 		);
 	});
 
-	it('aceita a sugestão sem salvar e o descarte mantém as notas aplicadas', async () => {
+	it('ao aceitar, aplica a sugestão e remove as ações de decisão sem salvar', async () => {
 		renderCalculator();
 		await openSuggestion();
 
@@ -117,15 +120,10 @@ describe('PrioritizationCalculator — sugestão de prioridade', () => {
 		const justification = screen.getByLabelText('Justificativa da sugestão (somente leitura)');
 		expect(justification).toHaveValue(PRIORITIZATION_SUGGESTION_FIXTURE.justification);
 		expect(justification).toHaveAttribute('readonly');
-
-		await fireEvent.click(screen.getByRole('button', { name: 'Descartar' }));
-		expect(
-			screen.queryByRole('heading', { name: 'Sugestão de prioridade' })
-		).not.toBeInTheDocument();
-		expect(note4).toBeChecked();
-		await waitFor(() =>
-			expect(screen.getByRole('button', { name: 'Sugerir prioridade' })).toHaveFocus()
-		);
+		expect(justification.closest('.justification-preview')).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Descartar' })).not.toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Aceitar sugestão' })).not.toBeInTheDocument();
+		await waitFor(() => expect(screen.getByRole('button', { name: 'Salvar notas' })).toHaveFocus());
 	});
 
 	it('confirma antes de substituir notas existentes', async () => {
@@ -152,17 +150,39 @@ describe('PrioritizationCalculator — sugestão de prioridade', () => {
 		renderCalculator();
 		await openSuggestion();
 
+		const preview = screen.getByLabelText('Justificativa da sugestão (somente leitura)');
+		expect(preview).toHaveValue(PRIORITIZATION_SUGGESTION_FIXTURE.justification);
+		expect(preview.closest('.justification-preview')).not.toBeNull();
+
 		await fireEvent.click(screen.getByRole('button', { name: 'Aceitar sugestão' }));
 
 		expect(screen.getByText('Substituir justificativa existente?')).toBeInTheDocument();
-		expect(screen.getByLabelText('Justificativa (opcional)')).toHaveValue('Justificativa manual');
 
 		await clickSuggestionDialogButton('Substituir justificativa');
 
 		const justification = screen.getByLabelText('Justificativa da sugestão (somente leitura)');
 		expect(justification).toHaveValue(PRIORITIZATION_SUGGESTION_FIXTURE.justification);
 		expect(justification).toHaveAttribute('readonly');
+		expect(justification.closest('.justification-preview')).toBeNull();
 		expect(service.submitPrioritization).not.toHaveBeenCalled();
+	});
+
+	it('descarta a prévia da sugestão e restaura a justificativa manual', async () => {
+		drafts.loadPrioritizationDraft.mockReturnValue({
+			notes: {},
+			justification: 'Justificativa manual',
+			result: null
+		});
+		renderCalculator();
+		await openSuggestion();
+
+		expect(screen.getByLabelText('Justificativa da sugestão (somente leitura)')).toHaveValue(
+			PRIORITIZATION_SUGGESTION_FIXTURE.justification
+		);
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Descartar' }));
+
+		expect(screen.getByLabelText('Justificativa (opcional)')).toHaveValue('Justificativa manual');
 	});
 
 	it('mostra carregamento e erro sem bloquear o preenchimento manual', async () => {
@@ -248,5 +268,98 @@ describe('PrioritizationCalculator — sugestão de prioridade', () => {
 		await clickSuggestionDialogButton('Substituir notas');
 
 		expect(screen.getByText('SCORE TOTAL').parentElement).toHaveTextContent('—');
+	});
+
+	it('destaca a nota sugerida, descreve os pesos abaixo do critério e distingue sugestão de seleção', async () => {
+		renderCalculator();
+		await openSuggestion();
+
+		const suggestedOption = screen
+			.getByRole('radio', { name: 'Nota 4 para Impacto operacional' })
+			.closest('label');
+		const otherOption = screen
+			.getByRole('radio', { name: 'Nota 5 para Impacto operacional' })
+			.closest('label');
+		expect(suggestedOption).toHaveClass('suggested');
+		expect(suggestedOption).not.toHaveClass('selected');
+		expect(otherOption).not.toHaveClass('suggested');
+
+		expect(screen.getAllByText('Sinais considerados').length).toBeGreaterThan(0);
+		expect(
+			screen.getByRole('list', { name: 'Sinais considerados para Impacto operacional' })
+		).toHaveTextContent(/Impacto operacional.*peso 10/);
+		expect(
+			screen.getByRole('list', { name: 'Sinais considerados para Risco operacional' })
+		).toHaveTextContent('Controles manuais');
+		expect(
+			screen.getByRole('list', { name: 'Sinais considerados para Risco operacional' })
+		).toHaveTextContent('sem evidência');
+		expect(screen.getAllByText(/Sem sinais suficientes · nota neutra 3/).length).toBeGreaterThan(0);
+
+		await fireEvent.click(screen.getByRole('radio', { name: 'Nota 4 para Impacto operacional' }));
+		expect(suggestedOption).toHaveClass('selected');
+		expect(suggestedOption).toHaveClass('suggested-selected');
+		expect(otherOption).not.toHaveClass('suggested');
+	});
+
+	it('mantém a justificativa natural salva e editável depois do PUT', async () => {
+		service.submitPrioritization.mockResolvedValue({ ok: true, data: savedResult });
+		renderCalculator();
+		await openSuggestion();
+
+		const preview = screen.getByLabelText('Justificativa da sugestão (somente leitura)');
+		expect(preview.closest('.justification-preview')).not.toBeNull();
+		expect(screen.getByRole('button', { name: 'Salvar notas' })).toBeDisabled();
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Aceitar sugestão' }));
+		const acceptedJustification = screen.getByLabelText(
+			'Justificativa da sugestão (somente leitura)'
+		);
+		expect(acceptedJustification).toHaveValue(PRIORITIZATION_SUGGESTION_FIXTURE.justification);
+		expect(acceptedJustification.closest('.justification-preview')).toBeNull();
+		expect(screen.getByRole('button', { name: 'Salvar notas' })).toBeEnabled();
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Salvar notas' }));
+
+		const justification = await screen.findByLabelText('Justificativa (opcional)');
+		expect(justification).toHaveValue(PRIORITIZATION_SUGGESTION_FIXTURE.justification);
+		expect(justification).not.toHaveAttribute('readonly');
+		expect(service.submitPrioritization).toHaveBeenCalledWith(
+			'PRT-2026-ABCD-0001',
+			RENDERED_CRITERIA_FIXTURE,
+			PRIORITIZATION_SUGGESTION_FIXTURE.notes,
+			PRIORITIZATION_SUGGESTION_FIXTURE.justification
+		);
+	});
+
+	it('reidrata a justificativa salva do servidor ao reabrir a calculadora', async () => {
+		renderCalculator(
+			PRIORITIZATION_SUGGESTION_FIXTURE.notes,
+			undefined,
+			PRIORITIZATION_SUGGESTION_FIXTURE.justification,
+			savedResult
+		);
+
+		const justification = await screen.findByLabelText('Justificativa (opcional)');
+		expect(justification).toHaveValue(PRIORITIZATION_SUGGESTION_FIXTURE.justification);
+		expect(justification).not.toHaveAttribute('readonly');
+		expect(service.submitPrioritization).not.toHaveBeenCalled();
+	});
+
+	it('reidrata o estado salvo simulado pelo mock ao reabrir a calculadora', async () => {
+		drafts.loadPrioritizationMockSaved.mockReturnValue({
+			notes: { impacto_operacional: 4 },
+			justification: 'Justificativa salva no mock',
+			result: savedResult
+		});
+
+		renderCalculator();
+
+		const justification = await screen.findByLabelText('Justificativa (opcional)');
+		expect(justification).toHaveValue('Justificativa salva no mock');
+		expect(justification).not.toHaveAttribute('readonly');
+		expect(screen.getByRole('radio', { name: 'Nota 4 para Impacto operacional' })).toBeChecked();
+		expect(screen.getByText('SCORE TOTAL').parentElement).toHaveTextContent('20');
+		expect(service.submitPrioritization).not.toHaveBeenCalled();
 	});
 });
