@@ -8,6 +8,8 @@
   API e relógio controlado, sem backend.
 - `npm run test:e2e:sla` — roda somente a suíte RF10 (#367), com mock HTTP e
   build de preview, sem backend.
+- `npm run test:e2e:rf19` — roda somente a suíte RF19 (rascunho retomável), com
+  mock HTTP stateful de `/requests/draft`, sem backend.
 - `npm run test:e2e:ui` — UI mode das demais suítes.
 - `npm run test:e2e:rf16:ui` — UI mode da suíte RF16.
 - `npm run test:e2e:sla:ui` — UI mode da suíte RF10.
@@ -69,6 +71,27 @@ Variáveis:
 A suíte está no `testIgnore` do `playwright.config.ts` principal e é executada
 pelo `playwright.sla-policy.config.ts`; o job `e2e-sla` do CI instala o Chromium
 e executa `npm run test:e2e:sla`.
+
+## RF19 (rascunho retomável)
+
+A suíte `tests/e2e/rascunho-retomavel.spec.ts` usa mock HTTP stateful para
+`/requests/draft` (GET/PUT/DELETE), `/auth/me`, `/portal-config`, `/users/me` e
+`/notifications/unread-count`, sem backend. O config do Playwright inicia o app
+com `PUBLIC_MOCKS_ENABLED=false`, para que as chamadas cheguem ao mock HTTP.
+Cobre retomada do rascunho do servidor sem `PUT` no estado hidratado, gravação
+após edição seguida de retomada em outro contexto de navegador, autosave de
+Demanda/Operacional/Complementar antes de avançar de etapa e tela sem sessão
+abrindo com rascunho apenas no `localStorage`.
+
+Variáveis:
+
+- `E2E_RF19_API_PORT` — porta do mock de API; padrão `43174` (portas distintas
+  das suítes RF16/RF23/SLA).
+- `E2E_RF19_FRONTEND_PORT` — porta do app; padrão `5198`.
+
+A suíte está no `testIgnore` do `playwright.config.ts` principal e é executada
+pelo `playwright.rf19.config.ts`; o job `e2e-rf19` do CI instala o Chromium e
+executa `npm run test:e2e:rf19`.
 
 As demais suítes usam `E2E_API_URL` (padrão `http://localhost:3000`), que pode
 apontar para o backend real. A suíte RF16 é excluída do `playwright.config.ts`

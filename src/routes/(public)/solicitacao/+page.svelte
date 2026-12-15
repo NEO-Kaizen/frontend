@@ -16,6 +16,7 @@
 		user={data.user}
 		requesterProfile={data.requesterProfile}
 		solicitationMode={data.portalConfig.solicitationMode}
+		initialDraft={data.serverDraft}
 		{categoryOptions}
 	/>
 </main>

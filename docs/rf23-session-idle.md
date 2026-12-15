@@ -92,7 +92,8 @@ fixo próprio; usa sempre o que o backend informar.
 - O canal de notificações é um **SSE de longa duração**
   (`src/lib/services/notification-stream.service.ts`), com reconexão automática.
 - O logout limpa o rascunho local (`clearDraft`) e redireciona para o login
-  (`src/lib/components/layout/AppSidebar.svelte`).
+  (`src/lib/components/layout/AppSidebar.svelte`). O rascunho do servidor (RF19)
+  permanece vinculado à conta e é retomado no próximo login.
 
 ---
 
@@ -106,8 +107,9 @@ fixo próprio; usa sempre o que o backend informar.
    explícito de “toque” renovam.
 4. **Sem atividade por `idleTimeout`:** a sessão expira; requisições seguintes
    recebem `401 session_expired` e o cookie é invalidado.
-5. **Rascunhos:** ao expirar/sair, o rascunho local é limpo (mesma semântica do
-   logout atual), para não deixar dados sensíveis no navegador.
+5. **Rascunhos:** ao expirar/sair, o rascunho **local** é limpo (mesma semântica
+   do logout atual), para não deixar dados sensíveis no navegador. O rascunho do
+   servidor (RF19) não é apagado.
 
 ---
 
@@ -248,7 +250,8 @@ Componente montado no layout raiz, **ativo apenas quando `user` existir**
   `locals.user = null`; páginas públicas seguem anônimas, sem modal.
 - **Laços de redirecionamento:** excluir `/login` e `/redefinir-senha` do
   mecanismo de motivo/aviso.
-- **Dados sensíveis:** limpar rascunho local ao expirar, como no logout.
+- **Dados sensíveis:** limpar rascunho local ao expirar, como no logout (o
+  rascunho do servidor — RF19 — permanece).
 
 ---
 

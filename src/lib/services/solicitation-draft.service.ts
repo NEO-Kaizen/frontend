@@ -3,7 +3,8 @@ import type {
 	ComplementaryData,
 	DemandData,
 	IdentificationData,
-	OperationalData
+	OperationalData,
+	RequestDraftPayload
 } from '$lib/types/request';
 
 const STORAGE_KEY = 'maat:solicitation-form:draft';
@@ -13,16 +14,8 @@ function getStorageKey(userId?: string | null): string {
 	return userId != null ? `${STORAGE_KEY}:user:${userId}` : STORAGE_KEY;
 }
 
-export interface SolicitationDraft {
-	version: number;
-	identification: IdentificationData;
-	demand: DemandData;
-	operational: OperationalData;
-	complementary: ComplementaryData;
-	currentStep: number;
-	completedSteps: number[];
-	visitedSteps: number[];
-}
+// O rascunho local espelha o contrato do servidor (`RequestDraftPayload`).
+export type SolicitationDraft = RequestDraftPayload;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === 'object' && value !== null;
@@ -113,7 +106,7 @@ function isComplementary(value: unknown): value is ComplementaryData {
 	);
 }
 
-function isValidDraft(value: unknown): value is SolicitationDraft {
+export function isValidSolicitationDraft(value: unknown): value is SolicitationDraft {
 	if (!isRecord(value)) return false;
 	return (
 		value.version === STORAGE_VERSION &&
@@ -141,7 +134,7 @@ export function loadDraft(userId?: string | null): SolicitationDraft | null {
 
 	try {
 		const parsed: unknown = JSON.parse(raw);
-		return isValidDraft(parsed) ? parsed : null;
+		return isValidSolicitationDraft(parsed) ? parsed : null;
 	} catch {
 		return null;
 	}
