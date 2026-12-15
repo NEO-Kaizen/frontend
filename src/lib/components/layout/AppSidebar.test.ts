@@ -227,6 +227,18 @@ describe('AppSidebar — navegação por permissões', () => {
 	});
 });
 
+describe('AppSidebar — tema', () => {
+	it('mantém o controle de tema disponível na página de configurações', async () => {
+		renderSidebar(gestor, '/configuracoes');
+
+		const themeButton = screen.getByRole('button', { name: 'Ativar tema escuro' });
+
+		await fireEvent.click(themeButton);
+
+		expect(mocks.toggleTheme).toHaveBeenCalledTimes(1);
+	});
+});
+
 describe('AppSidebar — busca global', () => {
 	it.each([
 		{

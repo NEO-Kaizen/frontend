@@ -83,9 +83,12 @@ Observações:
   logs, configurações, acompanhamento) pelo logo da marca; o item `Portal` fica
   restrito a visitantes para não duplicar o item ativo.
 - A seção de rodapé agrupa as ações globais:
-  - **Notificações** (usuários autenticados) via `NotificationBell`; o painel
-    `NotificationCenter` é controlado pelo `AppShell`;
-  - **Tema claro/escuro** (oculto na tela de configurações);
+  - **Notificações** (usuários autenticados) via `NotificationBell`: o ícone e o
+    rótulo formam um único botão, no mesmo padrão dos demais controles da
+    sidebar; o painel `NotificationCenter` é controlado pelo `AppShell`;
+  - **Tema claro/escuro** (disponível em todas as rotas, inclusive
+    Configurações); a preferência é persistida em `localStorage` e o preview de
+    paleta da tela de configurações não a substitui;
   - **Perfil** com nome, perfil e avatar, com link para `/perfil`;
   - **Sair**, que limpa o rascunho de solicitação, encerra a sessão e redireciona
     para `/login`.
@@ -139,7 +142,10 @@ A busca fica na barra lateral e é exibida quando o usuário é visitante ou pos
     sobrepõe o conteúdo sem causar reflow;
   - a sidebar expande até `--sidebar-width-expanded` (**296px**) em `:hover` ou
     quando algum elemento recebe `:focus-visible`, restaurando logo, rótulos e
-    campo de busca.
+    campo de busca;
+  - a expansão mantém a geometria dos controles: os ícones ficam no mesmo eixo
+    nos dois estados, os rótulos não quebram nem encolhem e os blocos de texto
+    preservam o espaço, evitando deslocamento dos botões sob o cursor.
 - **Touch acima de 1024px (sem hover):** a sidebar permanece expandida e sticky
   como fallback funcional; não há expansão por hover nesse cenário.
 - **Mobile/tablet (até 1024px):**

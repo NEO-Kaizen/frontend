@@ -72,7 +72,6 @@
 	const canCreateRequest = $derived(!currentUser || has('request:create', currentUser));
 	const userAvatarUrl = $derived(resolveApiAssetUrl(currentUser?.avatarUrl));
 	const profileLabel = $derived(currentUser ? profileDisplayName(currentUser.profile) : '');
-	const isSettingsPage = $derived(page.url.pathname.startsWith(SETTINGS_PATH));
 	const isOwnTrackingHome = $derived(
 		currentUser != null &&
 			!hasAny(QUEUE_SEARCH_KEYS, currentUser) &&
@@ -385,7 +384,9 @@
 
 	{#if canCreateRequest}
 		<a class="sidebar__cta" href={NEW_REQUEST_PATH} onclick={onClose}>
-			<Icon iconName="addCircle" iconSize="md" />
+			<span class="sidebar__icon-slot">
+				<Icon iconName="addCircle" iconSize="md" />
+			</span>
 			<span class="sidebar__cta-label">Nova Solicitação</span>
 		</a>
 	{/if}
@@ -404,7 +405,9 @@
 					aria-current={active ? 'page' : undefined}
 					onclick={onClose}
 				>
-					<Icon iconName={item.icon} iconSize="md" />
+					<span class="sidebar__icon-slot">
+						<Icon iconName={item.icon} iconSize="md" />
+					</span>
 					<span class="sidebar__item-label">{item.name}</span>
 				</a>
 			{/each}
@@ -432,46 +435,45 @@
 
 		<div class="sidebar__utilities">
 			{#if currentUser}
-				<div class="sidebar__notification">
-					<NotificationBell
-						userId={currentUser.id}
-						isCenterOpen={isNotificationCenterOpen}
-						onToggle={onToggleNotificationCenter}
-					/>
-					<span class="sidebar__utility-label" aria-hidden="true">Notificações</span>
-				</div>
+				<NotificationBell
+					userId={currentUser.id}
+					isCenterOpen={isNotificationCenterOpen}
+					onToggle={onToggleNotificationCenter}
+				/>
 			{/if}
 
-			{#if !isSettingsPage}
-				<button
-					class="sidebar__utility"
-					type="button"
-					aria-label={isDarkTheme ? 'Ativar tema claro' : 'Ativar tema escuro'}
-					title={isDarkTheme ? 'Ativar tema claro' : 'Ativar tema escuro'}
-					onclick={toggleTheme}
-				>
+			<button
+				class="sidebar__utility"
+				type="button"
+				aria-label={isDarkTheme ? 'Ativar tema claro' : 'Ativar tema escuro'}
+				title={isDarkTheme ? 'Ativar tema claro' : 'Ativar tema escuro'}
+				onclick={toggleTheme}
+			>
+				<span class="sidebar__icon-slot">
 					<Icon iconName={isDarkTheme ? 'lightMode' : 'darkMode'} iconSize="md" />
-					<span class="sidebar__utility-label">
-						{isDarkTheme ? 'Tema claro' : 'Tema escuro'}
-					</span>
-				</button>
-			{/if}
+				</span>
+				<span class="sidebar__utility-label">
+					{isDarkTheme ? 'Tema claro' : 'Tema escuro'}
+				</span>
+			</button>
 		</div>
 
 		{#if currentUser}
 			<a class="sidebar__user" href={PROFILE_PATH} onclick={onClose} title="Meus dados">
-				<span class="sidebar__avatar">
-					{#if userAvatarUrl}
-						<img src={userAvatarUrl} alt={`Foto de perfil de ${currentUser.name}`} />
-					{:else}
-						<AssetImage
-							lightSrc={appConfig.assets.avatarLightUrl}
-							darkSrc={appConfig.assets.avatarDarkUrl}
-							alt="Imagem de perfil padrão"
-							width="100%"
-							height="100%"
-						/>
-					{/if}
+				<span class="sidebar__icon-slot">
+					<span class="sidebar__avatar">
+						{#if userAvatarUrl}
+							<img src={userAvatarUrl} alt={`Foto de perfil de ${currentUser.name}`} />
+						{:else}
+							<AssetImage
+								lightSrc={appConfig.assets.avatarLightUrl}
+								darkSrc={appConfig.assets.avatarDarkUrl}
+								alt="Imagem de perfil padrão"
+								width="100%"
+								height="100%"
+							/>
+						{/if}
+					</span>
 				</span>
 				<span class="sidebar__user-text">
 					<span class="sidebar__user-name">{currentUser.name}</span>
@@ -487,7 +489,9 @@
 				aria-busy={isLoggingOut}
 				onclick={handleLogout}
 			>
-				<Icon iconName="logout" iconSize="md" />
+				<span class="sidebar__icon-slot">
+					<Icon iconName="logout" iconSize="md" />
+				</span>
 				<span class="sidebar__logout-label">Sair</span>
 			</button>
 
@@ -497,7 +501,9 @@
 			</p>
 		{:else}
 			<a class="sidebar__admin-access" href={LOGIN_PATH} onclick={onClose}>
-				<Icon iconName="adminPanel" iconSize="md" />
+				<span class="sidebar__icon-slot">
+					<Icon iconName="adminPanel" iconSize="md" />
+				</span>
 				<span class="sidebar__admin-access-label">Acesso Administrativo</span>
 			</a>
 
@@ -530,6 +536,7 @@
 		color: var(--text-color-primary);
 		border-right: var(--border-default);
 
+		overflow-x: hidden;
 		overflow-y: auto;
 	}
 
@@ -549,6 +556,7 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--spacing-sm);
+		min-height: 36px;
 	}
 
 	.sidebar__brand {
@@ -556,6 +564,7 @@
 		align-items: center;
 		flex: 1;
 		min-width: 0;
+		min-height: 36px;
 
 		border-radius: var(--radius-sm);
 		color: inherit;
@@ -573,6 +582,7 @@
 
 	.sidebar__logo-expanded {
 		display: inline-flex;
+		align-items: center;
 	}
 
 	/* A logo oficial usa `--primary-color` no tema claro; no escuro fica branca
@@ -683,6 +693,16 @@
 		outline-offset: 3px;
 	}
 
+	/* Ícones: o slot mantém o mesmo ponto de ancoragem nos estados recolhido e
+	   expandido para que os ícones não se desloquem durante a expansão. */
+	.sidebar__icon-slot,
+	.sidebar__utilities :global(.notification-bell__icon) {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		flex-shrink: 0;
+	}
+
 	/* CTA principal */
 	.sidebar__cta {
 		display: flex;
@@ -746,7 +766,8 @@
 		gap: var(--spacing-sm);
 
 		width: 100%;
-		padding: var(--spacing-sm) var(--spacing-md);
+		height: 40px;
+		padding: 0 var(--spacing-md);
 
 		border: none;
 		border-radius: var(--radius-sm);
@@ -784,6 +805,19 @@
 		opacity: 0.6;
 	}
 
+	/* Rótulos de linha única: nunca quebram e não encolhem, evitando reflow
+	   enquanto a largura da sidebar anima. */
+	.sidebar__cta-label,
+	.sidebar__item-label,
+	.sidebar__utility-label,
+	.sidebar__admin-access-label,
+	.sidebar__logout-label,
+	.sidebar__utilities :global(.notification-bell__label) {
+		flex: 0 0 auto;
+		white-space: nowrap;
+		transition: opacity 0.15s ease-in-out;
+	}
+
 	/* Rodapé */
 	.sidebar__footer {
 		display: flex;
@@ -798,12 +832,15 @@
 		gap: var(--spacing-xs);
 	}
 
-	.sidebar__utility {
+	.sidebar__utility,
+	.sidebar__utilities :global(.notification-bell) {
 		display: flex;
 		align-items: center;
 		gap: var(--spacing-sm);
 
-		padding: var(--spacing-xs) var(--spacing-md);
+		width: 100%;
+		height: 40px;
+		padding: 0 var(--spacing-md);
 
 		border: none;
 		border-radius: var(--radius-sm);
@@ -819,12 +856,15 @@
 	}
 
 	.sidebar__utility:hover:not(:disabled),
-	.sidebar__utility:focus-visible {
+	.sidebar__utility:focus-visible,
+	.sidebar__utilities :global(.notification-bell):hover,
+	.sidebar__utilities :global(.notification-bell):focus-visible {
 		background-color: var(--tint);
 		color: var(--primary-color);
 	}
 
-	.sidebar__utility:focus-visible {
+	.sidebar__utility:focus-visible,
+	.sidebar__utilities :global(.notification-bell):focus-visible {
 		outline: 2px solid var(--secondary-color);
 		outline-offset: 2px;
 	}
@@ -834,22 +874,12 @@
 		opacity: 0.55;
 	}
 
-	.sidebar__notification {
-		display: flex;
-		align-items: center;
-		gap: var(--spacing-sm);
-
-		padding: var(--spacing-xs) var(--spacing-md);
-
-		color: var(--text-color-secondary);
-		font: var(--paragrafo);
-		font-size: 14px;
-	}
-
 	.sidebar__user {
 		display: flex;
 		align-items: center;
 		gap: var(--spacing-sm);
+		width: 100%;
+		height: 40px;
 		min-width: 0;
 
 		border-radius: var(--radius-sm);
@@ -888,7 +918,9 @@
 	.sidebar__user-text {
 		display: flex;
 		flex-direction: column;
+		flex: 1 1 auto;
 		min-width: 0;
+		transition: opacity 0.15s ease-in-out;
 	}
 
 	.sidebar__user-name {
@@ -902,9 +934,12 @@
 	}
 
 	.sidebar__user-role {
+		overflow: hidden;
 		font: var(--paragrafo);
 		font-size: 12px;
 		color: var(--text-color-secondary);
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 
 	.sidebar__logout {
@@ -912,14 +947,18 @@
 		align-items: center;
 		gap: var(--spacing-sm);
 
-		padding: var(--spacing-xs) 0;
+		width: 100%;
+		height: 40px;
+		padding: 0 var(--spacing-md);
 
 		border: none;
+		border-radius: var(--radius-sm);
 		background: none;
 		color: var(--text-color-primary);
 
 		font: var(--paragrafo);
 		font-size: 14px;
+		text-align: left;
 
 		cursor: pointer;
 		transition: var(--transition-default);
@@ -927,6 +966,7 @@
 
 	.sidebar__logout:hover,
 	.sidebar__logout:focus-visible {
+		background-color: var(--tint);
 		color: var(--primary-color);
 	}
 
@@ -946,11 +986,13 @@
 		justify-content: center;
 		gap: var(--spacing-sm);
 
+		width: 100%;
 		height: 40px;
 		padding-inline: var(--spacing-md);
 
-		border: 1px solid var(--primary-color);
+		border: none;
 		border-radius: var(--radius-sm);
+		box-shadow: inset 0 0 0 1px var(--primary-color);
 		color: var(--primary-color);
 
 		font: var(--button);
@@ -1013,7 +1055,8 @@
 	@media (hover: hover) and (pointer: fine) and (min-width: 1025px) {
 		/* Fixa a sidebar para que a expansão por hover/foco aconteça como
 		   sobreposição, sem reflow do conteúdo. O trilho compacto é reservado
-		   pelo `padding-left` do `.app-shell`. */
+		   pelo `padding-left` do `.app-shell`. O padding horizontal permanece
+		   constante para que os ícones fiquem no mesmo eixo nos dois estados. */
 		.sidebar {
 			position: fixed;
 			inset: 0 auto 0 0;
@@ -1023,109 +1066,111 @@
 			padding-inline: var(--spacing-md);
 			overflow-x: hidden;
 
-			transition:
-				width 0.2s ease-in-out,
-				padding 0.2s ease-in-out;
+			transition: width 0.2s ease-in-out;
 		}
 
 		.sidebar:hover,
 		.sidebar:has(:focus-visible) {
 			width: var(--sidebar-width-expanded);
-			padding-inline: var(--spacing-lg);
 		}
 
-		/* Estado compacto: apenas ícones, alinhados ao centro. Os rótulos
-		   permanecem no DOM (visualmente ocultos) para preservar o nome
-		   acessível dos links. */
-		.sidebar__header {
-			align-items: center;
-		}
-
+		/* Cabeçalho: altura reservada para a troca de logo não deslocar os
+		   demais itens. */
 		.sidebar__brand {
 			justify-content: center;
-		}
-
-		.sidebar__logo-expanded,
-		.sidebar__section-label,
-		.sidebar__hint,
-		.sidebar__utility-label,
-		.sidebar__copyright,
-		.sidebar__search-input {
-			display: none;
-		}
-
-		/* Rótulos dos controles continuam no DOM (apenas visualmente ocultos)
-		   para preservar o nome acessível no estado compacto. */
-		.sidebar__cta-label,
-		.sidebar__item-label,
-		.sidebar__admin-access-label,
-		.sidebar__logout-label,
-		.sidebar__user-text {
-			position: absolute;
-			width: 1px;
-			height: 1px;
-			margin: -1px;
-			padding: 0;
-			overflow: hidden;
-			white-space: nowrap;
-			border: 0;
-			clip: rect(0 0 0 0);
 		}
 
 		.sidebar__logo-collapsed {
 			display: inline-flex;
 		}
 
+		.sidebar__logo-expanded {
+			display: none;
+		}
+
+		/* Textos de múltiplas linhas mantêm a largura do estado expandido para
+		   não quebrar/desquebrar durante a animação; ficam invisíveis no
+		   compacto, mas preservam a altura ocupada. */
+		.sidebar__section-label,
+		.sidebar__hint,
+		.sidebar__copyright,
+		.sidebar__search-feedback {
+			width: calc(var(--sidebar-width-expanded) - 2 * var(--spacing-md));
+			flex-shrink: 0;
+		}
+
+		.sidebar__section-label,
+		.sidebar__hint,
+		.sidebar__copyright,
+		.sidebar__search-feedback {
+			transition: opacity 0.15s ease-in-out;
+		}
+
+		/* Todas as linhas de ação compartilham a mesma caixa: 40px de altura e
+		   um slot de ícone de 44px ancorado à esquerda. A largura da linha
+		   acompanha a da sidebar (44px no compacto, 264px no expandido), sem
+		   alterar a posição do ícone nem o fluxo do rótulo. */
+		.sidebar__icon-slot,
+		.sidebar__utilities :global(.notification-bell__icon) {
+			width: 44px;
+			height: 40px;
+		}
+
+		.sidebar__cta,
+		.sidebar__item,
+		.sidebar__utility,
+		.sidebar__logout,
+		.sidebar__admin-access,
+		.sidebar__user,
+		.sidebar__utilities :global(.notification-bell) {
+			gap: 0;
+			width: 100%;
+			padding-inline: 0;
+			justify-content: flex-start;
+		}
+
+		.sidebar__user-text {
+			flex: 0 0 auto;
+			width: calc(var(--sidebar-width-expanded) - 2 * var(--spacing-md) - 44px);
+		}
+
 		.sidebar__search {
-			justify-content: center;
+			gap: 0;
 			padding-inline: 0;
 			border-color: transparent;
 			background: none;
 		}
 
-		:global([data-theme='dark']) .sidebar:not(:hover):not(:has(:focus-visible)) .sidebar__search {
+		:global([data-theme='dark']) .sidebar__search {
 			background: none;
 		}
 
-		.sidebar__cta {
-			width: 44px;
-			margin-inline: auto;
-			padding-inline: 0;
+		.sidebar__search-button {
+			width: 42px;
+			height: 38px;
 		}
 
-		.sidebar__item {
-			justify-content: center;
-			padding-inline: 0;
+		.sidebar__search-input {
+			opacity: 0;
+			pointer-events: none;
+			transition: opacity 0.15s ease-in-out;
 		}
 
-		.sidebar__utility {
-			justify-content: center;
-			padding-inline: 0;
-		}
-
-		.sidebar__notification {
-			justify-content: center;
-			padding-inline: 0;
-		}
-
-		.sidebar__user {
-			justify-content: center;
-		}
-
-		.sidebar__logout {
-			justify-content: center;
-		}
-
-		.sidebar__admin-access {
-			width: 44px;
-			margin-inline: auto;
-			padding-inline: 0;
-		}
-
-		/* Expansão: restaura o layout completo por cima do conteúdo. */
-		.sidebar:hover .sidebar__header,
-		.sidebar:has(:focus-visible) .sidebar__header {
-			align-items: stretch;
+		/* Estado compacto: rótulos e blocos de texto ficam invisíveis, sem
+		   sair do layout. */
+		.sidebar__cta-label,
+		.sidebar__item-label,
+		.sidebar__utility-label,
+		.sidebar__admin-access-label,
+		.sidebar__logout-label,
+		.sidebar__user-text,
+		.sidebar__section-label,
+		.sidebar__hint,
+		.sidebar__copyright,
+		.sidebar__search-feedback,
+		.sidebar__utilities :global(.notification-bell__label) {
+			opacity: 0;
+			pointer-events: none;
 		}
 
 		.sidebar:hover .sidebar__brand,
@@ -1143,44 +1188,8 @@
 			display: inline-flex;
 		}
 
-		.sidebar:hover .sidebar__section-label,
-		.sidebar:has(:focus-visible) .sidebar__section-label,
-		.sidebar:hover .sidebar__hint,
-		.sidebar:has(:focus-visible) .sidebar__hint,
-		.sidebar:hover .sidebar__copyright,
-		.sidebar:has(:focus-visible) .sidebar__copyright {
-			display: block;
-		}
-
-		.sidebar:hover .sidebar__cta-label,
-		.sidebar:has(:focus-visible) .sidebar__cta-label,
-		.sidebar:hover .sidebar__item-label,
-		.sidebar:has(:focus-visible) .sidebar__item-label,
-		.sidebar:hover .sidebar__utility-label,
-		.sidebar:has(:focus-visible) .sidebar__utility-label,
-		.sidebar:hover .sidebar__admin-access-label,
-		.sidebar:has(:focus-visible) .sidebar__admin-access-label,
-		.sidebar:hover .sidebar__logout-label,
-		.sidebar:has(:focus-visible) .sidebar__logout-label {
-			position: static;
-			display: inline;
-			width: auto;
-			height: auto;
-			margin: 0;
-			overflow: visible;
-			white-space: normal;
-			clip: auto;
-		}
-
-		.sidebar:hover .sidebar__search-input,
-		.sidebar:has(:focus-visible) .sidebar__search-input {
-			display: block;
-		}
-
 		.sidebar:hover .sidebar__search,
 		.sidebar:has(:focus-visible) .sidebar__search {
-			justify-content: flex-start;
-			padding-inline: var(--spacing-sm);
 			border-color: var(--white-gray);
 			background-color: var(--white);
 		}
@@ -1190,59 +1199,32 @@
 			background-color: var(--surface);
 		}
 
-		.sidebar:hover .sidebar__cta,
-		.sidebar:has(:focus-visible) .sidebar__cta {
-			width: auto;
-			margin-inline: 0;
-			padding-inline: var(--spacing-md);
-		}
-
-		.sidebar:hover .sidebar__item,
-		.sidebar:has(:focus-visible) .sidebar__item {
-			justify-content: flex-start;
-			padding-inline: var(--spacing-md);
-		}
-
-		.sidebar:hover .sidebar__utility,
-		.sidebar:has(:focus-visible) .sidebar__utility {
-			justify-content: flex-start;
-			padding-inline: var(--spacing-md);
-		}
-
-		.sidebar:hover .sidebar__notification,
-		.sidebar:has(:focus-visible) .sidebar__notification {
-			justify-content: flex-start;
-			padding-inline: var(--spacing-md);
-		}
-
-		.sidebar:hover .sidebar__user,
-		.sidebar:has(:focus-visible) .sidebar__user {
-			justify-content: flex-start;
-		}
-
-		.sidebar:hover .sidebar__logout,
-		.sidebar:has(:focus-visible) .sidebar__logout {
-			display: flex;
-			justify-content: flex-start;
-		}
-
+		.sidebar:hover .sidebar__search-input,
+		.sidebar:has(:focus-visible) .sidebar__search-input,
+		.sidebar:hover .sidebar__cta-label,
+		.sidebar:has(:focus-visible) .sidebar__cta-label,
+		.sidebar:hover .sidebar__item-label,
+		.sidebar:has(:focus-visible) .sidebar__item-label,
+		.sidebar:hover .sidebar__utility-label,
+		.sidebar:has(:focus-visible) .sidebar__utility-label,
+		.sidebar:hover .sidebar__admin-access-label,
+		.sidebar:has(:focus-visible) .sidebar__admin-access-label,
+		.sidebar:hover .sidebar__logout-label,
+		.sidebar:has(:focus-visible) .sidebar__logout-label,
 		.sidebar:hover .sidebar__user-text,
-		.sidebar:has(:focus-visible) .sidebar__user-text {
-			position: static;
-			display: flex;
-			width: auto;
-			height: auto;
-			margin: 0;
-			overflow: visible;
-			white-space: normal;
-			clip: auto;
-		}
-
-		.sidebar:hover .sidebar__admin-access,
-		.sidebar:has(:focus-visible) .sidebar__admin-access {
-			width: auto;
-			margin-inline: 0;
-			padding-inline: var(--spacing-md);
+		.sidebar:has(:focus-visible) .sidebar__user-text,
+		.sidebar:hover .sidebar__section-label,
+		.sidebar:has(:focus-visible) .sidebar__section-label,
+		.sidebar:hover .sidebar__hint,
+		.sidebar:has(:focus-visible) .sidebar__hint,
+		.sidebar:hover .sidebar__copyright,
+		.sidebar:has(:focus-visible) .sidebar__copyright,
+		.sidebar:hover .sidebar__search-feedback,
+		.sidebar:has(:focus-visible) .sidebar__search-feedback,
+		.sidebar:hover .sidebar__utilities :global(.notification-bell__label),
+		.sidebar:has(:focus-visible) .sidebar__utilities :global(.notification-bell__label) {
+			opacity: 1;
+			pointer-events: auto;
 		}
 	}
 
