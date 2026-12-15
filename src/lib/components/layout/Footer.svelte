@@ -19,7 +19,9 @@
 
 		<div class="footer__center">
 			<p class="footer__copyright">© 2026 {platformName}. Todos os direitos reservados.</p>
-			<a class="footer__link" href={resolve('/(public)/perguntas-frequentes')}>Perguntas frequentes</a>
+			<a class="footer__link" href={resolve('/(public)/perguntas-frequentes')}
+				>Perguntas frequentes</a
+			>
 
 			{#if isRebranded}
 				<p class="footer__powered">Powered by {PRODUCT_NAME}</p>
