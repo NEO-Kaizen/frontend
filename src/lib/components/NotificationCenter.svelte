@@ -13,10 +13,18 @@
 	import { onMount, tick } from 'svelte';
 
 	interface Props {
-		onClose: () => void;
+		onClose: (options?: { restoreFocus?: boolean }) => void;
+		anchor?: HTMLElement | null;
+		isModal?: boolean;
 	}
 
-	let { onClose }: Props = $props();
+	let { onClose, anchor = null, isModal = false }: Props = $props();
+
+	const POPOVER_GAP_PX = 12;
+	const VIEWPORT_MARGIN_PX = 16;
+	const POPOVER_MAX_HEIGHT_PX = 480;
+	const POPOVER_MIN_HEIGHT_PX = 160;
+	const POPOVER_WIDTH_PX = 380;
 
 	const currentUser = $derived(page.data.user);
 
@@ -24,13 +32,51 @@
 	let isMarkingAll = $state(false);
 	let panelElement = $state<HTMLDivElement | null>(null);
 	let closeButton = $state<HTMLButtonElement | null>(null);
+	let popoverStyle = $state<{ left: string; bottom: string; maxHeight: string } | null>(null);
+
+	function updatePopoverPosition(): void {
+		if (isModal || !anchor) {
+			popoverStyle = null;
+			return;
+		}
+
+		const anchorRect = anchor.getBoundingClientRect();
+		const sidebar = anchor.closest<HTMLElement>('#app-sidebar');
+		const sidebarRight = sidebar?.getBoundingClientRect().right ?? anchorRect.right;
+		const left = Math.max(anchorRect.right, sidebarRight) + POPOVER_GAP_PX;
+		const bottom = Math.max(VIEWPORT_MARGIN_PX, window.innerHeight - anchorRect.bottom);
+		const maxHeight = Math.max(
+			POPOVER_MIN_HEIGHT_PX,
+			Math.min(POPOVER_MAX_HEIGHT_PX, Math.floor(anchorRect.bottom - VIEWPORT_MARGIN_PX))
+		);
+		const clampedLeft = Math.min(
+			left,
+			Math.max(VIEWPORT_MARGIN_PX, window.innerWidth - POPOVER_WIDTH_PX - VIEWPORT_MARGIN_PX)
+		);
+
+		popoverStyle = {
+			left: `${clampedLeft}px`,
+			bottom: `${bottom}px`,
+			maxHeight: `${maxHeight}px`
+		};
+	}
 
 	onMount(() => {
+		updatePopoverPosition();
 		void notificationState.loadCenter();
 		void tick().then(() => closeButton?.focus());
 	});
 
+	$effect(() => {
+		updatePopoverPosition();
+	});
+
+	function handleResize(): void {
+		updatePopoverPosition();
+	}
+
 	function handlePanelKeydown(event: KeyboardEvent): void {
+		if (!isModal) return;
 		trapFocus(event, panelElement);
 	}
 
@@ -38,6 +84,16 @@
 		if (event.key === 'Escape') {
 			onClose();
 		}
+	}
+
+	function handleOutsidePointerDown(event: PointerEvent): void {
+		if (isModal) return;
+
+		const target = event.target as Node | null;
+		if (!target) return;
+		if (panelElement?.contains(target) || anchor?.contains(target)) return;
+
+		onClose({ restoreFocus: false });
 	}
 
 	// Clique no card: marca como lida e navega para a solicitação. Sem
@@ -92,22 +148,34 @@
 	}
 </script>
 
-<svelte:window onkeydown={handleKeydown} />
+<svelte:window
+	onkeydown={handleKeydown}
+	onresize={handleResize}
+	onpointerdown={handleOutsidePointerDown}
+/>
 
-<button
-	type="button"
-	class="center-backdrop"
-	tabindex="-1"
-	aria-label="Fechar centro de notificações"
-	onclick={onClose}
-></button>
+{#if isModal}
+	<button
+		type="button"
+		class="center-backdrop"
+		tabindex="-1"
+		aria-label="Fechar centro de notificações"
+		onclick={() => onClose()}
+	></button>
+{/if}
 
 <div
+	id="notification-center"
 	class="notification-center"
+	class:notification-center--modal={isModal}
+	class:notification-center--popover={!isModal}
 	role="dialog"
-	aria-modal="true"
+	aria-modal={isModal ? 'true' : undefined}
 	aria-label="Centro de notificações"
 	tabindex="-1"
+	style:left={popoverStyle?.left}
+	style:bottom={popoverStyle?.bottom}
+	style:max-height={popoverStyle?.maxHeight}
 	bind:this={panelElement}
 	onkeydown={handlePanelKeydown}
 >
@@ -128,7 +196,7 @@
 				class="close-btn"
 				aria-label="Fechar centro de notificações"
 				bind:this={closeButton}
-				onclick={onClose}
+				onclick={() => onClose()}
 			>
 				<Icon iconName="close" iconSize="sm" />
 			</button>
@@ -187,26 +255,37 @@
 		position: fixed;
 		inset: 0;
 		z-index: 70;
-		background-color: transparent;
+		background-color: var(--overlay-backdrop);
 		border: none;
 		padding: 0;
 		cursor: default;
+		animation: center-backdrop-in var(--motion-duration) var(--motion-easing);
 	}
 
 	.notification-center {
 		position: fixed;
-		top: 76px;
-		right: 24px;
 		z-index: 71;
 		display: flex;
 		flex-direction: column;
 		width: min(380px, calc(100vw - 48px));
-		max-height: min(480px, calc(100vh - 100px));
 		border: var(--border-default);
 		border-radius: var(--radius-md);
 		background-color: var(--white);
 		box-shadow: var(--regular-shadow);
 		overflow: hidden;
+	}
+
+	.notification-center--modal {
+		left: 0;
+		right: 0;
+		bottom: 0;
+		margin-inline: auto;
+		width: min(100vw, 560px);
+		max-height: min(85dvh, 640px);
+		border-bottom: none;
+		border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+		padding-bottom: env(safe-area-inset-bottom, 0px);
+		animation: center-sheet-in var(--motion-duration) var(--motion-easing);
 	}
 
 	.center-header {
@@ -271,8 +350,10 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--spacing-sm);
+		min-height: 0;
 		padding: var(--spacing-sm) var(--spacing-md);
 		overflow-y: auto;
+		overscroll-behavior: contain;
 	}
 
 	.center-feedback {
@@ -309,7 +390,32 @@
 		opacity: 0.7;
 	}
 
+	@keyframes center-backdrop-in {
+		from {
+			opacity: 0;
+		}
+		to {
+			opacity: 1;
+		}
+	}
+
+	@keyframes center-sheet-in {
+		from {
+			opacity: 0;
+			transform: translateY(24px);
+		}
+		to {
+			opacity: 1;
+			transform: translateY(0);
+		}
+	}
+
 	@media (prefers-reduced-motion: reduce) {
+		.center-backdrop,
+		.notification-center--modal {
+			animation: none;
+		}
+
 		.close-btn,
 		.retry-btn,
 		.load-more-btn {

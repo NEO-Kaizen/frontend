@@ -82,11 +82,13 @@
 
 <button
 	type="button"
+	id="notification-bell"
 	class="notification-bell"
 	aria-label={ariaLabel}
 	aria-busy={isLoading}
 	aria-haspopup="dialog"
 	aria-expanded={isCenterOpen}
+	aria-controls={isCenterOpen ? 'notification-center' : undefined}
 	title={isError ? 'Não foi possível carregar as notificações' : 'Notificações'}
 	onclick={handleClick}
 >
