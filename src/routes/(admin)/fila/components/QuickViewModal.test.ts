@@ -22,7 +22,9 @@ const request: RequestSummary = {
 	priority: 'Média',
 	status: 'Em triagem',
 	assignee: null,
-	requesterName: 'Pessoa Fictícia'
+	requesterName: 'Pessoa Fictícia',
+	mappingAssignee: null,
+	requesterAvatarUrl: null
 };
 
 describe('QuickViewModal', () => {
