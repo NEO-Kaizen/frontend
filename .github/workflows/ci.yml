@@ -125,9 +125,11 @@ jobs:
         env:
           PUBLIC_API_URL: http://127.0.0.1:3000
 
-  e2e-rf23:
+  # Suítes E2E offline em um único job: um npm ci, uma instalação do Chromium
+  # e um único check no PR.
+  e2e:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -149,26 +151,7 @@ jobs:
       - name: E2E RF23 (mock de API + relógio controlado)
         run: npm run test:e2e:rf23
 
-  e2e-sla:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - name: Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-
-      - name: Instalar dependências
-        run: npm ci --no-audit --no-fund
-
-      - name: Chromium
-        run: npx playwright install chromium --with-deps
-
       - name: E2E RF10 (mock HTTP + build de preview)
+        # Roda também se a suíte anterior falhar, para reportar as duas no log.
+        if: ${{ !cancelled() }}
         run: npm run test:e2e:sla
