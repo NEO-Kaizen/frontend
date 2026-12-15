@@ -14,6 +14,12 @@
 	import ToggleSection from './ToggleSection.svelte';
 	import YesNoDetailEditor from './YesNoDetailEditor.svelte';
 	import { buildDirtyChecker, todayISO, type EditableDraft } from './edit-validation';
+	import {
+		REQUESTER_ADDITIONAL_CONTACT_MAX_LENGTH,
+		REQUESTER_AREA_MAX_LENGTH,
+		REQUESTER_DEPARTMENT_MAX_LENGTH,
+		REQUESTER_MANAGER_MAX_LENGTH
+	} from '$lib/utils/requester-identity-validation';
 
 	interface Props {
 		solicitation: InternalRequestDetail;
@@ -120,6 +126,7 @@
 				label="Área do solicitante"
 				value={solicitation.requester.area}
 				{isEditMode}
+				maxlength={REQUESTER_AREA_MAX_LENGTH}
 				editValue={draft?.requester.area ?? ''}
 				error={err('requester.area')}
 				dirty={isDirty('requester.area')}
@@ -131,6 +138,7 @@
 				label="Departamento"
 				value={solicitation.requester.department}
 				{isEditMode}
+				maxlength={REQUESTER_DEPARTMENT_MAX_LENGTH}
 				editValue={draft?.requester.department ?? ''}
 				error={err('requester.department')}
 				dirty={isDirty('requester.department')}
@@ -142,6 +150,7 @@
 				label="Gestor Responsável"
 				value={solicitation.requester.manager}
 				{isEditMode}
+				maxlength={REQUESTER_MANAGER_MAX_LENGTH}
 				editValue={draft?.requester.manager ?? ''}
 				error={err('requester.manager')}
 				dirty={isDirty('requester.manager')}
@@ -153,6 +162,7 @@
 				label="Contato adicional"
 				value={solicitation.requester.additionalContact}
 				{isEditMode}
+				maxlength={REQUESTER_ADDITIONAL_CONTACT_MAX_LENGTH}
 				editValue={draft?.requester.additionalContact ?? ''}
 				error={err('requester.additionalContact')}
 				dirty={isDirty('requester.additionalContact')}
