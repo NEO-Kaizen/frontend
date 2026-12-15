@@ -126,7 +126,12 @@ function canWithCustody(user: SessionUser | null, key: string, custody: string):
 	);
 }
 
-function renderSidebar(user: SessionUser | null, pathname = '/acompanhar', homePath?: string) {
+function renderSidebar(
+	user: SessionUser | null,
+	pathname = '/acompanhar',
+	homePath?: string,
+	isNotificationCenterOpen = false
+) {
 	mocks.page.data.user = user;
 	mocks.page.url = new URL(pathname, 'http://localhost');
 	mocks.getHomePath.mockReturnValue(
@@ -142,7 +147,7 @@ function renderSidebar(user: SessionUser | null, pathname = '/acompanhar', homeP
 		props: {
 			isOpen: false,
 			onClose: vi.fn(),
-			isNotificationCenterOpen: false,
+			isNotificationCenterOpen,
 			onToggleNotificationCenter: vi.fn()
 		}
 	});
@@ -169,6 +174,14 @@ beforeEach(() => {
 	mocks.can.mockImplementation((key: string, custody: string, user: SessionUser | null) =>
 		canWithCustody(user, key, custody)
 	);
+});
+
+describe('AppSidebar — Centro de Notificações', () => {
+	it('marca a sidebar como fixada enquanto o Centro está aberto', () => {
+		renderSidebar(solicitante, '/acompanhar', undefined, true);
+
+		expect(document.querySelector('#app-sidebar')).toHaveClass('sidebar--pinned');
+	});
 });
 
 describe('AppSidebar — identidade do Perfil', () => {
