@@ -9,6 +9,7 @@
 	import SolicitationTable from '$lib/components/tables/SolicitationTable.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import Icon from '$lib/components/Icon.svelte';
+	import QuickViewModal from './components/QuickViewModal.svelte';
 	import { exportQueueCsv } from '$lib/services/report.service';
 	import { has } from '$lib/services/access.service';
 	import { notifyError } from '$lib/utils/feedback';
@@ -28,7 +29,7 @@
 		QueueSortField,
 		QueueSortOrder
 	} from '$lib/types/queue';
-	import type { RequestStatus } from '$lib/types/request';
+	import type { RequestStatus, RequestSummary } from '$lib/types/request';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -38,6 +39,7 @@
 	let isRetrying = $state(false);
 	const isFetching = $derived(navigating.to?.route?.id === page.route.id || isRetrying);
 	let isExporting = $state(false);
+	let selectedRequest = $state<RequestSummary | null>(null);
 
 	const canExport = $derived(has('queue:export', data.user));
 	const hasExportableRows = $derived(data.result.ok && data.result.data.total > 0);
@@ -295,6 +297,10 @@
 		return filters;
 	}
 
+	function openQuickView(request: RequestSummary) {
+		selectedRequest = request;
+	}
+
 	async function handleExport(): Promise<void> {
 		if (isExporting || isFetching || !canExport || !hasExportableRows) return;
 
@@ -383,8 +389,13 @@
 		emptyMessage="Ajuste a busca ou os filtros e tente novamente."
 		onretry={() => void retryQueue()}
 		onpagechange={goToPage}
+		onselect={openQuickView}
 	/>
 </main>
+
+{#if selectedRequest}
+	<QuickViewModal request={selectedRequest} onclose={() => (selectedRequest = null)} />
+{/if}
 
 <style>
 	.queue-page {

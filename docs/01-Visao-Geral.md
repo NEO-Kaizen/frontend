@@ -101,6 +101,8 @@ O frontend deve:
 | `03-Padrões-de-Desenvolvimento.md`  | Regras de TypeScript, Svelte e nomenclatura   |
 | `adr/0001-alcada-por-permissoes.md` | Regra de alçada administrativa por permissões |
 | `rf26-footer.md`                    | Rodapé completo na home e no modo público     |
+| `queue-quick-view.md`               | Visualização rápida da solicitação na fila    |
+| `06-Integracao-Backend-Local.md`    | Rodar o frontend com backend e banco locais   |
 
 ---
 

@@ -127,4 +127,27 @@ describe('SolicitationTable — estados da busca', () => {
 		);
 		expect(screen.queryByText(/Carregando solicitações/)).not.toBeInTheDocument();
 	});
+
+	it('abre a visualização rápida pelo protocolo quando onselect é informado', async () => {
+		const onselect = vi.fn();
+
+		render(SolicitationTable, {
+			props: {
+				page: 1,
+				result: { ok: true, data: pageOf([request]) },
+				isFetching: false,
+				onselect,
+				onpagechange: vi.fn()
+			}
+		});
+
+		const protocolButton = screen.getByRole('button', { name: '#MAAT-8K3P-9X2M' });
+
+		expect(screen.queryByRole('link', { name: '#MAAT-8K3P-9X2M' })).not.toBeInTheDocument();
+
+		await fireEvent.click(protocolButton);
+
+		expect(onselect).toHaveBeenCalledTimes(1);
+		expect(onselect).toHaveBeenCalledWith(request);
+	});
 });

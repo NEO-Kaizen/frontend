@@ -25,6 +25,7 @@
 		emptyMessage?: string;
 		onretry?: () => void;
 		onpagechange: (page: number) => void;
+		onselect?: (request: RequestSummary) => void;
 	};
 
 	let {
@@ -35,7 +36,8 @@
 		emptyTitle = 'Nenhuma solicitação encontrada',
 		emptyMessage,
 		onretry,
-		onpagechange
+		onpagechange,
+		onselect
 	}: Props = $props();
 
 	const results = $derived(result?.ok ? result.data.data : []);
@@ -115,13 +117,24 @@
 					{#each results as request (request.protocol)}
 						<tr>
 							<td class="protocolo">
-								<a
-									href={resolve(detailRoute, {
-										protocolo: request.protocol
-									})}
-								>
-									#{request.protocol}
-								</a>
+								{#if onselect}
+									<button
+										type="button"
+										class="protocolo-action"
+										aria-haspopup="dialog"
+										onclick={() => onselect(request)}
+									>
+										#{request.protocol}
+									</button>
+								{:else}
+									<a
+										href={resolve(detailRoute, {
+											protocolo: request.protocol
+										})}
+									>
+										#{request.protocol}
+									</a>
+								{/if}
 							</td>
 
 							<td class="data-col">
@@ -246,6 +259,26 @@
 
 	.protocolo a {
 		color: inherit;
+	}
+
+	.protocolo-action {
+		padding: 0;
+		border: none;
+		background: none;
+		color: inherit;
+		font: inherit;
+		text-align: left;
+		cursor: pointer;
+	}
+
+	.protocolo-action:hover {
+		text-decoration: underline;
+	}
+
+	.protocolo-action:focus-visible {
+		outline: 2px solid var(--secondary-color);
+		outline-offset: 2px;
+		border-radius: var(--radius-sm);
 	}
 
 	.processo {

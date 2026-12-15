@@ -33,3 +33,7 @@ plans/
 
 # Cache
 .eslintcache
+
+# Repositórios aninhados (não versionar aqui)
+/backend/
+/frontend/
