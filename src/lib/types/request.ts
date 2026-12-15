@@ -488,6 +488,8 @@ export interface UpdateRequesterRequestPayload {
 	demand: DemandBlock;
 	operational: OperationalBlock;
 	complementary?: ComplementaryBlock;
+	schedulePreferences?: SchedulePreferences;
+	removeAttachmentIds?: string[];
 }
 
 export interface RequesterUpdateResponse {
