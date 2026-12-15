@@ -1943,6 +1943,23 @@ export async function createTriageMock(
 		throw new ApiError(422, 'Status de saída interno não aceita retorno ao solicitante.');
 	}
 
+	// RF29 (mock): não aderente ao escopo não pode ter saída Elegível — mesmo
+	// 422 `fields.exitStatus` do backend, resolvido pelo nome no catálogo.
+	if (payload.adherentToScope === 'Não' && target.name === 'Elegível') {
+		throw new ApiError(422, 'Validação falhou', 'validation_error', {
+			exitStatus: 'Solicitação não aderente ao escopo não pode ter saída Elegível.'
+		});
+	}
+
+	// RF29 (mock): sem priorização vigente, a triagem não é gravada (409).
+	if (detail.prioritization?.score === null || detail.prioritization?.score === undefined) {
+		throw new ApiError(
+			409,
+			'Conclua a priorização antes de finalizar a triagem.',
+			'request_triage_conflict'
+		);
+	}
+
 	const triage: TriageAssessment = {
 		...structuredClone(payload),
 		id: crypto.randomUUID(),
@@ -2041,12 +2058,19 @@ export async function assignAnalystMock(
 		detail.assignee = null;
 		detail.assigneeDeadline = assigneeDeadline && assigneeDeadline !== '' ? assigneeDeadline : null;
 
+		// RF29/RN09 (mock): designar o mapeamento em solicitação Elegível
+		// avança automaticamente para Aguardando mapeamento (idempotente).
+		if (detail.status === 'Elegível') {
+			detail.status = 'Aguardando mapeamento';
+		}
+
 		// A fila representa o responsável pela Triagem — sem triagem, fica sem responsável.
 		const queueItem = mockRequests.find((r) => r.protocol.toLowerCase().trim() === normalized);
 
 		if (queueItem) {
 			queueItem.assigneeId = null;
 			queueItem.assignee = null;
+			queueItem.status = detail.status;
 		}
 	} else {
 		// Exclusividade: responsável pela Triagem anula o do Mapeamento.
