@@ -40,8 +40,8 @@ export const PERMISSION_UI: Record<PermissionKey, PermissionUiEntry> = {
 		description: 'Mudar o status ignorando as restrições do fluxo operacional.'
 	},
 	'request:sla_pause': {
-		label: 'Pausar SLA da solicitação',
-		description: 'Pausar e retomar o cronômetro de SLA das solicitações sob custódia.'
+		label: 'Pausar e retomar SLA',
+		description: 'Pausar e retomar o prazo de SLA de solicitações sob sua custódia.'
 	},
 	'queue:read': {
 		label: 'Consultar a fila',
