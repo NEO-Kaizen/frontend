@@ -52,6 +52,7 @@
 	const PUBLIC_HOME_PATH = resolve('/');
 	const NEW_REQUEST_PATH = resolve('/(public)/solicitacao');
 	const TRACKING_PATH = resolve('/(public)/acompanhar');
+	const FAQ_PATH = resolve('/(public)/perguntas-frequentes');
 	const QUEUE_PATH = resolve('/(admin)/fila');
 	const DASHBOARD_PATH = resolve('/(admin)/dashboard');
 	const LOGS_PATH = resolve('/(admin)/historico-de-logs');
@@ -123,6 +124,8 @@
 		if (hasAny([...PORTAL_ACCESS_KEYS, ...SLA_POLICY_ACCESS_KEYS], currentUser)) {
 			items.push({ name: 'Configurações', icon: 'settings', href: SETTINGS_PATH });
 		}
+
+		items.push({ name: 'Perguntas frequentes', icon: 'help', href: FAQ_PATH });
 
 		return items;
 	});
