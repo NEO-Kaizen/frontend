@@ -1,14 +1,17 @@
-import { getSlaReport, getSlaReportCsv } from '$lib/api/sla-report.api';
-import type { CsvDownload } from '$lib/types/report';
+import { getSlaReport, getSlaReportFile, getSlaReportRequests } from '$lib/api/sla-report.api';
+import type { FileDownload } from '$lib/types/report';
 import { ApiError, type Result } from '$lib/types/result';
 import {
 	SLA_NON_STAGE_MODES,
 	SLA_STAGE_KEYS,
 	type SlaReportCurrent,
+	type SlaReportFileFormat,
 	type SlaReportFilterOptions,
 	type SlaReportFilters,
 	type SlaReportOldestRequest,
 	type SlaReportQuery,
+	type SlaReportRequestsPage,
+	type SlaReportRequestsQuery,
 	type SlaReportResponse,
 	type SlaReportStageRow,
 	type SlaReportStatusRow,
@@ -45,9 +48,31 @@ export async function loadSlaReport(
 	}
 }
 
-export async function exportSlaReportCsv(query: SlaReportQuery): Promise<Result<CsvDownload>> {
+export async function loadSlaReportRequests(
+	query: SlaReportRequestsQuery
+): Promise<Result<SlaReportRequestsPage>> {
 	try {
-		return { ok: true, data: await getSlaReportCsv(query) };
+		const data = await getSlaReportRequests(query);
+
+		if (!isRequestsPage(data)) {
+			return { ok: false, error: { message: INVALID_PAYLOAD_MESSAGE } };
+		}
+
+		return { ok: true, data };
+	} catch (error) {
+		return {
+			ok: false,
+			error: toError(error, 'Não foi possível carregar a lista de solicitações.')
+		};
+	}
+}
+
+export async function exportSlaReport(
+	query: SlaReportQuery,
+	format: SlaReportFileFormat
+): Promise<Result<FileDownload>> {
+	try {
+		return { ok: true, data: await getSlaReportFile(query, format) };
 	} catch (error) {
 		return {
 			ok: false,
@@ -118,6 +143,20 @@ function isOldestRequest(value: unknown): value is SlaReportOldestRequest {
 		typeof value.statusName === 'string' &&
 		isIsoDate(value.enteredAt) &&
 		isDuration(value.ageMs)
+	);
+}
+
+function isRequestsPage(value: unknown): value is SlaReportRequestsPage {
+	return (
+		isRecord(value) &&
+		Array.isArray(value.items) &&
+		value.items.every(isOldestRequest) &&
+		isUnique(value.items.map((item) => item.protocol)) &&
+		isPositiveId(value.page) &&
+		isPositiveId(value.pageSize) &&
+		isCount(value.total) &&
+		isCount(value.totalPages) &&
+		value.items.length <= Math.min(value.total, value.pageSize)
 	);
 }
 

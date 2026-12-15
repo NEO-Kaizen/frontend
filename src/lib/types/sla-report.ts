@@ -1,5 +1,6 @@
 // Contrato RF15 (#373) — Relatório de SLA e gargalos, Fase A:
-// GET /reports/sla e GET /reports/sla.csv. O backend devolve tudo calculado:
+// GET /reports/sla, /reports/sla/requests, /reports/sla.csv e /reports/sla.xlsx.
+// O backend devolve tudo calculado:
 // a UI não soma intervalos, não calcula percentis e não mapeia Status para
 // etapa. Durações em milissegundos inteiros; datas em ISO 8601 UTC.
 
@@ -90,6 +91,29 @@ export interface SlaReportStatusRow {
 	timeStats: SlaReportTimeStats;
 	current: SlaReportCurrent;
 }
+
+// Linha do relatório cuja lista completa é pedida: uma etapa ou um Status sem etapa.
+export type SlaReportRowRef =
+	{ stageId: SlaStageId; nextStageId: SlaAssignmentTargetId | null } | { statusId: number };
+
+// Lista completa das solicitações em andamento de uma linha, da mais antiga
+// para a mais nova. Como o acúmulo, ignora o período e respeita os demais filtros.
+export interface SlaReportRequestsQuery {
+	row: SlaReportRowRef;
+	filters: SlaReportQuery;
+	page: number;
+	pageSize: number;
+}
+
+export interface SlaReportRequestsPage {
+	items: SlaReportOldestRequest[];
+	page: number;
+	pageSize: number;
+	total: number;
+	totalPages: number;
+}
+
+export type SlaReportFileFormat = 'csv' | 'xlsx';
 
 export interface SlaReportResponse {
 	calculatedAt: string;

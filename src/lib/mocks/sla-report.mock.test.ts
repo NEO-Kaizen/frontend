@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { getSlaReportCsvMock, getSlaReportMock } from '$lib/mocks/sla-report.mock';
+import {
+	getSlaReportCsvMock,
+	getSlaReportMock,
+	getSlaReportRequestsMock
+} from '$lib/mocks/sla-report.mock';
 import { ApiError } from '$lib/types/result';
 import type { SlaReportResponse } from '$lib/types/sla-report';
 
@@ -82,5 +86,33 @@ describe('mock do relatório de SLA', () => {
 		expect(download.filename).toBe('relatorio-sla-2026-12-06.csv');
 		expect(lines).toHaveLength(1 + report.stages.length + report.nonStageStatuses.length);
 		expect(lines[1]).toMatch(/^Etapa;Distribuição → Triagem;;38;3,0;9,0;2;5,0;7,0$/);
+	});
+
+	it('a lista completa bate com o acúmulo de cada linha e ignora o período', async () => {
+		const report = await getSlaReportMock({});
+		const rows = [
+			...report.stages.map((row) => ({
+				ref: { stageId: row.stageId, nextStageId: row.nextStageId },
+				current: row.current
+			})),
+			...report.nonStageStatuses.map((row) => ({
+				ref: { statusId: row.statusId },
+				current: row.current
+			}))
+		];
+
+		for (const { ref, current } of rows) {
+			const page = await getSlaReportRequestsMock({
+				row: ref,
+				filters: { from: '2025-01-01', to: '2025-01-31' },
+				page: 1,
+				pageSize: 50
+			});
+			const ages = page.items.map((item) => item.ageMs);
+
+			expect(page.total).toBe(current.count);
+			expect(page.items.slice(0, current.oldest.length)).toEqual(current.oldest);
+			expect(ages).toEqual([...ages].sort((left, right) => right - left));
+		}
 	});
 });

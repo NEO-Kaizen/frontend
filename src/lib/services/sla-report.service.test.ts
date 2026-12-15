@@ -1,16 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { getSlaReportMock } from '$lib/mocks/sla-report.mock';
+import { getSlaReportMock, getSlaReportRequestsMock } from '$lib/mocks/sla-report.mock';
 import { ApiError } from '$lib/types/result';
-import type { SlaReportResponse } from '$lib/types/sla-report';
+import type { SlaReportRequestsQuery, SlaReportResponse } from '$lib/types/sla-report';
 
 const api = vi.hoisted(() => ({
 	getSlaReport: vi.fn(),
-	getSlaReportCsv: vi.fn()
+	getSlaReportFile: vi.fn(),
+	getSlaReportRequests: vi.fn()
 }));
 
 vi.mock('$lib/api/sla-report.api', () => api);
 
-import { exportSlaReportCsv, loadSlaReport } from '$lib/services/sla-report.service';
+import {
+	exportSlaReport,
+	loadSlaReport,
+	loadSlaReportRequests
+} from '$lib/services/sla-report.service';
 
 async function validReport(): Promise<SlaReportResponse> {
 	return structuredClone(await getSlaReportMock({}));
@@ -212,27 +217,27 @@ describe('relatório de SLA — carregamento', () => {
 	});
 });
 
-describe('relatório de SLA — exportação CSV', () => {
+describe('relatório de SLA — exportação', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
 	});
 
 	it('devolve o arquivo baixado', async () => {
-		const download = { blob: new Blob(['a;b']), filename: 'relatorio-sla-2026-12-06.csv' };
-		api.getSlaReportCsv.mockResolvedValue(download);
+		const download = { blob: new Blob(['a;b']), filename: 'relatorio-sla-2026-12-06.xlsx' };
+		api.getSlaReportFile.mockResolvedValue(download);
 
-		const result = await exportSlaReportCsv({ categoryId: '1' });
+		const result = await exportSlaReport({ categoryId: '1' }, 'xlsx');
 
-		expect(api.getSlaReportCsv).toHaveBeenCalledWith({ categoryId: '1' });
+		expect(api.getSlaReportFile).toHaveBeenCalledWith({ categoryId: '1' }, 'xlsx');
 		expect(result).toEqual({ ok: true, data: download });
 	});
 
 	it('traduz erros da exportação', async () => {
-		api.getSlaReportCsv.mockRejectedValueOnce(new ApiError(500, 'boom'));
-		api.getSlaReportCsv.mockRejectedValueOnce(new ApiError(403, 'forbidden'));
+		api.getSlaReportFile.mockRejectedValueOnce(new ApiError(500, 'boom'));
+		api.getSlaReportFile.mockRejectedValueOnce(new ApiError(403, 'forbidden'));
 
-		const serverError = await exportSlaReportCsv({});
-		const forbidden = await exportSlaReportCsv({});
+		const serverError = await exportSlaReport({}, 'csv');
+		const forbidden = await exportSlaReport({}, 'csv');
 
 		expect(serverError.ok).toBe(false);
 		if (!serverError.ok) {
@@ -244,5 +249,49 @@ describe('relatório de SLA — exportação CSV', () => {
 				'Seu perfil não possui permissão para acessar o relatório de SLA.'
 			);
 		}
+	});
+});
+
+describe('relatório de SLA — lista completa de uma linha', () => {
+	const query: SlaReportRequestsQuery = {
+		row: { stageId: 3, nextStageId: null },
+		filters: {},
+		page: 1,
+		pageSize: 10
+	};
+
+	beforeEach(() => {
+		vi.clearAllMocks();
+	});
+
+	it('aceita a página do contrato', async () => {
+		const page = await getSlaReportRequestsMock(query);
+		api.getSlaReportRequests.mockResolvedValue(page);
+
+		const result = await loadSlaReportRequests(query);
+
+		expect(api.getSlaReportRequests).toHaveBeenCalledWith(query);
+		expect(result).toEqual({ ok: true, data: page });
+	});
+
+	it('rejeita protocolos duplicados e total incoerente', async () => {
+		const page = await getSlaReportRequestsMock(query);
+
+		for (const invalid of [
+			{ ...page, items: [page.items[0], page.items[0]] },
+			{ ...page, total: 1 }
+		]) {
+			api.getSlaReportRequests.mockResolvedValue(invalid);
+			expect((await loadSlaReportRequests(query)).ok).toBe(false);
+		}
+	});
+
+	it('usa mensagem própria quando a lista falha', async () => {
+		api.getSlaReportRequests.mockRejectedValue(new ApiError(404, 'not found'));
+
+		expect(await loadSlaReportRequests(query)).toEqual({
+			ok: false,
+			error: { status: 404, message: 'Não foi possível carregar a lista de solicitações.' }
+		});
 	});
 });
