@@ -13,6 +13,7 @@
 		ConversationReference
 	} from '$lib/types/conversation';
 	import { resolveApiAssetUrl } from '$lib/utils/api-assets';
+	import { parseConversationContent } from '$lib/utils/conversation-reference-content';
 	import { formatDateTime } from '$lib/utils/dates';
 	import { getInitials } from '$lib/utils/user';
 
@@ -67,7 +68,41 @@
 			? ` por ${message.deletedBy.name}`
 			: ''
 	);
+	const parsedContent = $derived(
+		parseConversationContent(message.content ?? '', message.references)
+	);
 </script>
+
+{#snippet referenceChip(reference: ConversationReference)}
+	{#if reference.available && !readOnly && onReferenceClick}
+		<button
+			type="button"
+			class="reference-chip"
+			onclick={() => onReferenceClick?.(reference)}
+			title={reference.value ?? reference.name}
+		>
+			<span class="reference-hash">#</span>
+			<span class="reference-name">{reference.name}</span>
+			{#if reference.value}
+				<span class="reference-value">{reference.value}</span>
+			{/if}
+		</button>
+	{:else}
+		<span
+			class="reference-chip reference-chip--static"
+			class:reference-chip--unavailable={!reference.available}
+			aria-disabled={!reference.available}
+		>
+			<span class="reference-hash">#</span>
+			<span class="reference-name">{reference.name}</span>
+			{#if reference.available && reference.value}
+				<span class="reference-value">{reference.value}</span>
+			{:else if !reference.available && reference.name !== 'Indisponível'}
+				<span class="reference-value">Indisponível</span>
+			{/if}
+		</span>
+	{/if}
+{/snippet}
 
 {#if isSystem}
 	<div
@@ -130,45 +165,16 @@
 					{/if}
 				</p>
 			{:else}
-				{#if message.content}
-					<p class="message-content">{message.content}</p>
-				{/if}
-
-				{#if message.references.length > 0}
-					<ul class="reference-list" aria-label="Referências da Mensagem">
-						{#each message.references as reference (`${reference.type}:${reference.targetId}`)}
-							<li>
-								{#if reference.available && !readOnly && onReferenceClick}
-									<button
-										type="button"
-										class="reference-chip"
-										onclick={() => onReferenceClick?.(reference)}
-										title={reference.value ?? reference.name}
-									>
-										<span class="reference-hash">#</span>
-										{reference.name}
-										{#if reference.value}
-											<span class="reference-value">{reference.value}</span>
-										{/if}
-									</button>
-								{:else}
-									<span
-										class="reference-chip reference-chip--static"
-										class:reference-chip--unavailable={!reference.available}
-										aria-disabled={!reference.available}
-									>
-										<span class="reference-hash">#</span>
-										{reference.name}
-										{#if reference.available && reference.value}
-											<span class="reference-value">{reference.value}</span>
-										{:else if !reference.available && reference.name !== 'Indisponível'}
-											<span class="reference-value">Indisponível</span>
-										{/if}
-									</span>
-								{/if}
-							</li>
+				{#if message.content || message.references.length > 0}
+					<p class="message-content">
+						{#each parsedContent.segments as segment, index (`${index}:${segment.kind}:${segment.text}`)}
+							{#if segment.kind === 'text'}{segment.text}{:else}{@render referenceChip(
+									segment.reference
+								)}{/if}
 						{/each}
-					</ul>
+						{#each parsedContent.unmatchedReferences as reference (`${reference.type}:${reference.targetId}`)}
+							{@render referenceChip(reference)}{/each}
+					</p>
 				{/if}
 
 				{#if message.attachments.length > 0}
@@ -363,7 +369,6 @@
 		font-style: normal;
 	}
 
-	.reference-list,
 	.attachment-list {
 		display: flex;
 		flex-wrap: wrap;
@@ -377,6 +382,7 @@
 	.attachment-chip {
 		display: inline-flex;
 		align-items: center;
+		vertical-align: baseline;
 		gap: 4px;
 		max-width: 100%;
 		border: 1px solid var(--border-color);
@@ -406,12 +412,35 @@
 		color: var(--primary-color);
 	}
 
+	.reference-name {
+		font-weight: 700;
+		color: var(--secondary-color);
+	}
+
 	.reference-value {
-		color: var(--gray);
+		color: var(--black);
+		font-weight: 600;
+		border-left: 1px solid var(--border-color);
+		padding-left: 8px;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 		max-width: 220px;
+	}
+
+	.reference-chip--unavailable .reference-value {
+		color: var(--gray);
+		font-weight: 400;
+	}
+
+	.reference-chip--unavailable .reference-hash,
+	.reference-chip--unavailable .reference-name {
+		color: var(--gray);
+	}
+
+	.reference-chip:focus-visible {
+		outline: 2px solid var(--secondary-color);
+		outline-offset: 1px;
 	}
 
 	.attachment-chip:disabled {

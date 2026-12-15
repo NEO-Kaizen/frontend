@@ -24,6 +24,9 @@
 	--white: #fafafa;
 	--black: #3c3e47;
 	--gray: #757682;
+	/* Texto de apoio de campos: mais escuro que `--gray` para atingir 4,5:1
+		(WCAG AA) sobre a superfície clara. */
+	--text-support: #6b6d78;
 	--white-gray: #e5e7eb;
 	--rich-black: #0f1a2a;
 	/* Backdrop compartilhado por modais e diálogos (mesmo valor usado hoje). */
@@ -53,6 +56,8 @@
 	--status-info-bg: #0058be10;
 	--status-warning: #956006;
 	--status-warning-bg: #f59e0b10;
+	--status-attention: #d97706;
+	--status-attention-bg: #d9770612;
 	--status-neutral: #4b5563;
 	--status-neutral-bg: #e5e7eb;
 
@@ -140,6 +145,7 @@ html[data-theme='dark'] {
 	--text-color-primary: var(--light-text-primary, #3c3e47);
 	--gray: var(--light-text-secondary, #757682);
 	--text-color-secondary: var(--light-text-secondary, #757682);
+	--text-support: var(--light-text-support, #6b6d78);
 	--rich-black: var(--light-rich-black, #0f1a2a);
 	--tint: var(--light-tint, #d6e7fb);
 	/* Gradiente de destaque (hero/cards): o valor composto vem de
@@ -162,6 +168,8 @@ html[data-theme='dark'] {
 	--status-info-bg: var(--light-status-info-bg, #0058be10);
 	--status-warning: var(--light-status-warning, #956006);
 	--status-warning-bg: var(--light-status-warning-bg, #f59e0b10);
+	--status-attention: var(--light-status-attention, #d97706);
+	--status-attention-bg: var(--light-status-attention-bg, #d9770612);
 	--status-neutral: var(--light-status-neutral, #4b5563);
 	--status-neutral-bg: var(--light-status-neutral-bg, #e5e7eb);
 
@@ -189,6 +197,7 @@ html[data-theme='dark'] {
 	--text-color-primary: var(--dark-text-primary, #e5e7eb);
 	--gray: var(--dark-text-secondary, #9aa3b2);
 	--text-color-secondary: var(--dark-text-secondary, #9aa3b2);
+	--text-support: var(--dark-text-support, #9aa3b2);
 	--rich-black: var(--dark-rich-black, #0f1a2a);
 	--tint: var(--dark-tint, #1b2942);
 	--gradient: var(--dark-gradient, linear-gradient(143deg, #0b0f1a, #1b2942));
@@ -207,6 +216,8 @@ html[data-theme='dark'] {
 	--status-info-bg: var(--dark-status-info-bg, #1b2942);
 	--status-warning: var(--dark-status-warning, #fbbf24);
 	--status-warning-bg: var(--dark-status-warning-bg, #4a2e0f);
+	--status-attention: var(--dark-status-attention, #f59e0b);
+	--status-attention-bg: var(--dark-status-attention-bg, #4a2e0f);
 	--status-neutral: var(--dark-status-neutral, #9aa3b2);
 	--status-neutral-bg: var(--dark-status-neutral-bg, #2a3346);
 

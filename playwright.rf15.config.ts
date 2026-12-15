@@ -29,6 +29,7 @@ export default defineConfig({
 		url: frontendOrigin,
 		reuseExistingServer: false,
 		timeout: 120_000,
-		env: { ...process.env, PUBLIC_API_URL: apiOrigin }
+		// Sem isto, os mocks internos de dev interceptam as chamadas do mock HTTP da suíte.
+		env: { ...process.env, PUBLIC_API_URL: apiOrigin, PUBLIC_MOCKS_ENABLED: 'false' }
 	}
 });

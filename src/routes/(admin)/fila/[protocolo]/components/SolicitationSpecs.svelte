@@ -19,12 +19,14 @@
 	import { SvelteMap } from 'svelte/reactivity';
 	import { buildFieldLookup } from '$lib/pendency/field-catalog';
 	import { can, has } from '$lib/services/access.service';
+	import { resolvePreliminaryComplexity } from '$lib/services/triage-draft.service';
 	import { canAccessCurrentResponsible, canAccessResponsible } from '$lib/utils/permission-checks';
 	import FieldPendencyModal from './pendency/FieldPendencyModal.svelte';
 	import PendencyRequestModal from './pendency/PendencyRequestModal.svelte';
 	import AssignAction from './AssignAction.svelte';
 	import FloatingPrioritizationPanel from './prioritization/FloatingPrioritizationPanel.svelte';
 	import QuickActions from './QuickActions.svelte';
+	import SlaPanel from './sla/SlaPanel.svelte';
 	import SpecTabs from './SpecTabs.svelte';
 	import StatusChangeModal from './status/StatusChangeModal.svelte';
 
@@ -318,6 +320,9 @@
 	const currentStatusId = $derived(
 		portalStatuses.find((status) => status.name === solicitation.status)?.id ?? null
 	);
+	const currentStatusIsTerminal = $derived(
+		portalStatuses.find((status) => status.id === currentStatusId)?.isTerminal ?? false
+	);
 	const canOverrideStatus = $derived(has('request:status_override', currentUser));
 	const statusChangeMode = $derived.by<'all' | 'assigned' | null>(() => {
 		if (can('request:status_change', 'all', currentUser)) return 'all';
@@ -376,6 +381,15 @@
 	let isCalculatorOpen = $state(false);
 	let isCalculatorMinimized = $state(false);
 	let calculatorPos = $state<{ x: number; y: number } | null>(null);
+
+	// Lida no clique de "Sugerir prioridade": o rascunho de sessão da Triagem
+	// prevalece sobre o detalhe salvo, sem estado espelhado nem $effect.
+	function getPreliminaryComplexity(): string {
+		return resolvePreliminaryComplexity(
+			solicitation.protocol,
+			solicitation.triage?.preliminaryComplexity
+		);
+	}
 
 	let isAssignModalOpen = $state(false);
 	let statusModalProtocol = $state<string | null>(null);
@@ -518,6 +532,14 @@
 <div class="solicitation-specs-page">
 	{@render headerSnippet()}
 
+	<SlaPanel
+		protocol={solicitation.protocol}
+		{assigneeId}
+		{mappingAssigneeId}
+		isTerminal={currentStatusIsTerminal}
+		refreshKey={statusTimeRefreshKey}
+	/>
+
 	{#if pendencyError}
 		<p class="pendency-feedback pendency-error" role="alert">{pendencyError}</p>
 	{/if}
@@ -570,6 +592,7 @@
 
 	<FloatingPrioritizationPanel
 		protocol={solicitation.protocol}
+		{getPreliminaryComplexity}
 		initialNotes={solicitation.prioritization.notes}
 		existingResult={existingPriorityResult}
 		isOpen={isCalculatorOpen && canCalculate}
