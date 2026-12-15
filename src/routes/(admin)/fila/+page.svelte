@@ -390,16 +390,12 @@
 		emptyMessage="Ajuste a busca ou os filtros e tente novamente."
 		onretry={() => void retryQueue()}
 		onpagechange={goToPage}
-<<<<<<< HEAD
 		onselect={openQuickView}
-	/>
-=======
 	>
 		{#snippet rowActions(request: RequestSummary)}
 			<RequestRowActions protocol={request.protocol} />
 		{/snippet}
 	</SolicitationTable>
->>>>>>> 4d2be0cb7196ea668ad6edfb86b9ce2100b8d720
 </main>
 
 {#if selectedRequest}

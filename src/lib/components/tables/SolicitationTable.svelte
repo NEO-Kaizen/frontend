@@ -30,13 +30,10 @@
 		emptyMessage?: string;
 		onretry?: () => void;
 		onpagechange: (page: number) => void;
-<<<<<<< HEAD
 		onselect?: (request: RequestSummary) => void;
-=======
 		// Coluna opcional "Ações" (RF09: Baixar anexos) — usada em /acompanhar,
 		// /fila e /home. Sem o snippet a tabela mantém as colunas originais.
 		rowActions?: Snippet<[RequestSummary]>;
->>>>>>> 4d2be0cb7196ea668ad6edfb86b9ce2100b8d720
 	};
 
 	let {
@@ -48,11 +45,8 @@
 		emptyMessage,
 		onretry,
 		onpagechange,
-<<<<<<< HEAD
-		onselect
-=======
+		onselect,
 		rowActions
->>>>>>> 4d2be0cb7196ea668ad6edfb86b9ce2100b8d720
 	}: Props = $props();
 
 	const columnCount = $derived(rowActions ? 8 : 7);
@@ -162,28 +156,6 @@
 					</tr>
 				{:else if results.length > 0}
 					{#each results as request (request.protocol)}
-<<<<<<< HEAD
-						<tr>
-							<td class="protocolo">
-								{#if onselect}
-									<button
-										type="button"
-										class="protocolo-action"
-										aria-haspopup="dialog"
-										onclick={() => onselect(request)}
-									>
-										#{request.protocol}
-									</button>
-								{:else}
-									<a
-										href={resolve(detailRoute, {
-											protocolo: request.protocol
-										})}
-									>
-										#{request.protocol}
-									</a>
-								{/if}
-=======
 						{@const isExpanded = expandedRows.has(request.protocol)}
 						{@const detailsId = `${tableId}-details-${request.protocol}`}
 						{@const requesterAvatarUrl = resolveApiAssetUrl(request.requesterAvatarUrl)}
@@ -208,7 +180,6 @@
 								>
 									<Icon iconName="chevronDown" iconSize="md" />
 								</button>
->>>>>>> 4d2be0cb7196ea668ad6edfb86b9ce2100b8d720
 							</td>
 
 							<td class="data-col">
@@ -235,10 +206,24 @@
 							</td>
 
 							<td>
-								<a class="row-link" href={resolve(detailRoute, { protocolo: request.protocol })}>
-									<span class="processo">{request.processName}</span>
-									<span class="protocolo">#{request.protocol}</span>
-								</a>
+								{#if onselect}
+									<div class="row-link">
+										<span class="processo">{request.processName}</span>
+										<button
+											type="button"
+											class="protocolo-action"
+											aria-haspopup="dialog"
+											onclick={() => onselect(request)}
+										>
+											<span class="protocolo">#{request.protocol}</span>
+										</button>
+									</div>
+								{:else}
+									<a class="row-link" href={resolve(detailRoute, { protocolo: request.protocol })}>
+										<span class="processo">{request.processName}</span>
+										<span class="protocolo">#{request.protocol}</span>
+									</a>
+								{/if}
 							</td>
 
 							<td>
