@@ -32,7 +32,7 @@ export async function savePrioritization(
 	// DEV inline no ponto de chamada garante a eliminação do mock no build (DCE).
 	if (import.meta.env.DEV && MOCK_DOMAINS && MOCK_DOMAINS.prioritization) {
 		const { savePrioritizationMock } = await import('$lib/mocks/prioritization.mock');
-		return savePrioritizationMock(protocol, payload.notes);
+		return savePrioritizationMock(protocol, payload.notes, payload.justification);
 	}
 
 	const encoded = encodeURIComponent(protocol);

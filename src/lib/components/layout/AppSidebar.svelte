@@ -52,6 +52,7 @@
 	const PUBLIC_HOME_PATH = resolve('/');
 	const NEW_REQUEST_PATH = resolve('/(public)/solicitacao');
 	const TRACKING_PATH = resolve('/(public)/acompanhar');
+	const FAQ_PATH = resolve('/(public)/perguntas-frequentes');
 	const QUEUE_PATH = resolve('/(admin)/fila');
 	const DASHBOARD_PATH = resolve('/(admin)/dashboard');
 	const LOGS_PATH = resolve('/(admin)/historico-de-logs');
@@ -123,6 +124,8 @@
 		if (hasAny([...PORTAL_ACCESS_KEYS, ...SLA_POLICY_ACCESS_KEYS], currentUser)) {
 			items.push({ name: 'Configurações', icon: 'settings', href: SETTINGS_PATH });
 		}
+
+		items.push({ name: 'Perguntas frequentes', icon: 'help', href: FAQ_PATH });
 
 		return items;
 	});
@@ -303,6 +306,7 @@
 	id="app-sidebar"
 	class="sidebar"
 	class:open={isOpen}
+	class:sidebar--pinned={isNotificationCenterOpen}
 	aria-label="Navegação principal"
 	inert={isInert}
 	bind:this={sidebarElement}
@@ -415,20 +419,11 @@
 		</nav>
 		{#if !currentUser}
 			<p class="sidebar__hint">Busque solicitações ou inicie uma nova solicitação.</p>
-		{/if}
-	{:else}
-		<div class="sidebar__nav">
-			<p class="sidebar__section-label">Solicitações</p>
+		{:else if !canSearch && !canCreateRequest && navItems.every((item) => item.href === FAQ_PATH)}
 			<p class="sidebar__hint">
-				{#if canCreateRequest}
-					Inicie uma nova solicitação.
-				{:else if canSearch}
-					Busque solicitações.
-				{:else}
-					Seu perfil não possui permissões de acesso. Fale com um administrador.
-				{/if}
+				Seu perfil não possui permissões de acesso. Fale com um administrador.
 			</p>
-		</div>
+		{/if}
 	{/if}
 
 	<div class="sidebar__footer">
@@ -1032,8 +1027,7 @@
 				padding 0.2s ease-in-out;
 		}
 
-		.sidebar:hover,
-		.sidebar:has(:focus-visible) {
+		.sidebar:is(:hover, :has(:focus-visible), .sidebar--pinned) {
 			width: var(--sidebar-width-expanded);
 			padding-inline: var(--spacing-lg);
 		}
@@ -1087,7 +1081,9 @@
 			background: none;
 		}
 
-		:global([data-theme='dark']) .sidebar:not(:hover):not(:has(:focus-visible)) .sidebar__search {
+		:global([data-theme='dark'])
+			.sidebar:not(:hover):not(:has(:focus-visible)):not(.sidebar--pinned)
+			.sidebar__search {
 			background: none;
 		}
 
@@ -1127,45 +1123,33 @@
 		}
 
 		/* Expansão: restaura o layout completo por cima do conteúdo. */
-		.sidebar:hover .sidebar__header,
-		.sidebar:has(:focus-visible) .sidebar__header {
+		.sidebar:is(:hover, :has(:focus-visible), .sidebar--pinned) .sidebar__header {
 			align-items: stretch;
 		}
 
-		.sidebar:hover .sidebar__brand,
-		.sidebar:has(:focus-visible) .sidebar__brand {
+		.sidebar:is(:hover, :has(:focus-visible), .sidebar--pinned) .sidebar__brand {
 			justify-content: flex-start;
 		}
 
-		.sidebar:hover .sidebar__logo-collapsed,
-		.sidebar:has(:focus-visible) .sidebar__logo-collapsed {
+		.sidebar:is(:hover, :has(:focus-visible), .sidebar--pinned) .sidebar__logo-collapsed {
 			display: none;
 		}
 
-		.sidebar:hover .sidebar__logo-expanded,
-		.sidebar:has(:focus-visible) .sidebar__logo-expanded {
+		.sidebar:is(:hover, :has(:focus-visible), .sidebar--pinned) .sidebar__logo-expanded {
 			display: inline-flex;
 		}
 
-		.sidebar:hover .sidebar__section-label,
-		.sidebar:has(:focus-visible) .sidebar__section-label,
-		.sidebar:hover .sidebar__hint,
-		.sidebar:has(:focus-visible) .sidebar__hint,
-		.sidebar:hover .sidebar__copyright,
-		.sidebar:has(:focus-visible) .sidebar__copyright {
+		.sidebar:is(:hover, :has(:focus-visible), .sidebar--pinned) .sidebar__section-label,
+		.sidebar:is(:hover, :has(:focus-visible), .sidebar--pinned) .sidebar__hint,
+		.sidebar:is(:hover, :has(:focus-visible), .sidebar--pinned) .sidebar__copyright {
 			display: block;
 		}
 
-		.sidebar:hover .sidebar__cta-label,
-		.sidebar:has(:focus-visible) .sidebar__cta-label,
-		.sidebar:hover .sidebar__item-label,
-		.sidebar:has(:focus-visible) .sidebar__item-label,
-		.sidebar:hover .sidebar__utility-label,
-		.sidebar:has(:focus-visible) .sidebar__utility-label,
-		.sidebar:hover .sidebar__admin-access-label,
-		.sidebar:has(:focus-visible) .sidebar__admin-access-label,
-		.sidebar:hover .sidebar__logout-label,
-		.sidebar:has(:focus-visible) .sidebar__logout-label {
+		.sidebar:is(:hover, :has(:focus-visible), .sidebar--pinned) .sidebar__cta-label,
+		.sidebar:is(:hover, :has(:focus-visible), .sidebar--pinned) .sidebar__item-label,
+		.sidebar:is(:hover, :has(:focus-visible), .sidebar--pinned) .sidebar__utility-label,
+		.sidebar:is(:hover, :has(:focus-visible), .sidebar--pinned) .sidebar__admin-access-label,
+		.sidebar:is(:hover, :has(:focus-visible), .sidebar--pinned) .sidebar__logout-label {
 			position: static;
 			display: inline;
 			width: auto;
@@ -1176,62 +1160,54 @@
 			clip: auto;
 		}
 
-		.sidebar:hover .sidebar__search-input,
-		.sidebar:has(:focus-visible) .sidebar__search-input {
+		.sidebar:is(:hover, :has(:focus-visible), .sidebar--pinned) .sidebar__search-input {
 			display: block;
 		}
 
-		.sidebar:hover .sidebar__search,
-		.sidebar:has(:focus-visible) .sidebar__search {
+		.sidebar:is(:hover, :has(:focus-visible), .sidebar--pinned) .sidebar__search {
 			justify-content: flex-start;
 			padding-inline: var(--spacing-sm);
 			border-color: var(--white-gray);
 			background-color: var(--white);
 		}
 
-		:global([data-theme='dark']) .sidebar:hover .sidebar__search,
-		:global([data-theme='dark']) .sidebar:has(:focus-visible) .sidebar__search {
+		:global([data-theme='dark'])
+			.sidebar:is(:hover, :has(:focus-visible), .sidebar--pinned)
+			.sidebar__search {
 			background-color: var(--surface);
 		}
 
-		.sidebar:hover .sidebar__cta,
-		.sidebar:has(:focus-visible) .sidebar__cta {
+		.sidebar:is(:hover, :has(:focus-visible), .sidebar--pinned) .sidebar__cta {
 			width: auto;
 			margin-inline: 0;
 			padding-inline: var(--spacing-md);
 		}
 
-		.sidebar:hover .sidebar__item,
-		.sidebar:has(:focus-visible) .sidebar__item {
+		.sidebar:is(:hover, :has(:focus-visible), .sidebar--pinned) .sidebar__item {
 			justify-content: flex-start;
 			padding-inline: var(--spacing-md);
 		}
 
-		.sidebar:hover .sidebar__utility,
-		.sidebar:has(:focus-visible) .sidebar__utility {
+		.sidebar:is(:hover, :has(:focus-visible), .sidebar--pinned) .sidebar__utility {
 			justify-content: flex-start;
 			padding-inline: var(--spacing-md);
 		}
 
-		.sidebar:hover .sidebar__notification,
-		.sidebar:has(:focus-visible) .sidebar__notification {
+		.sidebar:is(:hover, :has(:focus-visible), .sidebar--pinned) .sidebar__notification {
 			justify-content: flex-start;
 			padding-inline: var(--spacing-md);
 		}
 
-		.sidebar:hover .sidebar__user,
-		.sidebar:has(:focus-visible) .sidebar__user {
+		.sidebar:is(:hover, :has(:focus-visible), .sidebar--pinned) .sidebar__user {
 			justify-content: flex-start;
 		}
 
-		.sidebar:hover .sidebar__logout,
-		.sidebar:has(:focus-visible) .sidebar__logout {
+		.sidebar:is(:hover, :has(:focus-visible), .sidebar--pinned) .sidebar__logout {
 			display: flex;
 			justify-content: flex-start;
 		}
 
-		.sidebar:hover .sidebar__user-text,
-		.sidebar:has(:focus-visible) .sidebar__user-text {
+		.sidebar:is(:hover, :has(:focus-visible), .sidebar--pinned) .sidebar__user-text {
 			position: static;
 			display: flex;
 			width: auto;
@@ -1242,8 +1218,7 @@
 			clip: auto;
 		}
 
-		.sidebar:hover .sidebar__admin-access,
-		.sidebar:has(:focus-visible) .sidebar__admin-access {
+		.sidebar:is(:hover, :has(:focus-visible), .sidebar--pinned) .sidebar__admin-access {
 			width: auto;
 			margin-inline: 0;
 			padding-inline: var(--spacing-md);

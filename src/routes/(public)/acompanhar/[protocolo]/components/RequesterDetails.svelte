@@ -24,6 +24,12 @@
 	} from '$lib/types/requester-tracking';
 	import { formatDate, formatDateTime } from '$lib/utils/dates';
 	import { triggerBlobDownload } from '$lib/utils/download-file';
+	import {
+		REQUESTER_ADDITIONAL_CONTACT_MAX_LENGTH,
+		REQUESTER_AREA_MAX_LENGTH,
+		REQUESTER_DEPARTMENT_MAX_LENGTH,
+		REQUESTER_MANAGER_MAX_LENGTH
+	} from '$lib/utils/requester-identity-validation';
 	import Field from '../../../../(admin)/fila/[protocolo]/components/solicitation-info/Field.svelte';
 	import ToggleSection from '../../../../(admin)/fila/[protocolo]/components/solicitation-info/ToggleSection.svelte';
 	import YesNoDetailEditor from '../../../../(admin)/fila/[protocolo]/components/solicitation-info/YesNoDetailEditor.svelte';
@@ -262,6 +268,7 @@
 					label="Área do solicitante"
 					value={details.requester.area}
 					isEditMode={editing}
+					maxlength={REQUESTER_AREA_MAX_LENGTH}
 					editValue={draft?.requester.area ?? ''}
 					error={err('requester.area')}
 					onEditInput={emit('requester.area')}
@@ -271,6 +278,7 @@
 					label="Departamento"
 					value={details.requester.department}
 					isEditMode={editing}
+					maxlength={REQUESTER_DEPARTMENT_MAX_LENGTH}
 					editValue={draft?.requester.department ?? ''}
 					error={err('requester.department')}
 					onEditInput={emit('requester.department')}
@@ -280,6 +288,7 @@
 					label="Gestor Responsável"
 					value={details.requester.manager}
 					isEditMode={editing}
+					maxlength={REQUESTER_MANAGER_MAX_LENGTH}
 					editValue={draft?.requester.manager ?? ''}
 					error={err('requester.manager')}
 					onEditInput={emit('requester.manager')}
@@ -289,6 +298,7 @@
 					label="Contato adicional"
 					value={details.requester.additionalContact}
 					isEditMode={editing}
+					maxlength={REQUESTER_ADDITIONAL_CONTACT_MAX_LENGTH}
 					editValue={draft?.requester.additionalContact ?? ''}
 					error={err('requester.additionalContact')}
 					onEditInput={emit('requester.additionalContact')}

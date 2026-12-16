@@ -417,14 +417,19 @@
 		calculatorPos = pos;
 	}
 
-	function handleCalculatorSave(result: PrioritizationResult, notes: CriterionNotes) {
+	function handleCalculatorSave(
+		result: PrioritizationResult,
+		notes: CriterionNotes,
+		justification: string
+	) {
 		solicitation = {
 			...solicitation,
 			prioritization: {
 				score: result.score,
 				maxScore: 50 as const,
 				label: result.level,
-				notes: { ...notes }
+				notes: { ...notes },
+				justification
 			}
 		};
 
@@ -594,6 +599,7 @@
 		protocol={solicitation.protocol}
 		{getPreliminaryComplexity}
 		initialNotes={solicitation.prioritization.notes}
+		initialJustification={solicitation.prioritization.justification}
 		existingResult={existingPriorityResult}
 		isOpen={isCalculatorOpen && canCalculate}
 		isMinimized={isCalculatorMinimized}

@@ -19,7 +19,8 @@ export const PRIORITIZATION_SUGGESTION_FIXTURE = {
 	score: 35,
 	maxScore: 50,
 	classification: 'Alta',
-	justification: 'Justificativa fixa das regras v1.',
+	justification:
+		'A prioridade sugerida é Alta (35 de 50). Os critérios que mais contribuíram foram Impacto operacional (nota 4), Urgência (nota 4) e Prazo regulatório (nota 4).',
 	rulesVersion: 'rules-v1',
 	criteria: [
 		{
