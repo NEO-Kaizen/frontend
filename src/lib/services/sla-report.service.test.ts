@@ -188,6 +188,43 @@ describe('relatório de SLA — carregamento', () => {
 		});
 	});
 
+	it('no 422 usa a mensagem por campo, sem o prefixo técnico', async () => {
+		api.getSlaReport.mockRejectedValue(
+			new ApiError(
+				422,
+				'Campos inválidos: from — A data inicial não pode ser posterior à data final.',
+				undefined,
+				{ from: 'A data inicial não pode ser posterior à data final.' }
+			)
+		);
+
+		const result = await loadSlaReport({ from: '2026-11-30', to: '2026-11-01' });
+
+		expect(result).toEqual({
+			ok: false,
+			error: { status: 422, message: 'A data inicial não pode ser posterior à data final.' }
+		});
+	});
+
+	it('sem mensagens por campo, tira o prefixo e o nome técnico de cada campo', async () => {
+		api.getSlaReport.mockRejectedValue(
+			new ApiError(
+				422,
+				'Campos inválidos: from — Data inválida.; to — A data final não pode estar no futuro.'
+			)
+		);
+
+		const result = await loadSlaReport({ from: 'x', to: '2030-01-01' });
+
+		expect(result).toEqual({
+			ok: false,
+			error: {
+				status: 422,
+				message: 'Data inválida. A data final não pode estar no futuro.'
+			}
+		});
+	});
+
 	it('trata 400 de validação como o 422', async () => {
 		api.getSlaReport.mockRejectedValue(new ApiError(400, 'Data inicial inválida.'));
 

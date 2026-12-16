@@ -91,13 +91,32 @@ function resolveErrorMessage(error: ApiError, fallback: string): string {
 			return 'Seu perfil não possui permissão para acessar o relatório de SLA.';
 		case 400:
 		case 422:
-			// Mensagem de validação dos filtros, já redigida para o usuário pelo
-			// backend. O contrato prevê 422; o dashboard usa 400 para o mesmo caso,
-			// então os dois são tratados igual até o backend confirmar.
-			return error.message;
+			// O contrato prevê 422; o dashboard usa 400 para o mesmo caso, então
+			// os dois são tratados igual até o backend confirmar.
+			return readValidationMessage(error);
 		default:
 			return fallback;
 	}
+}
+
+const INVALID_FIELDS_PREFIX = /^Campos inválidos:\s*/;
+const FIELD_PATH_PREFIX = /^[\w.]+\s+—\s+/;
+
+// Mensagem de validação dos filtros para o usuário. O backend manda
+// `Campos inválidos: from — <texto>` em `message` e o texto puro em `fields`:
+// usa `fields` quando vem e, senão, tira do `message` o prefixo e o nome técnico
+// de cada campo.
+function readValidationMessage(error: ApiError): string {
+	const fieldMessages = Object.values(error.fields ?? {}).filter((message) => message.trim());
+	if (fieldMessages.length > 0) return [...new Set(fieldMessages)].join(' ');
+
+	if (!INVALID_FIELDS_PREFIX.test(error.message)) return error.message;
+
+	return error.message
+		.replace(INVALID_FIELDS_PREFIX, '')
+		.split('; ')
+		.map((part) => part.replace(FIELD_PATH_PREFIX, ''))
+		.join(' ');
 }
 
 function toError(error: unknown, fallback: string): { status?: number; message: string } {

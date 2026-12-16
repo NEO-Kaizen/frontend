@@ -3,7 +3,7 @@ import { formatDuration, formatOptionalDuration } from './durations';
 
 describe('formatOptionalDuration', () => {
 	it('exibe --- quando não há amostra', () => {
-		expect(formatOptionalDuration(null)).toBe('---');
+		expect(formatOptionalDuration(null)).toBe('—');
 	});
 
 	it('formata como formatDuration quando há valor', () => {

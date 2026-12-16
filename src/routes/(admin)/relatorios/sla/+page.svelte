@@ -103,7 +103,7 @@
 		</div>
 	</header>
 
-	<SlaReportFilters filters={data.filters} options={report?.filterOptions ?? null} {isFetching} />
+	<SlaReportFilters filters={data.filters} options={data.filterOptions} {isFetching} />
 
 	<div class="report-results" class:is-loading={isFetching} aria-busy={isFetching}>
 		{#if !data.result.ok}
@@ -121,6 +121,9 @@
 		{:else if report}
 			<ActiveFilters filters={data.filters} options={report.filterOptions} />
 
+			<!-- Também no vazio: mantém o aviso de como o tempo é contado. -->
+			<PopulationSummary {report} />
+
 			{#if isEmpty}
 				<section class="state-card" aria-live="polite">
 					<h2>Nenhuma solicitação encontrada</h2>
@@ -128,8 +131,6 @@
 					<a class="clear-filter" href={REPORT_PATH} data-sveltekit-noscroll>Limpar filtros</a>
 				</section>
 			{:else}
-				<PopulationSummary {report} />
-
 				<DashboardPanel
 					title="Pontos de acúmulo"
 					description="Solicitações paradas em cada etapa agora. Não depende do período escolhido."

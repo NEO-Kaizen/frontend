@@ -66,8 +66,8 @@
 	</div>
 
 	<p class="filters-hint">
-		O período vale para os tempos por etapa. Os pontos de acúmulo mostram a situação atual e
-		respeitam apenas categoria e prioridade.
+		O período vale para os tempos por etapa e para as pausas, esperas e decisões. Os pontos de
+		acúmulo e a coluna "Agora" mostram a situação atual e respeitam apenas categoria e prioridade.
 	</p>
 </form>
 

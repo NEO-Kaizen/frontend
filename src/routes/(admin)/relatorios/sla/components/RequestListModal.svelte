@@ -58,9 +58,12 @@
 		{:else if !result.ok}
 			<div class="error" role="alert">
 				<p>{result.error.message}</p>
-				<Button variant="outline" loading={isLoading} onclick={() => void loadPage(currentPage)}>
-					Tentar novamente
-				</Button>
+				<!-- Como na tela principal: repetir não muda permissão (403) nem filtro inválido. -->
+				{#if ![400, 403, 422].includes(result.error.status ?? 0)}
+					<Button variant="outline" loading={isLoading} onclick={() => void loadPage(currentPage)}>
+						Tentar novamente
+					</Button>
+				{/if}
 			</div>
 		{:else if result.data.items.length === 0}
 			<p role="status">Nenhuma solicitação em andamento agora.</p>

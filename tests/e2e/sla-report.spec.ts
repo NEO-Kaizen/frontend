@@ -4,7 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 // RF15 (#373) — Relatório de SLA e gargalos. Massa fictícia e API mockada,
 // sem backend nem dados reais. O mock imita as regras do contrato que afetam a
 // tela: o período só muda os tempos; categoria/prioridade mudam também o acúmulo.
-const API_PORT = Number(process.env.E2E_RF15_API_PORT ?? 43173);
+const API_PORT = Number(process.env.E2E_RF15_API_PORT ?? 43174);
 const FRONTEND_PORT = Number(process.env.E2E_RF15_FRONTEND_PORT ?? 5198);
 const API_ORIGIN = `http://localhost:${API_PORT}`;
 const FRONTEND_ORIGIN = `http://localhost:${FRONTEND_PORT}`;
@@ -263,7 +263,13 @@ test.beforeAll(async () => {
 
 			const invalid = validateQuery(url.searchParams);
 			if (invalid) {
-				sendJson(response, 422, { status: 'error', statusCode: 422, message: invalid });
+				// Mesmo formato do backend: prefixo técnico em `message`, texto puro em `fields`.
+				sendJson(response, 422, {
+					status: 'error',
+					statusCode: 422,
+					message: `Campos inválidos: from — ${invalid}`,
+					fields: { from: invalid }
+				});
 				return;
 			}
 
@@ -351,7 +357,7 @@ test.describe('RF15 — Relatório de SLA e gargalos', () => {
 		await expect(page.getByRole('columnheader', { name: '90% em até' })).toHaveCount(0);
 
 		const homologationRow = stageTimeTable(page).getByRole('row', { name: /^Homologação/ });
-		await expect(homologationRow.getByRole('cell')).toHaveText(['0', '---']);
+		await expect(homologationRow.getByRole('cell')).toHaveText(['0', '—']);
 
 		await expect(page.getByRole('link', { name: 'Relatório de SLA' })).toBeVisible();
 	});
@@ -368,8 +374,10 @@ test.describe('RF15 — Relatório de SLA e gargalos', () => {
 			'Criadas até 31/01/2025'
 		);
 
-		const mappingTime = stageTimeTable(page).getByRole('row', { name: /^Mapeamento/ });
-		await expect(mappingTime.getByRole('cell')).toHaveText(['0', '---']);
+		await expect(stageTimeTable(page)).toHaveCount(0);
+		await expect(
+			page.getByRole('status').filter({ hasText: 'Nenhuma solicitação criada no período saiu' })
+		).toBeVisible();
 
 		const mappingNow = accumulationTable(page).getByRole('row', { name: /^Mapeamento/ });
 		await expect(mappingNow.getByRole('cell').first()).toHaveText('8');
@@ -402,7 +410,11 @@ test.describe('RF15 — Relatório de SLA e gargalos', () => {
 		await openReport(page, 'gestor', '?from=2026-11-30&to=2026-11-01');
 
 		const alert = page.getByRole('alert').filter({ hasText: 'Filtros inválidos' });
-		await expect(alert).toContainText('A data inicial não pode ser posterior à data final.');
+		await expect(alert).toHaveText(/A data inicial não pode ser posterior à data final\./);
+		await expect(alert).not.toContainText('Campos inválidos');
+		await expect(
+			page.getByLabel('Categoria').getByRole('option', { name: 'Melhoria de processo' })
+		).toBeAttached();
 		await expect(alert.getByRole('button', { name: 'Tentar novamente' })).toHaveCount(0);
 		await expect(page.getByRole('button', { name: 'Exportar', exact: true })).toBeDisabled();
 

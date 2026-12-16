@@ -55,7 +55,7 @@ suíte RF10.
 ## RF15 (#373)
 
 A suíte `tests/e2e/sla-report.spec.ts` sobe um mock HTTP próprio (padrão
-`http://localhost:43173`) que responde `/auth/me`, `/reports/sla`,
+`http://localhost:43174`) que responde `/auth/me`, `/reports/sla`,
 `/reports/sla/requests`, `/reports/sla.csv` e `/reports/sla.xlsx` com massa
 fictícia. O valor do cookie `session_id` escolhe o perfil (`gestor`,
 `visualizador` ou `analista`). Cobre: seções e destaque do maior acúmulo,
@@ -66,11 +66,13 @@ os filtros aplicados e bloqueio de perfil sem `reports:read`.
 
 Variáveis:
 
-- `E2E_RF15_API_PORT` — porta do mock de API; padrão `43173`.
+- `E2E_RF15_API_PORT` — porta do mock de API; padrão `43174`.
 - `E2E_RF15_FRONTEND_PORT` — porta do app; padrão `5198`.
 
 A suíte roda pelo `playwright.rf15.config.ts` e está no `testIgnore` do
-`playwright.config.ts` principal.
+`playwright.config.ts` principal. O config também neutraliza `API_INTERNAL_URL`
+e desliga os mocks internos de dev, para que um `.env` local não leve os fetches
+para o backend real.
 
 ## RF10 (#367)
 
