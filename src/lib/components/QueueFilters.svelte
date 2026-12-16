@@ -4,10 +4,10 @@
 	import FilterSelect from './FilterSelect.svelte';
 	import Icon from './Icon.svelte';
 	import Input from './Input.svelte';
-	import type { QueueFiltersState } from '$lib/types/queue';
+	import type { QueueFiltersState, QueueSortField, QueueSortOrder } from '$lib/types/queue';
 	import { monitoringOptions } from '$lib/utils/queue-monitoring';
+	import { MAX_SEARCH_LENGTH } from '$lib/utils/queue-filters';
 
-	const MAX_SEARCH_LENGTH = 254;
 	const SEARCH_DEBOUNCE_MS = 300;
 
 	type FilterOption = {
@@ -19,11 +19,19 @@
 		status: string;
 		priority: string;
 		assignee: string;
-		monitoring: string;
-		showMonitoring: boolean;
+		monitoring?: string;
+		showMonitoring?: boolean;
+		department: string;
+		dateFrom: string;
+		dateTo: string;
+		sortBy: QueueSortField;
+		sortOrder: QueueSortOrder;
 		statusOptions: FilterOption[];
 		priorityOptions: FilterOption[];
 		assigneeOptions: FilterOption[];
+		departmentOptions: FilterOption[];
+		sortByOptions: FilterOption[];
+		sortOrderOptions: FilterOption[];
 		onFilterChange: (filters: QueueFiltersState) => void;
 		onClear?: () => void;
 		search?: string;
@@ -35,11 +43,19 @@
 		status,
 		priority,
 		assignee,
-		monitoring,
-		showMonitoring,
+		monitoring = 'all',
+		showMonitoring = false,
+		department,
+		dateFrom,
+		dateTo,
+		sortBy,
+		sortOrder,
 		statusOptions,
 		priorityOptions,
 		assigneeOptions,
+		departmentOptions,
+		sortByOptions,
+		sortOrderOptions,
 		onFilterChange,
 		onClear,
 		search = '',
@@ -80,11 +96,33 @@
 	}
 
 	function emitChange(overrides: Partial<QueueFiltersState> = {}) {
-		// Aplica o termo em edição junto ao filtro, em uma única navegação.
+		// Uma troca de filtro/ordenação não pode ser sobrescrita por um debounce
+		// de busca que ainda estava pendente. Volta o campo ao termo aplicado
+		// para não deixar texto visível divergente dos resultados.
 		clearTimeout(debounceTimer);
-		lastSubmitted = searchValue.trim();
+		searchValue = search;
+		lastSubmitted = search;
 
-		onFilterChange({ search: lastSubmitted, status, priority, assignee, monitoring, ...overrides });
+		onFilterChange({
+			status,
+			priority,
+			assignee,
+			monitoring,
+			department,
+			dateFrom,
+			dateTo,
+			sortBy,
+			sortOrder,
+			...overrides
+		});
+	}
+
+	function handleDateFromChange(event: Event) {
+		emitChange({ dateFrom: (event.currentTarget as HTMLInputElement).value });
+	}
+
+	function handleDateToChange(event: Event) {
+		emitChange({ dateTo: (event.currentTarget as HTMLInputElement).value });
 	}
 
 	function handleSubmit(event?: Event) {
@@ -156,6 +194,60 @@
 				/>
 			</div>
 
+			<div class="filter-item">
+				<FilterSelect
+					icon="filterList"
+					label="Departamento"
+					ariaLabel="Filtrar por departamento"
+					value={department}
+					options={departmentOptions}
+					clearValue="all"
+					onchange={(next) => emitChange({ department: next })}
+				/>
+			</div>
+
+			<div class="filter-item">
+				<Input
+					type="date"
+					label="Data inicial"
+					aria-label="Filtrar por data inicial"
+					value={dateFrom}
+					max={dateTo || undefined}
+					onchange={handleDateFromChange}
+				/>
+			</div>
+
+			<div class="filter-item">
+				<Input
+					type="date"
+					label="Data final"
+					aria-label="Filtrar por data final"
+					value={dateTo}
+					min={dateFrom || undefined}
+					onchange={handleDateToChange}
+				/>
+			</div>
+
+			<div class="filter-item">
+				<FilterSelect
+					label="Ordenar por"
+					ariaLabel="Ordenar por"
+					value={sortBy}
+					options={sortByOptions}
+					onchange={(next) => emitChange({ sortBy: next as QueueSortField })}
+				/>
+			</div>
+
+			<div class="filter-item">
+				<FilterSelect
+					label="Direção"
+					ariaLabel="Direção da ordenação"
+					value={sortOrder}
+					options={sortOrderOptions}
+					onchange={(next) => emitChange({ sortOrder: next as QueueSortOrder })}
+				/>
+			</div>
+
 			{#if showMonitoring}
 				<div class="filter-item">
 					<FilterSelect
@@ -189,7 +281,7 @@
 		box-sizing: border-box;
 		background-color: var(--white);
 		border: 1px solid var(--border-color);
-		border-radius: var(--radius-lg);
+		border-radius: var(--radius-md);
 	}
 
 	.queue-filters__main {
@@ -207,6 +299,7 @@
 		align-items: flex-end;
 		min-width: 0;
 		gap: var(--spacing-sm);
+		min-width: 0;
 	}
 
 	.filter-item {

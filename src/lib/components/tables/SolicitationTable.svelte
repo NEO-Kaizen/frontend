@@ -3,15 +3,20 @@
 	import foundImg from '$lib/assets/SolicitationIllustration.svg';
 	import Pagination from './Pagination.svelte';
 	import Button from '$lib/components/Button.svelte';
-	import { invalidateAll } from '$app/navigation';
+	import Icon from '$lib/components/Icon.svelte';
+	import { goto, invalidateAll } from '$app/navigation';
 	import { formatShortDate, formatShortTime } from '$lib/utils/dates';
 	import { statusToneClass } from '$lib/utils/status';
+	import { resolveApiAssetUrl } from '$lib/utils/api-assets';
+	import { getInitials } from '$lib/utils/user';
 	import type { PaginatedResponse, RequestSummary } from '$lib/types/request';
 	import type { QueueMonitoring } from '$lib/types/queue';
 	import { formatDuration, slaLabel } from '$lib/utils/queue-monitoring';
 	import type { Result } from '$lib/types/result';
 	import { resolve } from '$app/paths';
 	import { page as appPage } from '$app/state';
+	import { SvelteSet } from 'svelte/reactivity';
+	import type { Snippet } from 'svelte';
 
 	const statuses = $derived(appPage.data.portalConfig.statuses);
 
@@ -31,6 +36,9 @@
 		showMonitoring?: boolean;
 		onretry?: () => void;
 		onpagechange: (page: number) => void;
+		// Coluna opcional "Ações" (RF09: Baixar anexos) — usada em /acompanhar,
+		// /fila e /home. Sem o snippet a tabela mantém as colunas originais.
+		rowActions?: Snippet<[RequestSummary]>;
 	};
 
 	let {
@@ -42,14 +50,44 @@
 		emptyMessage,
 		showMonitoring = true,
 		onretry,
-		onpagechange
+		onpagechange,
+		rowActions
 	}: Props = $props();
 
+	const columnCount = $derived(rowActions ? 8 : 7);
+
+	const tableId = $props.id();
+
+	// Linhas com o detalhe "Mapeador" aberto, indexadas pelo protocolo.
+	const expandedRows = new SvelteSet<string>();
+
+	// Elementos com interação própria dentro da linha: o clique neles não abre
+	// a solicitação (o link já navega; botões e menu têm a própria ação). As
+	// células de chevron e ações também entram: o preenchimento em volta do
+	// botão não deve navegar.
+	const INTERACTIVE_SELECTOR =
+		'a, button, input, select, textarea, [role="menu"], td.expand-col, td.actions-col';
+
+	function toggleDetails(protocol: string): void {
+		if (expandedRows.has(protocol)) expandedRows.delete(protocol);
+		else expandedRows.add(protocol);
+	}
+
+	function handleRowClick(event: MouseEvent, protocol: string): void {
+		const target = event.target as Element | null;
+		if (target?.closest(INTERACTIVE_SELECTOR)) return;
+
+		if (event.ctrlKey || event.metaKey) {
+			window.open(resolve(detailRoute, { protocolo: protocol }), '_blank', 'noopener');
+			return;
+		}
+		void goto(resolve(detailRoute, { protocolo: protocol }));
+	}
+
 	const results = $derived(result?.ok ? result.data.data : []);
+	// A RF01 só exibe sinais na fila interna; a regra de retry é a da homolog.
 	const internalQueue = $derived(detailRoute === '/(admin)/fila/[protocolo]');
-	const canRetry = $derived(
-		!internalQueue || !result || result.ok || ![401, 403].includes(result.error.status ?? 0)
-	);
+	const canRetry = $derived(result?.ok === false && result.error.retryable === true);
 	const totalPages = $derived(result?.ok ? result.data.totalPages : 0);
 	const totalItems = $derived(result?.ok ? result.data.total : 0);
 	// Clampa a página pedida ao intervalo real, protegendo o rodapé de valores
@@ -70,21 +108,23 @@
 		<table>
 			<thead>
 				<tr>
-					<th>PROTOCOLO</th>
-					<th>DATA</th>
-					<th>PROCESSO</th>
-					<th>PRIORIDADE</th>
-					<th>STATUS</th>
-					<th>RESPONSÁVEL</th>
-					<th>MAPEADOR</th>
-					<th>SOLICITANTE</th>
+					<th class="expand-col"><span class="sr-only">Detalhes</span></th>
+					<th class="data-col">DATA</th>
+					<th class="solicitante-col">SOLICITANTE</th>
+					<th>PROCESSO/PROTOCOLO</th>
+					<th class="status-col">STATUS</th>
+					<th class="responsavel-col">RESPONSÁVEL</th>
+					<th class="prioridade-col">PRIORIDADE</th>
+					{#if rowActions}
+						<th class="actions-col">AÇÕES</th>
+					{/if}
 				</tr>
 			</thead>
 
 			<tbody>
 				{#if isFetching && results.length === 0}
 					<tr>
-						<td colspan="8">
+						<td colspan={columnCount}>
 							<div class="loading-state" role="status" aria-live="polite">
 								<p>Carregando solicitações…</p>
 							</div>
@@ -92,7 +132,7 @@
 					</tr>
 				{:else if result === null}
 					<tr>
-						<td colspan="8">
+						<td colspan={columnCount}>
 							<div class="empty-state">
 								<img
 									class="empty-illustration"
@@ -110,7 +150,7 @@
 					</tr>
 				{:else if !result.ok}
 					<tr>
-						<td colspan="8">
+						<td colspan={columnCount}>
 							<div class="error-state" role="alert">
 								<p>{result.error.message}</p>
 								{#if canRetry}
@@ -123,27 +163,64 @@
 					</tr>
 				{:else if results.length > 0}
 					{#each results as request (request.protocol)}
-						<tr>
-							<td class="protocolo">
-								<a
-									href={resolve(detailRoute, {
-										protocolo: request.protocol
-									})}
+						{@const isExpanded = expandedRows.has(request.protocol)}
+						{@const detailsId = `${tableId}-details-${request.protocol}`}
+						{@const requesterAvatarUrl = resolveApiAssetUrl(request.requesterAvatarUrl)}
+						<!-- O link em PROCESSO/PROTOCOLO é a via de teclado e leitor de tela;
+						     o clique na linha inteira é só um atalho para o mouse. -->
+						<tr
+							class="data-row"
+							class:is-expanded={isExpanded}
+							onclick={(event) => handleRowClick(event, request.protocol)}
+						>
+							<td class="expand-col">
+								<button
+									type="button"
+									class="expand-btn"
+									class:expanded={isExpanded}
+									aria-expanded={isExpanded}
+									aria-controls={isExpanded ? detailsId : undefined}
+									aria-label={(isExpanded ? 'Ocultar' : 'Ver') +
+										` mapeador da solicitação ${request.protocol}`}
+									title={isExpanded ? 'Ocultar mapeador' : 'Ver mapeador'}
+									onclick={() => toggleDetails(request.protocol)}
 								>
-									#{request.protocol}
-								</a>
+									<Icon iconName="chevronDown" iconSize="md" />
+								</button>
 							</td>
 
 							<td class="data-col">
-								{formatShortDate(request.createdAt)} <br />
-								{formatShortTime(request.createdAt)}
+								<span class="data-text">
+									<span>{formatShortDate(request.createdAt)}</span>
+									<span class="data-time">{formatShortTime(request.createdAt)}</span>
+								</span>
 							</td>
 
-							<td class="processo"
-								>{request.processName}
+							<td>
+								<div class="solicitante">
+									<!-- Mesmo padrão do UsersTable (Gerenciar Usuários): foto ou iniciais. -->
+									<div class="avatar">
+										{#if requesterAvatarUrl}
+											<img src={requesterAvatarUrl} alt="" aria-hidden="true" />
+										{:else}
+											<span aria-hidden="true">{getInitials(request.requesterName)}</span>
+										{/if}
+									</div>
+									<span class="solicitante-name" title={request.requesterName}
+										>{request.requesterName}</span
+									>
+								</div>
+							</td>
+
+							<td>
+								<a class="row-link" href={resolve(detailRoute, { protocolo: request.protocol })}>
+									<span class="processo">{request.processName}</span>
+									<span class="protocolo">#{request.protocol}</span>
+								</a>
+
 								{#if internalQueue && showMonitoring && request.monitoring}
 									{@const signal = request.monitoring}
-									<details>
+									<details class="sla-monitoring">
 										<summary
 											>{slaLabel(signal.isSlaOverdue)}{signal.isStopped === true
 												? ' · Parada'
@@ -157,11 +234,20 @@
 										Sem movimentação: {formatDuration(signal.idleMilliseconds)}
 									</details>
 								{:else if internalQueue && showMonitoring && request.monitoring === null}
-									<div>Monitoramento não aplicável</div>
+									<div class="sla-monitoring">Monitoramento não aplicável</div>
 								{/if}
 							</td>
 
 							<td>
+								<span class="status {statusToneClass(request.status, statuses)}">
+									<span class="status-dot"></span>
+									{request.status}
+								</span>
+							</td>
+
+							<td class="responsavel">{request.assignee ?? '-'}</td>
+
+							<td class="prioridade-col">
 								<span
 									class="prioridade"
 									class:critica={request.priority === 'Crítica'}
@@ -173,32 +259,27 @@
 								</span>
 							</td>
 
-							<td>
-								<span class="status {statusToneClass(request.status, statuses)}">
-									<span class="status-dot"></span>
-									{request.status}
-								</span>
-							</td>
-
-							<td class="responsavel">{request.assignee ?? '-'}</td>
-							<td class="responsavel"
-								>{(
-									request as unknown as {
-										mappingAssigneeName?: string;
-										mappingAssignee?: string;
-										mappingAssigneeId?: string;
-									}
-								).mappingAssigneeName ??
-									(request as unknown as { mappingAssignee?: string }).mappingAssignee ??
-									(request as unknown as { mappingAssigneeId?: string }).mappingAssigneeId ??
-									'-'}</td
-							>
-							<td class="solicitante">{request.requesterName}</td>
+							{#if rowActions}
+								<td class="actions-col">{@render rowActions(request)}</td>
+							{/if}
 						</tr>
+
+						{#if isExpanded}
+							<tr class="details-row" id={detailsId}>
+								<td colspan={columnCount}>
+									<dl class="details">
+										<div class="details-item">
+											<dt>Mapeador</dt>
+											<dd>{request.mappingAssignee ?? 'Não atribuído'}</dd>
+										</div>
+									</dl>
+								</td>
+							</tr>
+						{/if}
 					{/each}
 				{:else}
 					<tr>
-						<td colspan="8">
+						<td colspan={columnCount}>
 							<div class="empty-state">
 								<h3>{emptyTitle}</h3>
 								{#if emptyMessage}
@@ -243,6 +324,10 @@
 		width: 100%;
 		border-collapse: collapse;
 		table-layout: fixed;
+		/* Mesmo comportamento da versão anterior: abaixo desta largura a tabela
+		   não se comprime mais — o .table-scroll rola na horizontal e esconde o
+		   excedente. Deve cobrir a soma das colunas fixas (894px) + o mínimo de
+		   PROCESSO/PROTOCOLO, senão as células se sobrepõem. */
 		min-width: 1100px;
 	}
 
@@ -269,20 +354,199 @@
 		border-bottom: none;
 	}
 
-	.protocolo {
-		color: var(--secondary-color);
-		font-weight: 700;
+	/* Linha clicável: hover e ponteiro indicam que abre a solicitação. */
+	.data-row {
+		cursor: pointer;
 	}
 
-	.protocolo a {
+	.data-row td {
+		transition: background-color var(--motion-duration) var(--motion-easing);
+	}
+
+	.data-row:hover td,
+	.data-row:focus-within td {
+		background: var(--background-color);
+	}
+
+	.data-row.is-expanded td {
+		border-bottom: none;
+	}
+
+	/* Coluna do chevron, sem rótulo visível: 8px + botão de 32px + 8px, mesma
+	   distância até a borda do card e até a coluna DATA. */
+	.expand-col {
+		width: 48px;
+		padding-inline: var(--spacing-sm);
+		text-align: center;
+	}
+
+	/* A coluna do chevron já separa a data da borda: padding esquerdo menor. */
+	.data-col {
+		width: 120px;
+		padding-left: var(--spacing-sm);
+	}
+
+	.solicitante-col {
+		width: 200px;
+	}
+
+	/* STATUS: 130px do badge (max-width) + 48px de padding. */
+	.status-col {
+		width: 180px;
+	}
+
+	.responsavel-col {
+		width: 170px;
+	}
+
+	/* Prioridade e Ações: conteúdo curto, então padding lateral menor. */
+	.prioridade-col {
+		width: 112px;
+	}
+
+	th.prioridade-col,
+	td.prioridade-col {
+		padding-inline: var(--spacing-md);
+	}
+
+	.expand-btn {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		flex-shrink: 0;
+		width: 32px;
+		height: 32px;
+		padding: 0;
+		border: var(--border-default);
+		border-radius: var(--radius-sm);
+		background: var(--white);
+		color: var(--text-color-primary);
+		cursor: pointer;
+	}
+
+	.expand-btn:focus-visible {
+		outline: 2px solid var(--secondary-color);
+		outline-offset: 2px;
+	}
+
+	.expand-btn :global(.material-symbols-outlined) {
+		transition: transform var(--motion-duration) var(--motion-easing);
+	}
+
+	.expand-btn.expanded :global(.material-symbols-outlined) {
+		transform: rotate(180deg);
+	}
+
+	.row-link {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
 		color: inherit;
+		text-decoration: none;
+	}
+
+	.row-link:focus-visible {
+		outline: 2px solid var(--secondary-color);
+		outline-offset: 4px;
+		border-radius: var(--radius-xs);
 	}
 
 	.processo {
 		font-weight: 700;
-		max-width: 140px;
 		white-space: normal;
 		line-height: 1.3;
+	}
+
+	.sla-monitoring {
+		margin-top: var(--spacing-xs);
+		font: var(--paragrafo);
+		font-size: 12px;
+		color: var(--text-color-secondary);
+	}
+
+	.sla-monitoring summary {
+		cursor: pointer;
+		font-weight: 600;
+	}
+
+	.data-text {
+		display: flex;
+		flex-direction: column;
+	}
+
+	/* Linha secundária (protocolo, hora): mesmo padrão do papel no AppTopBar. */
+	.protocolo,
+	.data-time {
+		font: var(--paragrafo);
+		font-size: 13px;
+		color: var(--text-color-secondary);
+	}
+
+	.solicitante {
+		display: flex;
+		align-items: center;
+		gap: var(--spacing-sm);
+		min-width: 0;
+	}
+
+	/* Copiado do UsersTable (Gerenciar Usuários) para manter o padrão. */
+	.avatar {
+		width: 38px;
+		height: 38px;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		flex-shrink: 0;
+		border-radius: 50%;
+		background-color: var(--tint);
+		color: var(--primary-color);
+		font: var(--label);
+		overflow: hidden;
+	}
+
+	.avatar img {
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+	}
+
+	.details-row td {
+		padding: var(--spacing-md) var(--spacing-lg);
+	}
+
+	.details {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--spacing-lg);
+		margin: 0;
+		padding: var(--spacing-md);
+		border-radius: var(--radius-sm);
+		background: var(--background-color);
+	}
+
+	.details-item {
+		display: flex;
+		flex-direction: column;
+		gap: var(--spacing-xs);
+	}
+
+	.details dt {
+		color: var(--gray);
+		font: var(--label);
+		font-size: 12px;
+		text-transform: uppercase;
+	}
+
+	.details dd {
+		margin: 0;
+		font-weight: 600;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.data-row td,
+		.expand-btn :global(.material-symbols-outlined) {
+			transition: none;
+		}
 	}
 
 	.prioridade {
@@ -316,8 +580,17 @@
 	}
 
 	.responsavel,
-	.solicitante {
+	.solicitante-name {
 		font-weight: 600;
+	}
+
+	/* Nome longo: no máximo duas linhas com reticências; o nome completo fica no title. */
+	.solicitante-name {
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+		overflow: hidden;
 	}
 
 	.status {
@@ -451,6 +724,12 @@
 	.pagination-info {
 		font: var(--label);
 		color: var(--gray);
+	}
+
+	.actions-col {
+		width: 64px;
+		padding-inline: var(--spacing-sm);
+		text-align: center;
 	}
 
 	.data-col {

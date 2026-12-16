@@ -13,6 +13,7 @@
 		disabled?: boolean;
 		type?: ButtonType;
 		class?: string;
+		buttonElement?: HTMLButtonElement | null;
 		onclick?: (event: MouseEvent) => void;
 		children: Snippet;
 	}
@@ -24,6 +25,7 @@
 		disabled = false,
 		type = 'button',
 		class: className = '',
+		buttonElement = $bindable(null),
 		onclick,
 		children,
 		...restProps
@@ -34,6 +36,7 @@
 
 <button
 	{...restProps}
+	bind:this={buttonElement}
 	{type}
 	{onclick}
 	class={className}

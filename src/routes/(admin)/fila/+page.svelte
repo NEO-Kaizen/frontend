@@ -14,26 +14,41 @@
 		type SlaQueueSnapshot
 	} from '$lib/services/sla-queue.service';
 	import { isInteractionProtected } from '$lib/utils/interaction-protection';
-	import { canMonitorSlaQueue } from '$lib/services/access.service';
 	import { monitoringMetrics } from '$lib/utils/queue-monitoring';
 	import MetricsSummary from '$lib/components/MetricsSummary.svelte';
 	import QueueFilters from '$lib/components/QueueFilters.svelte';
 	import SolicitationTable from '$lib/components/tables/SolicitationTable.svelte';
+	import RequestRowActions from '$lib/components/RequestRowActions.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import { exportQueueCsv } from '$lib/services/report.service';
+	import { canMonitorSlaQueue, has } from '$lib/services/access.service';
 	import { notifyError } from '$lib/utils/feedback';
+	import { triggerBlobDownload } from '$lib/utils/download-file';
+	import {
+		ALL_FILTER,
+		DEFAULT_SORT_BY,
+		DEFAULT_SORT_ORDER,
+		parseQueueFilterQuery
+	} from '$lib/utils/queue-filters';
 
 	import type { MetricItem } from '$lib/types/metrics';
-	import type { PriorityFilter, QueueFilterQuery, QueueFiltersState } from '$lib/types/queue';
-	import type { RequestStatus } from '$lib/types/request';
+	import type {
+		MonitoringFilter,
+		PriorityFilter,
+		QueueFilterQuery,
+		QueueFiltersState,
+		QueueSortField,
+		QueueSortOrder
+	} from '$lib/types/queue';
+	import type { RequestStatus, RequestSummary } from '$lib/types/request';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
 	// Navegação pendente para a própria rota: estado de carregamento da tabela.
-	let refreshing = $state(false);
-	let monitoring = $derived<string>(data.monitoring);
+	// `invalidate` não popula `navigating`; o estado local cobre o retry.
+	let isRetrying = $state(false);
 	const navigatingQueue = $derived(navigating.to?.route?.id === page.route.id);
 
 	// Transporte do RF01: o snapshot vem do cliente compartilhado e o load
@@ -44,61 +59,75 @@
 	const slaPendingCount = $derived(slaSnapshot?.pending.solicitacoesDistintas ?? 0);
 	const slaLastSyncedAt = $derived(slaSnapshot?.lastSyncedAt ?? null);
 
-	const isFetching = $derived(refreshing || navigatingQueue || slaApplying);
-	// O monitoramento RF01 é exclusivo de Analista e Visualizador; o
-	// Administrador mantém a fila comum, sem sinais nem transporte da RF01.
+	const isFetching = $derived(navigatingQueue || isRetrying || slaApplying);
+	let isExporting = $state(false);
+
+	const canExport = $derived(has('queue:export', data.user));
+	const hasExportableRows = $derived(data.result.ok && data.result.data.total > 0);
+
+	// O contrato atual só expõe `queue:read`; o recorte de Perfil é aplicado
+	// pelo backend. Ver a ressalva registrada em access.service.
 	const canMonitorSla = $derived(canMonitorSlaQueue(data.user ?? null));
 	const monitoringCards = $derived(
 		canMonitorSla && data.metricsResult.ok ? monitoringMetrics(data.metricsResult.data) : []
 	);
-	const showMonitoring = $derived(
-		canMonitorSla &&
-			(monitoringCards.length > 0 ||
-				(data.result.ok && data.monitoring !== 'all') ||
-				(data.result.ok && data.result.data.data.some((item) => item.monitoring !== undefined)))
-	);
-	let isExporting = $state(false);
-
-	const canExport = $derived(data.user?.role === 'Gestor' || data.user?.role === 'Administrador');
-	const hasExportableRows = $derived(
-		!isFetching &&
-			monitoring === 'all' &&
-			data.monitoring === 'all' &&
-			data.result.ok &&
-			data.result.data.total > 0
-	);
 
 	const queuePath = resolve('/(admin)/fila');
+	let refreshControl: QueueRefresh;
 
 	// Filtros com estado local: o select responde na hora, sem esperar a
 	// navegação (a URL só muda após o load resolver). A URL continua sendo a
 	// fonte de verdade — `afterNavigate` ressincroniza em voltar/avançar e busca.
-	const params = page.url.searchParams;
+	const activeSearch = $derived(parseQueueFilterQuery(page.url.searchParams).search ?? '');
 
-	const activeSearch = $derived(page.url.searchParams.get('search') ?? '');
+	const initial = parseQueueFilterQuery(page.url.searchParams);
 
-	let refreshControl: QueueRefresh;
-	let status = $state(params.get('status') ?? 'all');
-	let priority = $state(params.get('priority') ?? 'all');
-	let assigneeId = $state(params.get('assigneeId') ?? 'all');
+	let status = $state<string>(initial.status ?? ALL_FILTER);
+	let priority = $state<string>(initial.priority ?? ALL_FILTER);
+	let assigneeId = $state(initial.assigneeId ?? ALL_FILTER);
+	let department = $state(initial.department ?? ALL_FILTER);
+	let dateFrom = $state(initial.createdFrom ?? '');
+	let dateTo = $state(initial.createdTo ?? '');
+	let sortBy = $state<QueueSortField>(initial.sortBy ?? DEFAULT_SORT_BY);
+	let sortOrder = $state<QueueSortOrder>(initial.sortOrder ?? DEFAULT_SORT_ORDER);
+	let monitoring = $state<string>(initial.monitoring ?? ALL_FILTER);
+
+	const showMonitoring = $derived(
+		canMonitorSla &&
+			(monitoringCards.length > 0 ||
+				(data.result.ok && data.monitoring !== ALL_FILTER) ||
+				(data.result.ok && data.result.data.data.some((item) => item.monitoring !== undefined)))
+	);
+
+	function syncFiltersFromUrl() {
+		const current = parseQueueFilterQuery(page.url.searchParams);
+
+		status = current.status ?? ALL_FILTER;
+		priority = current.priority ?? ALL_FILTER;
+		assigneeId = current.assigneeId ?? ALL_FILTER;
+		department = current.department ?? ALL_FILTER;
+		dateFrom = current.createdFrom ?? '';
+		dateTo = current.createdTo ?? '';
+		sortBy = current.sortBy ?? DEFAULT_SORT_BY;
+		sortOrder = current.sortOrder ?? DEFAULT_SORT_ORDER;
+		monitoring = current.monitoring ?? ALL_FILTER;
+	}
 
 	afterNavigate(() => {
-		status = page.url.searchParams.get('status') ?? 'all';
-		priority = page.url.searchParams.get('priority') ?? 'all';
-		assigneeId = page.url.searchParams.get('assigneeId') ?? 'all';
+		syncFiltersFromUrl();
 		// A navegação terminou: se havia pendência protegida, ela pode ser aplicada.
 		slaClient?.evaluate();
 	});
 
 	const statusOptions = $derived.by(() => [
-		{ value: 'all', label: 'Todos' },
+		{ value: ALL_FILTER, label: 'Todos' },
 		...data.portalConfig.statuses
 			.filter((item) => item.isActive)
 			.map((item) => ({ value: item.name, label: item.name }))
 	]);
 
 	const priorityOptions = [
-		{ value: 'all', label: 'Todas' },
+		{ value: ALL_FILTER, label: 'Todas' },
 		{ value: 'Baixa', label: 'Baixa' },
 		{ value: 'Média', label: 'Média' },
 		{ value: 'Alta', label: 'Alta' },
@@ -106,18 +135,49 @@
 		{ value: 'nenhum', label: 'Nenhuma' }
 	];
 
+	const sortByOptions = [
+		{ value: DEFAULT_SORT_BY, label: 'Data de criação' },
+		{ value: 'priority', label: 'Prioridade' },
+		{ value: 'status', label: 'Status' },
+		{ value: 'protocol', label: 'Protocolo' }
+	];
+
+	const sortOrderOptions = [
+		{ value: DEFAULT_SORT_ORDER, label: 'Decrescente' },
+		{ value: 'asc', label: 'Crescente' }
+	];
+
 	// Roster vem do envelope de GET /queue (id + nome), independente dos filtros.
 	const assigneeOptions = $derived.by(() => {
 		const roster = data.result.ok ? data.result.data.assignees : [];
 
 		return [
-			{ value: 'all', label: 'Todos' },
+			{ value: ALL_FILTER, label: 'Todos' },
 			{ value: 'unassigned', label: 'Sem responsável' },
 			...roster.map((assignee) => ({
 				value: String(assignee.id),
 				label: assignee.name
 			}))
 		];
+	});
+
+	// Departamentos também são globais no envelope; o atual entra mesmo fora da lista
+	// para não sumir da UI quando o backend ainda não o retorna.
+	const departmentOptions = $derived.by(() => {
+		const source = data.result.ok ? data.result.data.departments : undefined;
+		const list = Array.isArray(source)
+			? source.filter((item): item is string => typeof item === 'string')
+			: [];
+		const unique = Array.from(new Set(list.map((item) => item.trim()).filter(Boolean)))
+			.sort((a, b) => a.localeCompare(b, 'pt-BR'))
+			.map((value) => ({ value, label: value }));
+
+		if (department !== ALL_FILTER && !unique.some((option) => option.value === department)) {
+			unique.push({ value: department, label: department });
+			unique.sort((a, b) => a.label.localeCompare(b.label, 'pt-BR'));
+		}
+
+		return [{ value: ALL_FILTER, label: 'Todos' }, ...unique];
 	});
 
 	const metrics = $derived.by<MetricItem[]>(() => {
@@ -145,12 +205,11 @@
 				tone: 'orange'
 			},
 			{
-				label: 'Prazo desejado vencido',
+				label: 'Atrasados',
 				value: data.metricsResult.data.overdueRequests,
 				iconName: 'priority',
 				tone: 'danger'
-			},
-			...monitoringCards
+			}
 		];
 	});
 
@@ -158,7 +217,7 @@
 		const searchParams = new SvelteURLSearchParams(page.url.searchParams);
 
 		for (const [key, value] of Object.entries(overrides)) {
-			if (value === null || (key !== 'search' && value === 'all')) {
+			if (value === null || value === ALL_FILTER) {
 				searchParams.delete(key);
 			} else {
 				searchParams.set(key, value);
@@ -200,13 +259,13 @@
 	}
 
 	async function fallbackRefresh(): Promise<void> {
-		if (refreshing) return;
+		if (isRetrying) return;
 
-		refreshing = true;
+		isRetrying = true;
 		try {
 			await refreshQueueData();
 		} finally {
-			refreshing = false;
+			isRetrying = false;
 		}
 	}
 
@@ -269,85 +328,108 @@
 			keepFocus: true,
 			noScroll: true,
 			replaceState: true
-		});
+		}).catch(() => notifyError('Não foi possível carregar a página. Tente novamente.'));
 	}
 
 	async function handleFilterChange(next: QueueFiltersState) {
 		status = next.status;
 		priority = next.priority;
 		assigneeId = next.assignee;
+		department = next.department;
+		dateFrom = next.dateFrom;
+		dateTo = next.dateTo;
+		sortBy = next.sortBy;
+		sortOrder = next.sortOrder;
 		monitoring = next.monitoring;
+
 		const target = `${queuePath}${buildQueueParams({
 			page: null,
-			status,
-			priority,
-			assigneeId,
-			monitoring,
-			search: next.search || null
+			status: next.status,
+			priority: next.priority,
+			assigneeId: next.assignee,
+			monitoring: next.monitoring,
+			department: next.department,
+			createdFrom: next.dateFrom || null,
+			createdTo: next.dateTo || null,
+			sortBy: next.sortBy === DEFAULT_SORT_BY ? null : next.sortBy,
+			sortOrder: next.sortOrder === DEFAULT_SORT_ORDER ? null : next.sortOrder
 		})}`;
-		// eslint-disable-next-line svelte/no-navigation-without-resolve
-		await goto(target, { keepFocus: true, noScroll: true });
+
+		try {
+			// eslint-disable-next-line svelte/no-navigation-without-resolve
+			await goto(target, { keepFocus: true, noScroll: true });
+		} catch {
+			syncFiltersFromUrl();
+			notifyError('Não foi possível aplicar os filtros. Tente novamente.');
+		}
 	}
 
 	async function handleClearFilters(): Promise<void> {
-		status = 'all';
-		priority = 'all';
-		assigneeId = 'all';
-		monitoring = 'all';
+		status = ALL_FILTER;
+		priority = ALL_FILTER;
+		assigneeId = ALL_FILTER;
+		department = ALL_FILTER;
+		dateFrom = '';
+		dateTo = '';
+		sortBy = DEFAULT_SORT_BY;
+		sortOrder = DEFAULT_SORT_ORDER;
+		monitoring = ALL_FILTER;
 
-		const target = `${queuePath}${buildQueueParams({
-			page: null,
-			status: null,
-			priority: null,
-			assigneeId: null,
-			monitoring: null,
-			search: null
-		})}`;
-
-		// eslint-disable-next-line svelte/no-navigation-without-resolve
-		await goto(target, { keepFocus: true, noScroll: true });
+		try {
+			await goto(queuePath, { keepFocus: true, noScroll: true });
+		} catch {
+			syncFiltersFromUrl();
+			notifyError('Não foi possível limpar os filtros. Tente novamente.');
+		}
 	}
 
 	async function handleSearch(term: string): Promise<void> {
 		const target = `${queuePath}${buildQueueParams({
 			page: null,
-			status,
-			priority,
-			assigneeId,
-			monitoring,
 			search: term ? term.trim() : null
 		})}`;
 
-		// eslint-disable-next-line svelte/no-navigation-without-resolve
-		await goto(target, { keepFocus: true, noScroll: true });
+		try {
+			// eslint-disable-next-line svelte/no-navigation-without-resolve
+			await goto(target, { keepFocus: true, noScroll: true });
+		} catch {
+			notifyError('Não foi possível aplicar a busca. Tente novamente.');
+		}
+	}
+
+	async function retryQueue() {
+		if (isRetrying) return;
+
+		isRetrying = true;
+
+		try {
+			await invalidate('app:queue');
+		} catch {
+			notifyError('Não foi possível recarregar a fila. Tente novamente.');
+		} finally {
+			isRetrying = false;
+		}
 	}
 
 	function currentExportFilters(): QueueFilterQuery {
 		const filters: QueueFilterQuery = {};
 
 		if (activeSearch) filters.search = activeSearch;
-		if (status !== 'all') filters.status = status as RequestStatus;
-		if (priority !== 'all') filters.priority = priority as PriorityFilter;
-		if (assigneeId !== 'all') filters.assigneeId = assigneeId;
+		if (status !== ALL_FILTER) filters.status = status as RequestStatus;
+		if (priority !== ALL_FILTER) filters.priority = priority as PriorityFilter;
+		if (assigneeId !== ALL_FILTER) filters.assigneeId = assigneeId;
+		if (department !== ALL_FILTER) filters.department = department;
+		if (dateFrom) filters.createdFrom = dateFrom;
+		if (dateTo) filters.createdTo = dateTo;
+		if (sortBy !== DEFAULT_SORT_BY) filters.sortBy = sortBy;
+		if (sortOrder !== DEFAULT_SORT_ORDER) filters.sortOrder = sortOrder;
+		if (monitoring !== ALL_FILTER) filters.monitoring = monitoring as MonitoringFilter;
 
 		return filters;
 	}
 
-	function startDownload(blob: Blob, filename: string): void {
-		const objectUrl = URL.createObjectURL(blob);
-		const anchor = document.createElement('a');
-		anchor.href = objectUrl;
-		anchor.download = filename;
-		anchor.hidden = true;
-		document.body.append(anchor);
-		anchor.click();
-		anchor.remove();
-		// Mantém a URL válida até o navegador efetivamente iniciar o download.
-		setTimeout(() => URL.revokeObjectURL(objectUrl), 0);
-	}
-
 	async function handleExport(): Promise<void> {
-		if (isExporting || !canExport || !hasExportableRows) return;
+		if (isExporting || isFetching || !canExport || !hasExportableRows) return;
 
 		isExporting = true;
 		const result = await exportQueueCsv(currentExportFilters());
@@ -358,7 +440,7 @@
 			return;
 		}
 
-		startDownload(result.data.blob, result.data.filename);
+		triggerBlobDownload(result.data.blob, result.data.filename);
 	}
 </script>
 
@@ -366,7 +448,7 @@
 	<title>Fila Centralizada | {data.portalConfig.platformName}</title>
 </svelte:head>
 
-<section class="queue-page">
+<main class="content-container queue-page">
 	<header class="queue-page__header">
 		<div>
 			<h1>Fila Centralizada</h1>
@@ -382,11 +464,12 @@
 			lastSyncedAt={canMonitorSla ? slaLastSyncedAt : null}
 			onrefresh={handleQueueRefresh}
 		/>
-		{#if canExport && data.monitoring === 'all'}
+
+		{#if canExport}
 			<Button
 				variant="outline"
 				loading={isExporting}
-				disabled={!hasExportableRows}
+				disabled={isFetching || !hasExportableRows}
 				onclick={() => void handleExport()}
 			>
 				{#if !isExporting}
@@ -403,7 +486,11 @@
 		<div class="metrics-state metrics-state--error" role="alert">
 			<p>{data.metricsResult.error.message}</p>
 
-			<Button variant="outline" loading={isFetching} onclick={() => void refreshControl.refresh()}>
+			<Button
+				variant="outline"
+				loading={isFetching}
+				onclick={() => void invalidate('app:queue-metrics')}
+			>
 				Tentar novamente
 			</Button>
 		</div>
@@ -415,12 +502,20 @@
 		assignee={assigneeId}
 		{monitoring}
 		{showMonitoring}
-		isSearching={isFetching}
+		{department}
+		{dateFrom}
+		{dateTo}
+		{sortBy}
+		{sortOrder}
 		{statusOptions}
 		{priorityOptions}
 		{assigneeOptions}
+		{departmentOptions}
+		{sortByOptions}
+		{sortOrderOptions}
 		search={activeSearch}
-		onFilterChange={handleFilterChange}
+		isSearching={isFetching}
+		onFilterChange={(next) => void handleFilterChange(next)}
 		onSearch={(term) => void handleSearch(term)}
 		onClear={() => void handleClearFilters()}
 	/>
@@ -428,20 +523,24 @@
 	<SolicitationTable
 		page={data.page}
 		result={data.result}
-		onretry={() => void refreshControl.refresh()}
 		{isFetching}
 		showMonitoring={canMonitorSla}
 		detailRoute="/(admin)/fila/[protocolo]"
+		emptyMessage="Ajuste a busca ou os filtros e tente novamente."
+		onretry={() => void retryQueue()}
 		onpagechange={goToPage}
-	/>
-</section>
+	>
+		{#snippet rowActions(request: RequestSummary)}
+			<RequestRowActions protocol={request.protocol} />
+		{/snippet}
+	</SolicitationTable>
+</main>
 
 <style>
 	.queue-page {
 		display: flex;
 		flex-direction: column;
 		width: 100%;
-		max-width: var(--largura-maxima-conteudo);
 		gap: var(--spacing-lg);
 	}
 
@@ -476,7 +575,7 @@
 		color: var(--gray);
 		background: var(--white);
 		border: var(--border-default);
-		border-radius: var(--radius-lg);
+		border-radius: var(--radius-md);
 		box-shadow: var(--regular-shadow);
 	}
 

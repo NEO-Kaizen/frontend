@@ -2,19 +2,27 @@ import {
 	login as loginRequest,
 	logout as logoutRequest,
 	getMe as getMeRequest,
+	touchSession as touchSessionRequest,
 	changePassword as changePasswordRequest
 } from '$lib/api/auth.api';
 import type {
 	ChangePasswordPayload,
 	LoginCredentials,
 	LoginResponse,
+	SessionInfo,
 	SessionUser
 } from '$lib/types/auth';
 import { ApiError, type Result } from '$lib/types/result';
+import { resetSessionExpired } from '$lib/utils/session-events';
+import { sanitizeSessionPayload, sanitizeSessionUser } from './session.service';
 
 export async function login(credentials: LoginCredentials): Promise<Result<LoginResponse>> {
 	try {
-		const data = await loginRequest(credentials);
+		const data = sanitizeSessionUser(await loginRequest(credentials));
+		if (!data) {
+			return { ok: false, error: { status: 401, message: 'Credenciais inválidas.' } };
+		}
+		resetSessionExpired();
 		return { ok: true, data };
 	} catch (error) {
 		if (error instanceof ApiError) {
@@ -37,16 +45,56 @@ export async function getMe(
 	sessionId?: string
 ): Promise<Result<SessionUser>> {
 	try {
-		const data = await getMeRequest(fetchImpl, sessionId);
+		const data = sanitizeSessionUser(await getMeRequest(fetchImpl, sessionId));
+		if (!data) {
+			return {
+				ok: false,
+				error: { status: 401, message: 'Sessão expirada ou inválida.' }
+			};
+		}
+		resetSessionExpired();
 		return { ok: true, data };
 	} catch (error) {
 		if (error instanceof ApiError) {
 			return {
 				ok: false,
-				error: { status: error.status, message: 'Sessão expirada ou inválida.' }
+				error: {
+					status: error.status,
+					code: error.code,
+					message: 'Sessão expirada ou inválida.'
+				}
 			};
 		}
 		return { ok: false, error: { message: 'Não foi possível validar a sessão.' } };
+	}
+}
+
+export async function touchSession(fetchImpl?: typeof fetch): Promise<Result<SessionInfo>> {
+	try {
+		const session = sanitizeSessionPayload(await touchSessionRequest(fetchImpl));
+
+		if (!session) {
+			return { ok: false, error: { message: 'Não foi possível renovar a sessão.' } };
+		}
+
+		resetSessionExpired();
+		return { ok: true, data: session };
+	} catch (error) {
+		if (error instanceof ApiError) {
+			return {
+				ok: false,
+				error: {
+					status: error.status,
+					code: error.code,
+					message:
+						error.status === 401 && error.code === 'session_expired'
+							? 'Sua sessão expirou. Entre novamente para continuar.'
+							: 'Não foi possível renovar a sessão.'
+				}
+			};
+		}
+
+		return { ok: false, error: { message: 'Não foi possível conectar ao servidor.' } };
 	}
 }
 

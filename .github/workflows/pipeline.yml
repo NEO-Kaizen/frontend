@@ -1,0 +1,58 @@
+# Valida workflows e scripts de deploy em PRs que tocam esses arquivos.
+name: Pipeline
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/**'
+      - 'deploy/**'
+
+# Menor privilégio: leitura do repositório é suficiente para lint/testes.
+permissions:
+  contents: read
+
+# Cancela execuções antigas do mesmo PR.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install ShellCheck if missing
+        run: |
+          if ! command -v shellcheck >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq shellcheck
+          fi
+
+      - name: Install actionlint
+        env:
+          ACTIONLINT_VERSION: 1.7.7
+          ACTIONLINT_SHA256: 023070a287cd8cccd71515fedc843f1985bf96c436b7effaecce67290e7e0757
+        run: |
+          set -euo pipefail
+          tarball="$RUNNER_TEMP/actionlint.tgz"
+          curl -fsSL \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz" \
+            -o "$tarball"
+          echo "$ACTIONLINT_SHA256  $tarball" | sha256sum -c -
+          tar -xzf "$tarball" -C "$RUNNER_TEMP" actionlint
+
+      - name: Lint workflows
+        run: |
+          "$RUNNER_TEMP/actionlint" -color .github/workflows/*.y*ml
+
+      - name: Lint deploy scripts
+        run: shellcheck deploy/deploy.sh deploy/deploy.test.sh
+
+      - name: Test deploy script arguments
+        run: bash deploy/deploy.test.sh

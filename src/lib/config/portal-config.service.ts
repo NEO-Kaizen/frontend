@@ -1,14 +1,21 @@
+import { resolveApiAssetUrl } from '$lib/utils/api-assets';
 import {
+	fetchDuplicateDetection,
 	fetchPortalConfig,
 	updateAccess,
 	updateAssets,
 	updateCategories,
+	updateDuplicateDetection,
 	updateIdentity,
 	updatePrioritizationWeights,
 	updateStatuses,
 	updateTheme
 } from '$lib/config/portal-config.api';
-import { DEFAULT_PORTAL_CONFIG, DEFAULT_PRIORITIZATION_WEIGHTS } from '$lib/config/portal-defaults';
+import {
+	DEFAULT_DUPLICATE_DETECTION,
+	DEFAULT_PORTAL_CONFIG,
+	DEFAULT_PRIORITIZATION_WEIGHTS
+} from '$lib/config/portal-defaults';
 import { ApiError, type Result } from '$lib/types/result';
 import {
 	isValidAssetFile,
@@ -20,6 +27,7 @@ import {
 	isValidProtocolMask,
 	isValidPrioritizationWeight,
 	isValidHexColor,
+	isValidDuplicateWindowMonths,
 	areCategoryNamesUnique,
 	hasActiveCategory,
 	areStatusNamesUnique,
@@ -39,6 +47,7 @@ import type {
 	AssetKey,
 	AssetsSection,
 	CategoriesSection,
+	DuplicateDetectionSettings,
 	IdentitySection,
 	PortalAssets,
 	PortalCategory,
@@ -98,6 +107,39 @@ export async function loadPortalConfigStrict(
 		}
 		return { ok: false, error: { message: 'Não foi possível carregar a configuração.' } };
 	}
+}
+
+// Leitura autoritativa da configuração de duplicidade. A seção não está na
+// projeção pública; o card precisa distinguir falha de carregamento de estado
+// válido para não salvar a partir de defaults.
+export async function loadDuplicateDetectionStrict(
+	fetchImpl?: typeof fetch
+): Promise<Result<DuplicateDetectionSettings>> {
+	try {
+		const parsed = parseDuplicateDetection(await fetchDuplicateDetection(fetchImpl));
+		if (!parsed) {
+			return {
+				ok: false,
+				error: { message: 'Resposta inválida da configuração de duplicidade.' }
+			};
+		}
+		return { ok: true, data: parsed };
+	} catch (error) {
+		console.warn('[duplicates] Falha ao carregar configuração de duplicidade.', error);
+		if (error instanceof ApiError) {
+			return { ok: false, error: { status: error.status, message: error.message } };
+		}
+		return { ok: false, error: { message: 'Não foi possível carregar a configuração.' } };
+	}
+}
+
+export function saveDuplicateDetection(
+	payload: DuplicateDetectionSettings
+): Promise<Result<DuplicateDetectionSettings>> {
+	return persist('a detecção de duplicidade', async () => {
+		const data = await updateDuplicateDetection(sanitizeDuplicateDetection(payload));
+		return sanitizeDuplicateDetection(data);
+	});
 }
 
 // Converte a chamada de escrita em `Result` — nunca expõe exceção à UI. A
@@ -415,6 +457,14 @@ function sanitizeAssetUrl(value: unknown, fallback: string): string {
 	if (typeof value !== 'string') return fallback;
 
 	const url = value.trim();
+	// Assets públicos enviados pelo painel são servidos pela mesma URL pública
+	// da API (contrato portal-config-api: `/uploads/portal/...`). A conversão
+	// precisa acontecer antes de `isValidAssetUrl`, pois essa validação
+	// também aceita qualquer caminho iniciado por `/`.
+	if (url.startsWith('/uploads/portal/')) {
+		return resolveApiAssetUrl(url) ?? fallback;
+	}
+
 	// `blob:` é aceito apenas para o preview local do mock em desenvolvimento;
 	// o backend real devolve URL relativa ou http(s) (contrato portal-config-api).
 	if (isValidAssetUrl(url) || url.startsWith('blob:')) return url;
@@ -436,6 +486,9 @@ function sanitizeCategories(value: unknown): PortalCategory[] {
 		const name = typeof item.name === 'string' ? item.name.trim() : '';
 		const description = typeof item.description === 'string' ? item.description.trim() : '';
 		const isActive = item.isActive === true;
+		// O default do rollback pré-RF16 é permanecer listável; só um `false`
+		// explícito tira a Categoria do corpus.
+		const isPubliclyListable = item.isPubliclyListable !== false;
 
 		if (
 			typeof item.id === 'number' &&
@@ -444,7 +497,7 @@ function sanitizeCategories(value: unknown): PortalCategory[] {
 			isValidCategoryName(name) &&
 			isValidCategoryDescription(description)
 		) {
-			categories.push({ id: item.id, name, description, isActive });
+			categories.push({ id: item.id, name, description, isActive, isPubliclyListable });
 		}
 	}
 
@@ -519,6 +572,9 @@ function sanitizeStatuses(value: unknown): PortalStatus[] {
 
 		// isPaused (RF13) — ausente ou inválido vira `false` na leitura.
 		const isPaused = item.isPaused === true;
+		// Allowlist do corpus (RF16) — o default do banco é `true`; só um
+		// `false` explícito tira o Status do corpus.
+		const isDuplicateCorpusEligible = item.isDuplicateCorpusEligible !== false;
 
 		statuses.push({
 			id: item.id,
@@ -527,6 +583,7 @@ function sanitizeStatuses(value: unknown): PortalStatus[] {
 			isPublic,
 			isTerminal,
 			isPaused,
+			isDuplicateCorpusEligible,
 			triageMode,
 			mappingMode,
 			isRestricted,
@@ -574,4 +631,32 @@ function sanitizePrioritizationWeights(value: unknown): PrioritizationWeights {
 	}
 
 	return weights;
+}
+
+// Resposta da API de duplicidade — os dois campos são obrigatórios. A leitura
+// autoritativa rejeita o payload inteiro em vez de mascarar um estado inválido
+// com os defaults da tela.
+function parseDuplicateDetection(value: unknown): DuplicateDetectionSettings | null {
+	if (!isRecord(value)) return null;
+
+	const { enabled, completedWindowMonths } = value;
+	if (typeof enabled !== 'boolean' || !isValidDuplicateWindowMonths(completedWindowMonths)) {
+		return null;
+	}
+
+	return { enabled, completedWindowMonths };
+}
+
+// Normalização do payload de escrita/retorno: a UI só produz valores válidos,
+// mas cada campo inválido que escape cai no default local antes do PATCH.
+function sanitizeDuplicateDetection(value: unknown): DuplicateDetectionSettings {
+	const source = isRecord(value) ? value : {};
+
+	return {
+		enabled:
+			typeof source.enabled === 'boolean' ? source.enabled : DEFAULT_DUPLICATE_DETECTION.enabled,
+		completedWindowMonths: isValidDuplicateWindowMonths(source.completedWindowMonths)
+			? source.completedWindowMonths
+			: DEFAULT_DUPLICATE_DETECTION.completedWindowMonths
+	};
 }

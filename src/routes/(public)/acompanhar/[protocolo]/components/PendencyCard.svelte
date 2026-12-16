@@ -9,10 +9,14 @@
 		uploadPendingItemAttachmentAsRequester,
 		validatePendingAttachmentSelection
 	} from '$lib/services/pendency.service';
+	import { downloadConversationAttachment } from '$lib/services/conversation.service';
 	import { toastState } from '$lib/states/toast.svelte';
+	import type { InternalAttachment } from '$lib/types/request';
 	import type { PendingBatch, PendingItem } from '$lib/types/pendency';
 	import type { RequesterIdentity } from '$lib/types/requester-tracking';
 	import { formatDate, formatDateTime } from '$lib/utils/dates';
+	import { formatBytes } from '$lib/utils/download';
+	import { triggerBlobDownload } from '$lib/utils/download-file';
 	import PendencyItemBlock from './PendencyItemBlock.svelte';
 
 	// Um card por `batchId` (contrato v0.5 §5): observação + campos do mesmo
@@ -114,10 +118,19 @@
 		fileInput?.click();
 	}
 
-	function formatBytes(bytes: number): string {
-		if (bytes < 1024) return `${bytes} B`;
-		if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-		return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+	async function downloadAttachment(attachment: InternalAttachment): Promise<void> {
+		const result = await downloadConversationAttachment(
+			protocol,
+			attachment.downloadUrl ?? '',
+			identity
+		);
+
+		if (!result.ok) {
+			toastState.add(result.error.message, 'error');
+			return;
+		}
+
+		triggerBlobDownload(result.data.blob, result.data.fileName);
 	}
 
 	function handleFilesSelected(event: Event): void {
@@ -204,7 +217,12 @@
 	}
 </script>
 
-<article class="pendency-card" data-status={batchStatus} aria-label="Pendência solicitada">
+<article
+	class="pendency-card"
+	data-status={batchStatus}
+	data-pendency-item-ids={batch.items.map((item) => item.id).join(' ')}
+	aria-label="Pendência solicitada"
+>
 	<header class="pendency-header">
 		<button
 			type="button"
@@ -324,14 +342,14 @@
 										{entry.attachment.mimeType} • {formatBytes(entry.attachment.sizeBytes)}
 									</span>
 									{#if entry.attachment.canDownload && entry.attachment.downloadUrl}
-										<a
-											href={entry.attachment.downloadUrl}
-											target="_blank"
-											rel="external noopener noreferrer"
+										<button
+											type="button"
 											class="attachment-link"
+											onclick={() => void downloadAttachment(entry.attachment)}
+											aria-label={`Baixar ${entry.attachment.fileName}`}
 										>
-											Visualizar
-										</a>
+											Baixar
+										</button>
 									{/if}
 								</li>
 							{/each}

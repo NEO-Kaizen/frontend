@@ -419,6 +419,20 @@ test('reconecta com progressão e retoma pendências; 4401 encerra', async () =>
 	assert.match(env.client.snapshot().error, /Sessão encerrada/);
 });
 
+test('encerra em 4403 (acesso revogado) sem agendar reconexão', () => {
+	const env = setup();
+	env.client.start();
+	env.transport().open();
+	env.transport().closeFromServer(4403);
+
+	assert.equal(env.client.snapshot().status, 'stopped');
+	assert.match(env.client.snapshot().error, /Acesso à fila revogado/);
+	assert.equal(
+		env.scheduler.tasks.some((task) => !task.cancelled),
+		false
+	);
+});
+
 test('compartilha uma única conexão entre consumidores', () => {
 	resetSlaQueueClient();
 	const transports = [];

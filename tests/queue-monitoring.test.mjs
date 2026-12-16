@@ -36,46 +36,39 @@ const { render } = await server.ssrLoadModule('svelte/server');
 const { default: Queue } = await server.ssrLoadModule('/src/routes/(admin)/fila/+page.svelte');
 const { load: list } = await server.ssrLoadModule('/src/routes/(admin)/fila/+page.server.ts');
 const { load: metrics } = await server.ssrLoadModule('/src/routes/(admin)/fila/+layout.server.ts');
-const { canReadQueue, canMonitorSlaQueue } = await server.ssrLoadModule(
+const { canMonitorSlaQueue, has } = await server.ssrLoadModule(
 	'/src/lib/services/access.service.ts'
 );
 const queueGrant = (custody = 'assigned') => [{ key: 'queue:read', custody }];
-
-test('custódia da fila vem da sessão', () => {
-	for (const [name, custody] of [
-		['Analista', 'assigned'],
-		['Visualizador', 'all'],
-		['Administrador', 'all']
-	])
-		assert.ok(canReadQueue({ profile: { name }, permissions: [{ key: 'queue:read', custody }] }));
-	for (const user of [
-		null,
-		{ role: 'Solicitante', permissions: [{ key: 'queue:read', custody: 'all' }] },
-		{ profile: { name: 'Solicitante' }, permissions: [] },
-		{ role: 'Administrador', permissions: [] },
-		{ permissions: [{ key: 'queue:read', custody: 'own' }] }
-	])
-		assert.equal(canReadQueue(user), false);
+const user = (profileName = 'Analista', permissions = queueGrant()) => ({
+	id: '1',
+	name: 'Usuário Fictício',
+	email: 'usuario@example.invalid',
+	avatarUrl: null,
+	profile: { id: '1', name: profileName, isRoot: profileName === 'Admin Root' },
+	isRoot: profileName === 'Admin Root',
+	mustChangePassword: false,
+	permissions
 });
 
-test('monitoramento RF01 é exclusivo de Analista e Visualizador', () => {
-	for (const role of ['Analista', 'Visualizador'])
-		assert.equal(canMonitorSlaQueue({ role, permissions: queueGrant() }), true);
+test('acesso à fila e borda RF01 exigem queue:read custodial', () => {
+	for (const custody of ['assigned', 'all'])
+		assert.equal(canMonitorSlaQueue(user('Analista', queueGrant(custody))), true);
 
-	// Administrador conserva a fila comum, mas não o monitoramento RF01.
-	const admin = { role: 'Administrador', permissions: queueGrant('all') };
-	assert.equal(canReadQueue(admin), true);
-	assert.equal(canMonitorSlaQueue(admin), false);
-
-	for (const user of [
+	for (const sample of [
 		null,
-		{ role: 'Gestor', permissions: queueGrant('all') },
-		{ role: 'Solicitante', permissions: queueGrant('all') },
-		{ role: 'Analista', permissions: [] },
-		{ role: 'Analista', permissions: queueGrant('own') },
-		{ role: 'Visualizador' }
+		user('Solicitante', []),
+		user('Analista', []),
+		user('Analista', queueGrant('own'))
 	])
-		assert.equal(canMonitorSlaQueue(user), false);
+		assert.equal(canMonitorSlaQueue(sample), false);
+
+	// Impedimento registrado: o contrato atual não tem permissão específica do
+	// monitoramento RF01. Administrador conserva a fila comum e a borda por
+	// Permissão, mas o recorte de Perfil é aplicado somente pelo backend.
+	const admin = user('Administrador', queueGrant('all'));
+	assert.equal(has('queue:read', admin), true);
+	assert.equal(canMonitorSlaQueue(admin), true);
 });
 
 test('filtros, paginação e atualização compartilhada da lista e das métricas', async () => {
@@ -84,6 +77,7 @@ test('filtros, paginação e atualização compartilhada da lista e das métrica
 			deps = [];
 		const event = {
 			url: new URL('http://localhost/fila?page=2&search=MAAT&monitoring=' + value),
+			locals: { user: user() },
 			depends: (key) => deps.push(key),
 			fetch: async (url) => {
 				calls.push(new URL(url));
@@ -119,8 +113,8 @@ test('sem inferir atraso ou somar contadores', () => {
 	assert.equal(formatDuration(-1), '—');
 });
 
-const analystUser = { role: 'Analista', permissions: queueGrant('assigned') };
-const adminUser = { role: 'Administrador', permissions: queueGrant('all') };
+const analystUser = user('Analista', queueGrant('assigned'));
+const adminUser = user('Administrador', queueGrant('all'));
 
 function queueHtml(monitoring, metrics = {}, result, filter = 'all', user = analystUser) {
 	const request = {
@@ -161,7 +155,7 @@ test('fila apresenta atenção, parada e SLA indeterminado com tempos recebidos'
 	for (const label of [
 		'Atualizar fila',
 		'Filtrar por monitoramento',
-		'Prazo desejado vencido',
+		'Atrasados',
 		'SLA indeterminado',
 		'Parada',
 		'Requer atenção',
@@ -172,7 +166,28 @@ test('fila apresenta atenção, parada e SLA indeterminado com tempos recebidos'
 		assert.ok(html.includes(label), label);
 	assert.doesNotMatch(html, /SLA sem atraso/);
 });
-test('Administrador mantém a fila comum sem sinais, filtros ou indicadores RF01', () => {
+test('Visualizador recebe os indicadores RF01 sob custódia all', () => {
+	const html = queueHtml(
+		{
+			isStopped: false,
+			isSlaOverdue: true,
+			requiresAttention: true,
+			entryOrder: 2,
+			ageMilliseconds: 3600000,
+			idleMilliseconds: 60000
+		},
+		{ attentionRequests: 1 },
+		undefined,
+		'all',
+		user('Visualizador', queueGrant('all'))
+	);
+
+	for (const label of ['Filtrar por monitoramento', 'SLA em atraso', 'Requer atenção'])
+		assert.match(html, new RegExp(label), label);
+});
+
+test('impedimento: Administrador com dados RF01 os exibiria sem permissão dedicada', () => {
+	// Caracteriza a limitação do contrato: a borda não distingue o Perfil.
 	const html = queueHtml(
 		{
 			isStopped: true,
@@ -184,9 +199,18 @@ test('Administrador mantém a fila comum sem sinais, filtros ou indicadores RF01
 		},
 		{ attentionRequests: 1 },
 		undefined,
-		'stopped',
+		'all',
 		adminUser
 	);
+
+	assert.match(html, /Filtrar por monitoramento/);
+	assert.match(html, /SLA indeterminado/);
+});
+
+test('Administrador com a resposta comum da fila não recebe indicadores RF01', () => {
+	// O backend não devolve monitoramento ao Administrador; a página preserva
+	// a fila comum. O recorte de Perfil não é reproduzido no frontend (impedimento).
+	const html = queueHtml(undefined, {}, undefined, 'all', adminUser);
 
 	assert.match(html, /MAAT-8K3P-9X2M/);
 	for (const label of [

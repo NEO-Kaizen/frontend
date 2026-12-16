@@ -1,10 +1,13 @@
 <script lang="ts">
+	import InfoTip from './InfoTip.svelte';
+
 	interface Props {
 		label?: string;
 		placeholder?: string;
 		value?: string;
 		required?: boolean;
 		disabled?: boolean;
+		readonly?: boolean;
 		error?: string;
 		dirty?: boolean;
 		name?: string;
@@ -12,6 +15,10 @@
 		rows?: number;
 		maxlength?: number;
 		oninput?: () => void;
+		// Texto de apoio/exemplo exibido abaixo do campo (não bloqueante).
+		support?: string;
+		// Conteúdo do tooltip (ícone "i") ao lado do rótulo.
+		info?: string;
 	}
 
 	let {
@@ -20,22 +27,37 @@
 		value = $bindable(''),
 		required = false,
 		disabled = false,
+		readonly = false,
 		error = '',
 		dirty = false,
 		name,
 		id,
 		rows = 4,
 		maxlength,
-		oninput
+		oninput,
+		support,
+		info
 	}: Props = $props();
 
 	const uid = $props.id();
 	const textareaId = $derived(id ?? uid);
+	const supportId = $derived(`${textareaId}-support`);
+	const errorId = $derived(`${textareaId}-error`);
+	const describedBy = $derived(
+		[support ? supportId : '', error ? errorId : ''].filter(Boolean).join(' ') || undefined
+	);
 </script>
 
 <div class="textarea-field">
-	{#if label}
-		<label for={textareaId}>{label}</label>
+	{#if label || info}
+		<div class="label-row">
+			{#if label}
+				<label for={textareaId}>{label}</label>
+			{/if}
+			{#if info}
+				<InfoTip label={`Ajuda sobre ${label || 'este campo'}`} text={info} />
+			{/if}
+		</div>
 	{/if}
 
 	<div class="textarea-wrapper">
@@ -45,12 +67,13 @@
 			{placeholder}
 			{required}
 			{disabled}
+			{readonly}
 			{rows}
 			{maxlength}
 			bind:value
 			{oninput}
 			aria-invalid={error ? true : undefined}
-			aria-describedby={error ? `${textareaId}-error` : undefined}
+			aria-describedby={describedBy}
 			class:error={Boolean(error)}
 			class:dirty></textarea>
 
@@ -61,8 +84,12 @@
 		{/if}
 	</div>
 
+	{#if support}
+		<p id={supportId} class="support-text">{support}</p>
+	{/if}
+
 	{#if error}
-		<p id={`${textareaId}-error`} class="error-message">
+		<p id={errorId} class="error-message">
 			{error}
 		</p>
 	{/if}
@@ -77,9 +104,24 @@
 		width: 100%;
 	}
 
+	.label-row {
+		display: flex;
+		align-items: center;
+		gap: var(--spacing-sm);
+		flex-wrap: wrap;
+	}
+
 	label {
 		font: var(--label);
 		color: var(--black);
+	}
+
+	.support-text {
+		margin: 0;
+		color: var(--text-support);
+		font: var(--paragrafo);
+		font-size: 13px;
+		line-height: 1.4;
 	}
 
 	textarea {
@@ -122,6 +164,11 @@
 	textarea:disabled {
 		cursor: not-allowed;
 		opacity: 0.6;
+	}
+
+	textarea:read-only {
+		background-color: var(--background-color);
+		cursor: default;
 	}
 
 	.textarea-wrapper {

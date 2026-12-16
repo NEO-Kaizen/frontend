@@ -5,10 +5,12 @@ import {
 	getInternalRequest as getInternalRequestApi,
 	listQueueRequests as listQueueRequestsApi,
 	listRequests as listRequestsApi,
-	updateInternalRequest as updateInternalRequestApi
+	updateInternalRequest as updateInternalRequestApi,
+	updateRequesterRequest as updateRequesterRequestApi
 } from '$lib/api/request.api';
 
 import type { QueueMetricsResponse, QueueQuery, QueueResponse } from '$lib/types/queue';
+import { ALLOWED_FILE_EXTENSIONS } from '$lib/types/request';
 import type {
 	CreateRequestPayload,
 	CreateRequestResponse,
@@ -17,10 +19,12 @@ import type {
 	RequestDetail,
 	RequestSummary,
 	InternalRequestDetail,
-	UpdateInternalRequestPayload
+	UpdateInternalRequestPayload,
+	UpdateRequesterRequestPayload,
+	RequesterUpdateResponse
 } from '$lib/types/request';
 import { ApiError, type Result } from '$lib/types/result';
-
+import { isRetryableApiStatus } from '$lib/utils/api-error';
 import { isProtocol, isValidEmail } from '$lib/utils/validations';
 
 type SearchRequestsResult = Result<PaginatedResponse<RequestSummary>> | Result<RequestDetail>;
@@ -35,6 +39,48 @@ const ALLOWED_MIME_TYPES = [
 	'image/png',
 	'image/jpeg'
 ];
+
+function resolveRequestError(error: ApiError, fallback: string): string {
+	switch (error.status) {
+		case 401:
+			return 'Sua sessão expirou. Entre novamente para continuar.';
+		case 403:
+			return 'Você não tem permissão para consultar estas solicitações.';
+		case 404:
+			return 'Solicitação não encontrada.';
+		case 429:
+			return 'Muitas consultas em sequência. Aguarde um momento.';
+		default:
+			return fallback;
+	}
+}
+
+type MutationErrorMessages = {
+	fallback: string;
+	forbidden: string;
+	notFound?: string;
+};
+
+function resolveMutationError(error: ApiError, messages: MutationErrorMessages): string {
+	const { fallback, forbidden, notFound = 'Solicitação não encontrada.' } = messages;
+
+	switch (error.status) {
+		case 401:
+			return 'Sua sessão expirou. Entre novamente para continuar.';
+		case 403:
+			return forbidden;
+		case 404:
+			return notFound;
+		case 429:
+			return 'Muitas tentativas. Aguarde um momento.';
+		case 400:
+		case 422:
+			// 400/422 carregam validações de contrato; 5xx/transporte caem no fallback.
+			return error.message || fallback;
+		default:
+			return fallback;
+	}
+}
 
 export async function listRequests(
 	query: ListRequestsQuery,
@@ -53,7 +99,8 @@ export async function listRequests(
 				ok: false,
 				error: {
 					status: error.status,
-					message: 'Não foi possível carregar as solicitações.'
+					retryable: isRetryableApiStatus(error.status),
+					message: resolveRequestError(error, 'Não foi possível carregar as solicitações.')
 				}
 			};
 		}
@@ -61,6 +108,7 @@ export async function listRequests(
 		return {
 			ok: false,
 			error: {
+				retryable: true,
 				message: 'Não foi possível conectar ao servidor.'
 			}
 		};
@@ -84,7 +132,8 @@ export async function listQueueRequests(
 				ok: false,
 				error: {
 					status: error.status,
-					message: 'Não foi possível carregar a fila centralizada.'
+					retryable: isRetryableApiStatus(error.status),
+					message: resolveRequestError(error, 'Não foi possível carregar a fila centralizada.')
 				}
 			};
 		}
@@ -92,6 +141,7 @@ export async function listQueueRequests(
 		return {
 			ok: false,
 			error: {
+				retryable: true,
 				message: 'Não foi possível conectar ao servidor.'
 			}
 		};
@@ -114,7 +164,8 @@ export async function getQueueMetrics(
 				ok: false,
 				error: {
 					status: error.status,
-					message: 'Não foi possível carregar as métricas da fila.'
+					retryable: isRetryableApiStatus(error.status),
+					message: resolveRequestError(error, 'Não foi possível carregar as métricas da fila.')
 				}
 			};
 		}
@@ -122,6 +173,7 @@ export async function getQueueMetrics(
 		return {
 			ok: false,
 			error: {
+				retryable: true,
 				message: 'Não foi possível conectar ao servidor.'
 			}
 		};
@@ -141,13 +193,12 @@ export async function getRequestByProtocol(
 		};
 	} catch (error) {
 		if (error instanceof ApiError) {
-			const message = error.status === 404 ? 'Solicitação não encontrada.' : error.message;
-
 			return {
 				ok: false,
 				error: {
 					status: error.status,
-					message
+					retryable: isRetryableApiStatus(error.status),
+					message: resolveRequestError(error, 'Não foi possível carregar a solicitação.')
 				}
 			};
 		}
@@ -155,6 +206,7 @@ export async function getRequestByProtocol(
 		return {
 			ok: false,
 			error: {
+				retryable: true,
 				message: 'Não foi possível conectar ao servidor.'
 			}
 		};
@@ -170,10 +222,19 @@ export async function getInternalRequest(
 		return { ok: true, data };
 	} catch (error) {
 		if (error instanceof ApiError) {
-			const message = error.status === 404 ? 'Solicitação não encontrada.' : error.message;
-			return { ok: false, error: { status: error.status, message } };
+			return {
+				ok: false,
+				error: {
+					status: error.status,
+					retryable: isRetryableApiStatus(error.status),
+					message: resolveRequestError(error, 'Não foi possível carregar a solicitação.')
+				}
+			};
 		}
-		return { ok: false, error: { message: 'Não foi possível conectar ao servidor.' } };
+		return {
+			ok: false,
+			error: { retryable: true, message: 'Não foi possível conectar ao servidor.' }
+		};
 	}
 }
 
@@ -187,15 +248,80 @@ export async function updateInternalRequest(
 		return { ok: true, data };
 	} catch (error) {
 		if (error instanceof ApiError) {
-			const message =
-				error.status === 404
-					? 'Solicitação não encontrada.'
-					: error.status === 403
-						? 'Você não tem permissão para editar esta solicitação.'
-						: 'Não foi possível salvar as alterações.';
-			return { ok: false, error: { status: error.status, message } };
+			const message = resolveMutationError(error, {
+				fallback: 'Não foi possível salvar as alterações.',
+				forbidden: 'Você não tem permissão para editar esta solicitação.'
+			});
+			return {
+				ok: false,
+				error: {
+					status: error.status,
+					retryable: isRetryableApiStatus(error.status),
+					message
+				}
+			};
 		}
-		return { ok: false, error: { message: 'Não foi possível salvar as alterações.' } };
+		return {
+			ok: false,
+			error: { retryable: true, message: 'Não foi possível salvar as alterações.' }
+		};
+	}
+}
+
+export async function updateRequesterRequest(
+	protocol: string,
+	payload: UpdateRequesterRequestPayload,
+	fetchImpl?: typeof fetch,
+	files: File[] = []
+): Promise<Result<RequesterUpdateResponse>> {
+	const validation = validateRequesterEditFiles(files, 0);
+	if (validation) {
+		return {
+			ok: false,
+			error: { ...validation, retryable: false }
+		};
+	}
+
+	try {
+		const data = await updateRequesterRequestApi(protocol, payload, fetchImpl, files);
+		return { ok: true, data };
+	} catch (error) {
+		if (error instanceof ApiError) {
+			let message: string;
+			switch (error.status) {
+				case 422:
+					message =
+						error.code === 'rf27_not_eligible'
+							? 'Esta solicitação não pode mais ser editada'
+							: error.message;
+					break;
+				case 404:
+					message = 'Solicitação não encontrada.';
+					break;
+				case 400:
+					message = error.message || 'Não foi possível salvar as alterações.';
+					break;
+				default:
+					message = resolveMutationError(error, {
+						fallback: 'Não foi possível salvar as alterações.',
+						forbidden: 'Você não tem permissão para editar esta solicitação.'
+					});
+			}
+			return {
+				ok: false,
+				error: {
+					status: error.status,
+					code: error.code,
+					...(error.fields ? { fields: error.fields } : {}),
+					retryable: isRetryableApiStatus(error.status),
+					message
+				}
+			};
+		}
+		return {
+			ok: false,
+			error: { retryable: true, message: 'Não foi possível salvar as alterações.' }
+		};
 	}
 }
 
@@ -215,6 +341,7 @@ export async function searchRequests(value: string): Promise<SearchRequestsResul
 		return {
 			ok: false,
 			error: {
+				retryable: false,
 				message: 'Informe um protocolo ou e-mail.'
 			}
 		};
@@ -233,6 +360,7 @@ export async function searchRequests(value: string): Promise<SearchRequestsResul
 	return {
 		ok: false,
 		error: {
+			retryable: false,
 			message: 'Informe um protocolo ou e-mail válido.'
 		}
 	};
@@ -247,7 +375,7 @@ export async function submitDemand(
 	if (validation) {
 		return {
 			ok: false,
-			error: validation
+			error: { ...validation, retryable: false }
 		};
 	}
 
@@ -264,7 +392,12 @@ export async function submitDemand(
 				ok: false,
 				error: {
 					status: error.status,
-					message: error.message
+					retryable: isRetryableApiStatus(error.status),
+					message: resolveMutationError(error, {
+						fallback: 'Não foi possível enviar a solicitação.',
+						forbidden: 'Você não tem permissão para enviar esta solicitação.',
+						notFound: 'Não foi possível enviar a solicitação.'
+					})
 				}
 			};
 		}
@@ -272,6 +405,7 @@ export async function submitDemand(
 		return {
 			ok: false,
 			error: {
+				retryable: true,
 				message: 'Não foi possível conectar ao servidor.'
 			}
 		};
@@ -300,4 +434,24 @@ function validateFiles(files: File[]): { message: string } | null {
 	}
 
 	return null;
+}
+
+export function validateRequesterEditFiles(
+	files: File[],
+	existingAttachmentCount: number
+): { message: string } | null {
+	if (files.length > 0 && existingAttachmentCount + files.length > MAX_FILES) {
+		return { message: `Máximo de ${MAX_FILES} anexos por solicitação.` };
+	}
+
+	for (const file of files) {
+		const extension = `.${file.name.split('.').pop()?.toLowerCase()}`;
+		if (!(ALLOWED_FILE_EXTENSIONS as readonly string[]).includes(extension)) {
+			return {
+				message: `Formato não permitido: "${file.name}". Use PDF, DOCX, XLSX, PNG ou JPG.`
+			};
+		}
+	}
+
+	return validateFiles(files);
 }

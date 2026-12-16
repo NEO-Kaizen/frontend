@@ -9,6 +9,13 @@
 // Valor da API; a interface exibe Remoto/Presencial (ver MODALITY_LABELS).
 export type Modality = 'REMOTE' | 'IN_PERSON';
 
+// Ciclo de vida do agendamento de reunião (RF06), independente do Status da
+// solicitação.
+export type MappingAppointmentStatus = 'SCHEDULED' | 'CONFIRMED' | 'CANCELLED' | 'RESCHEDULED';
+
+// Ação registrada no histórico append-only do agendamento.
+export type MappingAppointmentEventAction = 'CREATED' | 'CONFIRMED' | 'CANCELLED' | 'RESCHEDULED';
+
 export interface Participant {
 	// Opcional de propósito: cadastrados têm `id`, externos `null` na resposta
 	// (DTO do backend) e omitido no payload.
@@ -48,6 +55,78 @@ export interface MappingResponse {
 	targetStatus?: number | null;
 	justification?: string | null;
 	lastTechnicalMessage?: string | null;
+	// Ciclo de agendamento (RF06). `appointmentStatus` é a fonte de verdade
+	// para saber se há reunião vigente — `scheduledFor` permanece preenchido
+	// após cancelamento.
+	appointmentStatus: MappingAppointmentStatus | null;
+	confirmedAt: string | null;
+	cancelledAt: string | null;
+	cancellationReason: string | null;
+	rescheduledFromId: string | null;
+	rescheduledAt: string | null;
+	rescheduleReason: string | null;
+}
+
+export interface MappingAppointment {
+	// `mapping_id` que guarda a reunião.
+	id: string;
+	status: MappingAppointmentStatus;
+	scheduledFor: string;
+	durationMinutes: number;
+	modality: Modality;
+	meetingLink: string | null;
+	location: string | null;
+	participants: Participant[];
+	notes: string | null;
+	mappingAssignee: MappingAssignee | null;
+	confirmedAt: string | null;
+	cancelledAt: string | null;
+	cancellationReason: string | null;
+	rescheduledFromId: string | null;
+	rescheduledAt: string | null;
+	rescheduleReason: string | null;
+	createdAt: string;
+	updatedAt: string | null;
+}
+
+export interface MappingAppointmentHistoryEntry {
+	id: string;
+	appointmentId: string;
+	action: MappingAppointmentEventAction;
+	scheduledFor: string | null;
+	reason: string | null;
+	actor: {
+		id: string | null;
+		name: string | null;
+	} | null;
+	occurredAt: string;
+}
+
+export interface MappingAppointmentsResponse {
+	protocol: string;
+	// Mais recente primeiro.
+	appointments: MappingAppointment[];
+	// Mais antigo primeiro.
+	history: MappingAppointmentHistoryEntry[];
+}
+
+export interface CreateMappingAppointmentPayload {
+	scheduledFor: string;
+	durationMinutes: number;
+	modality: Modality;
+	meetingLink?: string | null;
+	location?: string | null;
+	participants?: Participant[];
+	notes?: string | null;
+}
+
+export interface CancelMappingAppointmentPayload {
+	reason: string;
+}
+
+export interface RescheduleMappingAppointmentPayload {
+	scheduledFor: string;
+	reason?: string;
 }
 
 export interface MappingPayload {
@@ -114,3 +193,22 @@ export const MAPPING_DURATION_OPTIONS: { value: string; label: string }[] = [
 
 export const MAPPING_NOTES_MAXLENGTH = 2000;
 export const MAPPING_LOCATION_MAXLENGTH = 255;
+export const MAPPING_APPOINTMENT_REASON_MAXLENGTH = 2000;
+
+export const MAPPING_APPOINTMENT_STATUS_LABELS: Record<MappingAppointmentStatus, string> = {
+	SCHEDULED: 'Agendado',
+	CONFIRMED: 'Confirmado',
+	CANCELLED: 'Cancelado',
+	RESCHEDULED: 'Reagendado'
+};
+
+export const MAPPING_APPOINTMENT_ACTION_LABELS: Record<MappingAppointmentEventAction, string> = {
+	CREATED: 'Agendamento criado',
+	CONFIRMED: 'Agendamento confirmado',
+	CANCELLED: 'Agendamento cancelado',
+	RESCHEDULED: 'Agendamento reagendado'
+};
+
+export function isActiveAppointment(appointment: Pick<MappingAppointment, 'status'>): boolean {
+	return appointment.status === 'SCHEDULED' || appointment.status === 'CONFIRMED';
+}

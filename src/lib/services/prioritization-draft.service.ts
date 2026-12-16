@@ -1,15 +1,28 @@
 import { browser } from '$app/environment';
-import type { CriterionNotes, PrioritizationResult } from '$lib/types/prioritization';
+import {
+	isPrioritizationLevel,
+	type CriterionNotes,
+	type PrioritizationResult
+} from '$lib/types/prioritization';
 
 const STORAGE_PREFIX = 'maat:prioritization:';
-const DRAFT_SUFFIX = ':draft';
 
 function prioritizationKey(protocol: string): string {
 	return `${STORAGE_PREFIX}${protocol.trim().toLowerCase()}`;
 }
 
 function draftKey(protocol: string): string {
-	return `${prioritizationKey(protocol)}${DRAFT_SUFFIX}`;
+	return `${prioritizationKey(protocol)}:draft`;
+}
+
+function mockSavedKey(protocol: string): string {
+	return `${prioritizationKey(protocol)}:mock-saved`;
+}
+
+function isMockPrioritizationEnabled(): boolean {
+	// Compilado para `false` no build de produção; o snapshot só é escrito
+	// pelo módulo de mock, nunca pelo fluxo real.
+	return import.meta.env.DEV;
 }
 
 export interface PrioritizationDraft {
@@ -17,6 +30,9 @@ export interface PrioritizationDraft {
 	justification: string;
 	// Result persistido após cálculo — permite reabrir calculadora com score visível sem recalcular (R5)
 	result?: PrioritizationResult | null;
+	// Justificativa aceita da Sugestão de prioridade — permanece somente leitura
+	// ao reabrir o rascunho.
+	isJustificationFromSuggestion?: boolean;
 }
 
 function isValidResult(value: unknown): boolean {
@@ -24,10 +40,7 @@ function isValidResult(value: unknown): boolean {
 	if (typeof value !== 'object' || value === null) return false;
 	const r = value as Record<string, unknown>;
 	return (
-		typeof r.score === 'number' &&
-		typeof r.maxScore === 'number' &&
-		typeof r.level === 'string' &&
-		['Baixa', 'Média', 'Alta', 'Crítica'].includes(r.level as string)
+		typeof r.score === 'number' && typeof r.maxScore === 'number' && isPrioritizationLevel(r.level)
 	);
 }
 
@@ -44,6 +57,12 @@ function isValidDraft(value: unknown): value is PrioritizationDraft {
 		}
 	}
 	if ('result' in v && !isValidResult(v.result)) return false;
+	if (
+		'isJustificationFromSuggestion' in v &&
+		typeof v.isJustificationFromSuggestion !== 'boolean'
+	) {
+		return false;
+	}
 	return true;
 }
 
@@ -84,27 +103,24 @@ export function clearPrioritizationDraft(protocol: string): void {
 	}
 }
 
-// ---- Final salvo (para reidratação após PUT) ----
-// Opcional: espelha triage-draft.service, permite reidratar mesmo após reload
-// O backend/mock já persiste via savedNotesByProtocol, mas sessionStorage garante reload rápido
-export function savePrioritizationFinal(protocol: string, data: PrioritizationDraft | null): void {
-	if (!browser) return;
+// ---- Estado salvo simulado pelo backend mock (somente DEV) ----
+// O backend real devolve o estado salvo pelo detalhe interno. No modo mock o
+// PUT roda no browser, enquanto o reload executa o load no servidor; este
+// snapshot local evita que a simulação perca notas/justificativa no reload.
+// Nunca é usado quando os mocks estão desligados.
+export function savePrioritizationMockSaved(protocol: string, draft: PrioritizationDraft): void {
+	if (!browser || !isMockPrioritizationEnabled()) return;
 	try {
-		const key = prioritizationKey(protocol);
-		if (data === null) {
-			sessionStorage.removeItem(key);
-			return;
-		}
-		sessionStorage.setItem(key, JSON.stringify(data));
+		sessionStorage.setItem(mockSavedKey(protocol), JSON.stringify(draft));
 	} catch {
-		// ignore
+		// storage indisponível — o mock mantém apenas o estado em memória
 	}
 }
 
-export function loadPrioritizationFinal(protocol: string): PrioritizationDraft | null {
-	if (!browser) return null;
+export function loadPrioritizationMockSaved(protocol: string): PrioritizationDraft | null {
+	if (!browser || !isMockPrioritizationEnabled()) return null;
 	try {
-		const raw = sessionStorage.getItem(prioritizationKey(protocol));
+		const raw = sessionStorage.getItem(mockSavedKey(protocol));
 		if (!raw) return null;
 		const parsed: unknown = JSON.parse(raw);
 		return isValidDraft(parsed) ? parsed : null;
@@ -113,11 +129,6 @@ export function loadPrioritizationFinal(protocol: string): PrioritizationDraft |
 	}
 }
 
-export function clearPrioritizationFinal(protocol: string): void {
-	if (!browser) return;
-	try {
-		sessionStorage.removeItem(prioritizationKey(protocol));
-	} catch {
-		// ignore
-	}
-}
+// O estado salvo vem do detalhe interno do servidor (`notes`, `justification`
+// e `prioritization`), não de um snapshot local: assim a reabertura e o reload
+// refletem a última avaliação persistida. O snapshot acima cobre apenas o mock.

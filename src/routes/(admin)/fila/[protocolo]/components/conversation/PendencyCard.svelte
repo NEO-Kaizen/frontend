@@ -4,6 +4,7 @@
 	import PendencyFieldDiff from '$lib/components/PendencyFieldDiff.svelte';
 	import type { PendingBatch, PendingItem } from '$lib/types/pendency';
 	import { formatDateTime } from '$lib/utils/dates';
+	import { formatBytes } from '$lib/utils/download';
 
 	interface Props {
 		batch: PendingBatch;
@@ -57,11 +58,6 @@
 
 	function pluralize(value: number, singular: string, plural: string): string {
 		return value === 1 ? singular : plural;
-	}
-
-	function formatBytes(bytes: number): string {
-		if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-		return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 	}
 
 	function displayValue(value: string | number | boolean | null | undefined): string {
@@ -121,7 +117,11 @@
 </script>
 
 <!-- eslint-disable svelte/no-navigation-without-resolve -- links de anexo usam URL dinâmica do backend, não rotas do app -->
-<li id={`pendency-card-${batch.batchId}`} class="pendency-card {batchState}">
+<li
+	id={`pendency-card-${batch.batchId}`}
+	class="pendency-card {batchState}"
+	data-pendency-item-ids={batch.items.map((item) => item.id).join(' ')}
+>
 	<button
 		type="button"
 		class="card-toggle"
@@ -145,7 +145,11 @@
 		<div id={`pendency-panel-${batch.batchId}`} class="pendency-panel">
 			{#if batch.observation}
 				{@const observation = batch.observation}
-				<section class="pendency-section" aria-label="Observação da pendência">
+				<section
+					class="pendency-section"
+					aria-label="Observação da pendência"
+					data-pendency-item-id={observation.id}
+				>
 					<div class="field-head">
 						<h4 class="section-title">Observação</h4>
 						<span class="field-chip {observation.status}">{fieldStateLabel(observation)}</span>
@@ -197,7 +201,11 @@
 						{#each batch.fields as item (item.id)}
 							{@const isValidated = item.status === 'validated'}
 							{@const isItemExpanded = !isValidated || expandedValidatedItems[item.id] === true}
-							<li class="field-block" class:is-validated={isValidated}>
+							<li
+								class="field-block"
+								class:is-validated={isValidated}
+								data-pendency-item-id={item.id}
+							>
 								{#if isValidated}
 									<button
 										type="button"

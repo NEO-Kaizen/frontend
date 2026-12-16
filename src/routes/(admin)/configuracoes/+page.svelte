@@ -4,9 +4,11 @@
 	import AccessCard from './components/AccessCard.svelte';
 	import AssetsCard from './components/AssetsCard.svelte';
 	import CategoriesCard from './components/CategoriesCard.svelte';
+	import DuplicateDetectionCard from './components/DuplicateDetectionCard.svelte';
 	import PlatformIdentityCard from './components/PlatformIdentityCard.svelte';
 	import PriorizationWeightsCard from './components/PriorizationWeightsCard.svelte';
 	import SettingsPageHeader from './components/SettingsPageHeader.svelte';
+	import SlaPolicyCard from './components/SlaPolicyCard.svelte';
 	import StatusCard from './components/StatusCard.svelte';
 	import VisualIdentityCard from './components/VisualIdentityCard.svelte';
 	import type { PageProps } from './$types';
@@ -55,6 +57,28 @@
 		<div class="status-full">
 			<StatusCard />
 		</div>
+		{#if data.duplicateDetection || data.duplicateDetectionLoadError}
+			<div class="duplicates-full">
+				<DuplicateDetectionCard
+					initial={data.duplicateDetection}
+					loadError={data.duplicateDetectionLoadError}
+				/>
+			</div>
+		{/if}
+		{#if data.slaPolicy || data.slaPolicyLoadError}
+			<div class="sla-full">
+				<SlaPolicyCard
+					initial={data.slaPolicy}
+					loadError={data.slaPolicyLoadError}
+					historyLoadError={data.slaPolicyHistoryLoadError}
+					versions={data.slaPolicyVersions}
+					historyQuery={data.slaPolicyHistoryQuery}
+					pageInfo={data.slaPolicyHistoryPage}
+					detail={data.slaPolicyVersionDetail}
+					detailError={data.slaPolicyVersionDetailError}
+				/>
+			</div>
+		{/if}
 	</div>
 </main>
 
@@ -116,7 +140,9 @@
 		gap: var(--spacing-lg);
 	}
 
-	.status-full {
+	.status-full,
+	.duplicates-full,
+	.sla-full {
 		grid-column: 1 / -1;
 	}
 
@@ -155,6 +181,14 @@
 
 		.status-full {
 			order: 7;
+		}
+
+		.duplicates-full {
+			order: 8;
+		}
+
+		.sla-full {
+			order: 9;
 		}
 	}
 </style>

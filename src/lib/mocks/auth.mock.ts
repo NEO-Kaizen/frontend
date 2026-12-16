@@ -1,13 +1,24 @@
 import { browser } from '$app/environment';
-import type {
-	ChangePasswordPayload,
-	LoginCredentials,
-	LoginResponse,
-	SessionUser
-} from '$lib/types/auth';
+import type { ChangePasswordPayload, LoginCredentials, SessionUser } from '$lib/types/auth';
 import { ApiError } from '$lib/types/result';
+import { PORTAL_READ_KEYS } from '$lib/types/permission';
+import { BASE_PROFILE_IDS, ROOT_PROFILE, VISUALIZADOR_PROFILE } from './profile-seed.mock';
+import {
+	ALL_PERMISSIONS,
+	ANALYST_PERMISSIONS,
+	buildProfilePermissions,
+	SELF_SERVICE_PERMISSIONS,
+	VIEWER_PERMISSIONS
+} from './profile-permissions.mock';
 
-type MockUser = SessionUser & { password: string };
+// `isRoot` existe apenas em `profile`, como no contrato de `/auth/me`; a
+// marca de `SessionUser` é derivada dali na conversão da sessão.
+type MockUser = Omit<SessionUser, 'isRoot'> & { password: string };
+
+const CUSTOM_PORTAL_READER_PERMISSIONS = buildProfilePermissions({
+	global: ['request:create', ...PORTAL_READ_KEYS],
+	own: ['request:track', 'pending_item:respond', 'conversation:reply']
+});
 
 const MOCK_USERS: MockUser[] = [
 	{
@@ -15,17 +26,19 @@ const MOCK_USERS: MockUser[] = [
 		name: 'Ana Souza',
 		email: 'analista@maat.com.br',
 		avatarUrl: null,
-		role: 'Analista',
+		profile: { id: BASE_PROFILE_IDS.Analista, name: 'Analista', isRoot: false },
 		mustChangePassword: false,
+		permissions: ANALYST_PERMISSIONS,
 		password: 'admin'
 	},
 	{
 		id: '2',
 		name: 'Marcos Lima',
-		email: 'gestor@maat.com.br',
+		email: 'visualizador@maat.com.br',
 		avatarUrl: null,
-		role: 'Gestor',
+		profile: { ...VISUALIZADOR_PROFILE, isRoot: false },
 		mustChangePassword: false,
+		permissions: VIEWER_PERMISSIONS,
 		password: 'admin'
 	},
 	{
@@ -33,8 +46,9 @@ const MOCK_USERS: MockUser[] = [
 		name: 'Adriana Castro',
 		email: 'admin@maat.com.br',
 		avatarUrl: null,
-		role: 'Administrador',
+		profile: { id: BASE_PROFILE_IDS.Administrador, name: 'Administrador', isRoot: false },
 		mustChangePassword: false,
+		permissions: ALL_PERMISSIONS,
 		password: 'admin'
 	},
 	{
@@ -42,15 +56,42 @@ const MOCK_USERS: MockUser[] = [
 		name: 'Carlos Mendes',
 		email: 'solicitante@maat.com.br',
 		avatarUrl: null,
-		role: 'Solicitante',
+		profile: { id: BASE_PROFILE_IDS.Solicitante, name: 'Solicitante', isRoot: false },
 		mustChangePassword: false,
+		permissions: SELF_SERVICE_PERMISSIONS,
 		password: 'temp123'
+	},
+	{
+		id: '5',
+		name: 'Beatriz Rocha',
+		email: 'root@maat.com.br',
+		avatarUrl: null,
+		profile: structuredClone(ROOT_PROFILE),
+		mustChangePassword: false,
+		permissions: ALL_PERMISSIONS,
+		password: 'admin'
+	},
+	{
+		id: '6',
+		name: 'Rafael Nunes',
+		email: 'portal@maat.com.br',
+		avatarUrl: null,
+		profile: { id: '', name: 'Leitura de portal', isRoot: false },
+		mustChangePassword: false,
+		permissions: CUSTOM_PORTAL_READER_PERMISSIONS,
+		password: 'admin'
 	}
 ];
 
 const SESSION_COOKIE_NAME = 'session_id';
+const MOCK_IDLE_TIMEOUT_SECONDS = 1800;
+const MOCK_WARNING_BEFORE_SECONDS = 60;
 
-export function loginMock(credentials: LoginCredentials): Promise<LoginResponse> {
+const lastActivityByUser = new Map<string, number>();
+
+// Espelha POST /auth/login: o payload traz `profile` (com `isRoot`), não
+// `role`; a sessão só é montada depois de `sanitizeSessionUser`.
+export function loginMock(credentials: LoginCredentials): Promise<unknown> {
 	const email = credentials.email.trim().toLowerCase();
 	const user = MOCK_USERS.find((candidate) => candidate.email === email);
 
@@ -59,27 +100,79 @@ export function loginMock(credentials: LoginCredentials): Promise<LoginResponse>
 	}
 
 	setMockSessionCookie(user.id);
-
-	return Promise.resolve(toSessionUser(user));
+	lastActivityByUser.set(user.id, Date.now());
+	return Promise.resolve(toSessionPayload(user));
 }
 
 export function logoutMock(): Promise<null> {
+	const userId = readSessionCookie();
+	if (userId) lastActivityByUser.delete(userId);
 	clearMockSessionCookie();
 	return Promise.resolve(null);
 }
 
-// `sessionId` é o valor do cookie repassado pelo server (hooks); no browser o
-// cookie é lido diretamente. Sem JWT nem decodificação local — o mock guarda o
-// id do usuário na própria sessão.
 export function getMeMock(sessionId?: string): Promise<SessionUser> {
-	const userId = sessionId ?? readSessionCookie();
-	const user = userId ? MOCK_USERS.find((candidate) => candidate.id === userId) : undefined;
+	const lookup = readSessionLookup(sessionId);
 
-	if (!user) {
-		return Promise.reject(new ApiError(401, 'Sessão expirada ou inválida.'));
+	if (lookup.expired) {
+		return Promise.reject(new ApiError(401, 'Sessão expirada por inatividade.', 'session_expired'));
 	}
 
-	return Promise.resolve(toSessionUser(user));
+	if (!lookup.user) {
+		return Promise.reject(new ApiError(401, 'Sessão expirada ou inválida.', 'unauthenticated'));
+	}
+
+	return Promise.resolve(toSessionUser(lookup.user));
+}
+
+// Espelha o payload real de GET /auth/me (usado pela camada de API).
+export function getMeResponseMock(sessionId?: string): Promise<unknown> {
+	const lookup = readSessionLookup(sessionId);
+
+	if (lookup.expired) {
+		return Promise.reject(new ApiError(401, 'Sessão expirada por inatividade.', 'session_expired'));
+	}
+
+	if (!lookup.user) {
+		return Promise.reject(new ApiError(401, 'Sessão expirada ou inválida.', 'unauthenticated'));
+	}
+
+	return Promise.resolve(toSessionPayload(lookup.user));
+}
+
+export function touchSessionMock(): Promise<unknown> {
+	const lookup = readSessionLookup();
+
+	if (lookup.expired) {
+		return Promise.reject(new ApiError(401, 'Sessão expirada por inatividade.', 'session_expired'));
+	}
+
+	if (!lookup.user) {
+		return Promise.reject(new ApiError(401, 'Sessão expirada ou inválida.', 'unauthenticated'));
+	}
+
+	lastActivityByUser.set(lookup.user.id, Date.now());
+	return Promise.resolve({ session: buildMockSession(lookup.user.id) });
+}
+
+function readSessionLookup(sessionId?: string): { user?: MockUser; expired: boolean } {
+	const userId = sessionId ?? readSessionCookie();
+	if (!userId) return { expired: false };
+
+	const user = MOCK_USERS.find((candidate) => candidate.id === userId);
+	if (!user) return { expired: false };
+
+	const lastActivity = lastActivityByUser.get(userId);
+	const expired =
+		lastActivity !== undefined && Date.now() > lastActivity + MOCK_IDLE_TIMEOUT_SECONDS * 1000;
+
+	if (expired) {
+		lastActivityByUser.delete(userId);
+		clearMockSessionCookie();
+		return { expired: true };
+	}
+
+	return { user, expired: false };
 }
 
 export function changePasswordMock(payload: ChangePasswordPayload): Promise<void> {
@@ -100,32 +193,56 @@ export function changePasswordMock(payload: ChangePasswordPayload): Promise<void
 
 	user.password = payload.newPassword;
 	user.mustChangePassword = false;
-
 	setMockSessionCookie(user.id);
-
+	lastActivityByUser.set(user.id, Date.now());
 	return Promise.resolve();
 }
 
-function toSessionUser(user: MockUser): SessionUser {
+export function getMockSessionUser(): SessionUser | null {
+	const userId = readSessionCookie();
+	const user = userId ? MOCK_USERS.find((candidate) => candidate.id === userId) : undefined;
+	return user ? toSessionUser(user) : null;
+}
+
+function toSessionIdentity(user: MockUser) {
 	return {
 		id: user.id,
 		name: user.name,
 		email: user.email,
 		avatarUrl: user.avatarUrl,
-		role: user.role,
+		profile: structuredClone(user.profile),
 		mustChangePassword: user.mustChangePassword
 	};
 }
 
-/**
- * Sessão mockada atual (ou `null` sem login / fora do browser). Usada pelo
- * mock de acompanhamento para distinguir analista de solicitante, como o
- * backend faz pela sessão. Uso exclusivo em testes DEV.
- */
-export function getMockSessionUser(): SessionUser | null {
-	const userId = readSessionCookie();
-	const user = userId ? MOCK_USERS.find((candidate) => candidate.id === userId) : undefined;
-	return user ? toSessionUser(user) : null;
+function toSessionUser(user: MockUser): SessionUser {
+	return {
+		...toSessionIdentity(user),
+		isRoot: user.profile.isRoot,
+		permissions: structuredClone(user.permissions),
+		session: buildMockSession(user.id)
+	};
+}
+
+// Espelha GET /auth/me: identidade em `profile`, sem `role` legado.
+function toSessionPayload(user: MockUser) {
+	return {
+		...toSessionIdentity(user),
+		permissions: structuredClone(user.permissions),
+		session: buildMockSession(user.id)
+	};
+}
+
+function buildMockSession(userId: string) {
+	const serverTime = Date.now();
+	const lastActivity = lastActivityByUser.get(userId) ?? serverTime;
+
+	return {
+		idleTimeoutSeconds: MOCK_IDLE_TIMEOUT_SECONDS,
+		warningBeforeSeconds: MOCK_WARNING_BEFORE_SECONDS,
+		expiresAt: new Date(lastActivity + MOCK_IDLE_TIMEOUT_SECONDS * 1000).toISOString(),
+		serverTime: new Date(serverTime).toISOString()
+	};
 }
 
 function readSessionCookie(): string | null {
