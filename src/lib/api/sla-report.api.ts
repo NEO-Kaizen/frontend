@@ -1,6 +1,7 @@
-import { apiClient, apiFetch, readDownloadFilename } from './client';
+import { apiClient, apiFetch } from './client';
 import { MOCK_DOMAINS } from '$lib/mocks';
-import type { FileDownload } from '$lib/types/report';
+import type { FileDownload } from '$lib/types/attachment';
+import { readDownloadFilename } from '$lib/utils/download';
 import type {
 	SlaReportFileFormat,
 	SlaReportQuery,

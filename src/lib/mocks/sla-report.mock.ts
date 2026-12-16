@@ -1,5 +1,5 @@
 import { getSlaStageLabel, SLA_NON_STAGE_MODE_LABELS } from '$lib/constants/sla-report';
-import type { FileDownload } from '$lib/types/report';
+import type { FileDownload } from '$lib/types/attachment';
 import { ApiError } from '$lib/types/result';
 import type {
 	SlaReportCurrent,

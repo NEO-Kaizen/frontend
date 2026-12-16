@@ -1,5 +1,5 @@
 import { getSlaReport, getSlaReportFile, getSlaReportRequests } from '$lib/api/sla-report.api';
-import type { FileDownload } from '$lib/types/report';
+import type { FileDownload } from '$lib/types/attachment';
 import { ApiError, type Result } from '$lib/types/result';
 import {
 	SLA_NON_STAGE_MODES,

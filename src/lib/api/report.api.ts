@@ -1,8 +1,9 @@
-import { apiFetch, readDownloadFilename } from './client';
+import { apiFetch } from './client';
 import { MOCK_DOMAINS } from '$lib/mocks';
 import { appendQueueFilterParams } from '$lib/utils/queue-filters';
 import type { QueueFilterQuery } from '$lib/types/queue';
 import type { QueueCsvDownload } from '$lib/types/report';
+import { readDownloadFilename } from '$lib/utils/download';
 
 const QUEUE_EXPORT_PATH = '/reports/requests.csv';
 const FALLBACK_FILENAME = 'solicitacoes.csv';
