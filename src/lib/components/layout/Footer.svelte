@@ -11,9 +11,6 @@
 	// e a atribuição não é exibida.
 	const BASE_PLATFORM_NAME = 'MAAT';
 
-	// Ano exibido no copyright.
-	const COPYRIGHT_YEAR = new Date().getFullYear();
-
 	interface Props {
 		variant?: 'full' | 'compact';
 	}
@@ -52,7 +49,7 @@
 							height={42}
 						/>
 					</div>
-					<p id="footer-brand" class="footer__brand-name">{platformName}</p>
+					<h2 id="footer-brand" class="footer__brand-name">{platformName}</h2>
 					<p class="footer__tagline">
 						Central unificada para abertura e acompanhamento de solicitações.
 					</p>
@@ -88,7 +85,7 @@
 		<div class="footer__bottom">
 			<div class="footer__bottom-inner">
 				<p class="footer__copyright">
-					© {COPYRIGHT_YEAR}
+					© {new Date().getFullYear()}
 					{platformName}. Todos os direitos reservados.
 				</p>
 				{#if isRebranded}
@@ -102,7 +99,7 @@
 
 			<div class="footer__center">
 				<p class="footer__copyright-compact">
-					© {COPYRIGHT_YEAR}
+					© {new Date().getFullYear()}
 					{platformName}. Todos os direitos reservados.
 				</p>
 				{#if isRebranded}

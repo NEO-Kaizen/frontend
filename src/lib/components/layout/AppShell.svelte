@@ -2,7 +2,7 @@
 	import { afterNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { tick, type Snippet } from 'svelte';
+	import { onMount, tick, type Snippet } from 'svelte';
 
 	import Icon from '$lib/components/Icon.svelte';
 	import NotificationCenter from '$lib/components/NotificationCenter.svelte';
@@ -24,14 +24,20 @@
 
 	let isSidebarOpen = $state(false);
 	let menuButton = $state<HTMLButtonElement | null>(null);
+	let isMobileViewport = $state(false);
+
+	onMount(() => {
+		isMobileViewport = window.innerWidth <= 1024;
+	});
 
 	let isNotificationCenterOpen = $state(false);
 	let lastUserId: string | null | undefined;
-	let notificationTrigger: HTMLElement | null = null;
+	let notificationTrigger = $state<HTMLElement | null>(null);
 
 	function closeOverlays() {
 		isSidebarOpen = false;
 		isNotificationCenterOpen = false;
+		notificationTrigger = null;
 	}
 
 	// Se a sessão mudar (login/logout/troca de usuário), fecha os overlays para
@@ -63,7 +69,8 @@
 		}
 
 		notificationTrigger =
-			document.activeElement instanceof HTMLElement ? document.activeElement : null;
+			document.getElementById('notification-bell') ??
+			(document.activeElement instanceof HTMLElement ? document.activeElement : null);
 
 		// No mobile o sino fica dentro do drawer. Fechar a sidebar evita que o
 		// Centro fique atrás dela e do backdrop do drawer.
@@ -71,7 +78,7 @@
 		isNotificationCenterOpen = true;
 	}
 
-	function closeNotificationCenter() {
+	function closeNotificationCenter({ restoreFocus = true }: { restoreFocus?: boolean } = {}) {
 		if (!isNotificationCenterOpen) return;
 
 		isNotificationCenterOpen = false;
@@ -79,8 +86,10 @@
 		const trigger = notificationTrigger;
 		notificationTrigger = null;
 
+		if (!restoreFocus) return;
+
 		void tick().then(() => {
-			if (window.innerWidth <= 1024) {
+			if (isMobileViewport) {
 				menuButton?.focus();
 				return;
 			}
@@ -113,6 +122,8 @@
 	}
 
 	function handleResize() {
+		isMobileViewport = window.innerWidth <= 1024;
+
 		if (window.innerWidth > 1024 && isSidebarOpen) {
 			isSidebarOpen = false;
 		}
@@ -125,7 +136,7 @@
 	{#if showSidebar}
 		<AppSidebar
 			isOpen={isSidebarOpen}
-			isInert={isNotificationCenterOpen}
+			isInert={isNotificationCenterOpen && isMobileViewport}
 			onClose={closeSidebar}
 			{isNotificationCenterOpen}
 			onToggleNotificationCenter={toggleNotificationCenter}
@@ -133,10 +144,17 @@
 	{/if}
 
 	{#if isNotificationCenterOpen}
-		<NotificationCenter onClose={closeNotificationCenter} />
+		<NotificationCenter
+			onClose={closeNotificationCenter}
+			anchor={notificationTrigger}
+			isModal={isMobileViewport}
+		/>
 	{/if}
 
-	<div class="app-shell__main" inert={isSidebarOpen || isNotificationCenterOpen}>
+	<div
+		class="app-shell__main"
+		inert={isSidebarOpen || (isNotificationCenterOpen && isMobileViewport)}
+	>
 		{#if showSidebar}
 			<div class="app-shell__mobile-bar">
 				<button
@@ -212,6 +230,14 @@
 	.app-shell__menu:focus-visible {
 		outline: 2px solid var(--secondary-color);
 		outline-offset: 2px;
+	}
+
+	/* Reserva o espaço do trilho fixo da sidebar. A expansão por hover
+	   sobrepõe o conteúdo sem deslocá-lo. */
+	@media (hover: hover) and (pointer: fine) and (min-width: 1025px) {
+		.app-shell:not(.app-shell--no-sidebar) {
+			padding-left: var(--sidebar-width-compact);
+		}
 	}
 
 	@media (max-width: 1024px) {

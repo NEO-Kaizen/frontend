@@ -24,7 +24,7 @@ créditos, e de forma **compacta** nas demais páginas internas.
 ### No escopo
 
 - variantes `full` e `compact` no componente `Footer`;
-- exibição completa na home administrativa e em todo o modo público;
+- exibição completa na home real de cada perfil interno e em todo o modo público;
 - acesso rápido, dicas de uso e créditos de desenvolvimento;
 - regra de atribuição de marca ("Powered by") para portais rebrandeados.
 
@@ -38,12 +38,17 @@ créditos, e de forma **compacta** nas demais páginas internas.
 
 ## 4. Variantes e onde aparecem
 
-| Contexto                               | Layout / rota                                          | Variante           |
-| -------------------------------------- | ------------------------------------------------------ | ------------------ |
-| Modo público (visitante e solicitante) | `src/routes/(public)/+layout.svelte`                   | `full`             |
-| Home administrativa                    | `src/routes/(admin)/+layout.svelte` em `/(admin)/home` | `full`             |
-| Demais páginas administrativas         | `src/routes/(admin)/+layout.svelte`                    | `compact`          |
-| Demais áreas autenticadas              | `<Footer />` sem prop (ex.: `redefinir-senha`)         | `compact` (padrão) |
+| Contexto                               | Layout / rota                                                                                   | Variante           |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------- | ------------------ |
+| Modo público (visitante e solicitante) | `src/routes/(public)/+layout.svelte`                                                            | `full`             |
+| Home real do perfil interno            | `src/routes/(admin)/+layout.svelte`, quando `page.route.id === getHomeRedirect(page.data.user)` | `full`             |
+| Demais páginas administrativas         | `src/routes/(admin)/+layout.svelte`                                                             | `compact`          |
+| Demais áreas autenticadas              | `<Footer />` sem prop (ex.: `redefinir-senha`)                                                  | `compact` (padrão) |
+
+As homes reais dos perfis internos são definidas por `getHomeRedirect()` em
+`src/lib/services/access.service.ts` (ex.: `/fila`, `/dashboard`, `/usuarios`,
+`/historico-de-logs`, `/configuracoes`), conforme as permissões do usuário. A rota
+`/(admin)/home` é legada e não é destino de redirecionamento de login.
 
 O valor padrão de `variant` é `compact`, preservando o comportamento anterior de
 qualquer consumidor que use `<Footer />` sem prop — por exemplo,
@@ -108,7 +113,7 @@ O componente não faz requisição: lê `page.data.portalConfig` (SSR-consistent
 
 ## 10. Critérios de aceite
 
-- [x] Rodapé completo na home de todos os perfis (incluindo a home administrativa).
+- [x] Rodapé completo na home real de todos os perfis internos.
 - [x] Rodapé completo em todo o modo público.
 - [x] Demais páginas internas mantêm o rodapé compacto, sem regressão.
 - [x] Atribuição "Powered by MAAT Flow" apenas em portais rebrandeados.
@@ -122,16 +127,14 @@ O componente não faz requisição: lê `page.data.portalConfig` (SSR-consistent
 npm run format
 npm run lint
 npm run check
+npm test
 npm run build
 ```
 
-- `format`: sem alterações de conteúdo no escopo do footer.
-- `lint`: sem erros.
-- `check`: 0 erros; 3 warnings pré-existentes em
-  `src/routes/(admin)/fila/[protocolo]/components/AssignAction.svelte`
-  (seletores CSS não utilizados, fora do escopo).
-- `build`: concluído com sucesso.
-- O projeto não possui script `test` no `package.json`.
+- `format`/`lint`: sem erros no escopo do footer.
+- `check`: validar ausência de erros novos (warnings pré-existentes fora do escopo devem ser registrados se aparecerem).
+- `test`: suíte Vitest do projeto (`npm test` = `vitest run`).
+- `build`: deve concluir com sucesso.
 
 ---
 

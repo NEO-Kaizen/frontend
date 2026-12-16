@@ -2,12 +2,15 @@
 	import { page } from '$app/state';
 
 	import Footer from '$lib/components/layout/Footer.svelte';
+	import { getHomeRedirect } from '$lib/services/access.service';
 
 	let { children } = $props();
 
-	// Home administrativa usa o footer completo (todos os perfis internos);
-	// as demais páginas do admin mantêm o footer compacto.
-	const footerVariant = $derived(page.route.id === '/(admin)/home' ? 'full' : 'compact');
+	// Home real do perfil interno (primeiro destino após login/redirecionamento).
+	// Assim cada perfil recebe o rodapé completo na sua própria home.
+	const footerVariant = $derived(
+		page.route.id === getHomeRedirect(page.data.user) ? 'full' : 'compact'
+	);
 </script>
 
 {@render children()}
