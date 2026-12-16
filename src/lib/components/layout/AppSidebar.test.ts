@@ -197,15 +197,14 @@ describe('AppSidebar — navegação por permissões', () => {
 		expect(screen.getAllByRole('link', { name: 'Nova Solicitação' }).length).toBeGreaterThan(0);
 	});
 
-	it('mostra Perguntas frequentes mesmo sem permiss?es administrativas', () => {
+	it('mostra Perguntas frequentes e explica falta de permissões quando não há acesso administrativo', () => {
 		renderSidebar(visualizador);
 
 		expect(screen.getByRole('link', { name: 'Perguntas frequentes' })).toBeInTheDocument();
 		expect(
-			screen.queryByText('Seu perfil n?o possui permiss?es de acesso. Fale com um administrador.')
-		).not.toBeInTheDocument();
+			screen.getByText('Seu perfil não possui permissões de acesso. Fale com um administrador.')
+		).toBeInTheDocument();
 	});
-
 	it('esconde a busca para autenticado sem acesso à fila nem ao acompanhamento', () => {
 		renderSidebar(visualizador);
 

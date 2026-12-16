@@ -92,8 +92,8 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
 				id: 'esqueci-senha',
 				question: 'Esqueci minha senha. Como recuperar?',
 				answer:
-					'Na tela de login, use a opção de recuperação de senha, se estiver disponível no seu portal. Caso não consiga recuperar o acesso, procure o administrador responsável pelo portal.',
-				tags: ['senha', 'recuperar', 'esqueci']
+					'Procure o administrador responsável pelo portal para redefinir seu acesso. Se você já está autenticado e deseja alterar a senha, use a opção de redefinição de senha disponível na área interna.',
+				tags: ['senha', 'recuperar', 'esqueci', 'administrador']
 			},
 			{
 				id: 'sem-autorizacao',

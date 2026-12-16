@@ -418,20 +418,11 @@
 		</nav>
 		{#if !currentUser}
 			<p class="sidebar__hint">Busque solicitações ou inicie uma nova solicitação.</p>
-		{/if}
-	{:else}
-		<div class="sidebar__nav">
-			<p class="sidebar__section-label">Solicitações</p>
+		{:else if !canSearch && !canCreateRequest && navItems.every((item) => item.href === FAQ_PATH)}
 			<p class="sidebar__hint">
-				{#if canCreateRequest}
-					Inicie uma nova solicitação.
-				{:else if canSearch}
-					Busque solicitações.
-				{:else}
-					Seu perfil não possui permissões de acesso. Fale com um administrador.
-				{/if}
+				Seu perfil não possui permissões de acesso. Fale com um administrador.
 			</p>
-		</div>
+		{/if}
 	{/if}
 
 	<div class="sidebar__footer">
