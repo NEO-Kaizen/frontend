@@ -11,6 +11,7 @@ import {
 } from '$lib/config/sla-policy.service';
 import { guardAny, hasAny } from '$lib/services/access.service';
 import { PORTAL_ACCESS_KEYS, SLA_POLICY_ACCESS_KEYS } from '$lib/types/permission';
+import { isAdministratorProfile } from '$lib/utils/profile-labels';
 import type { PageServerLoad } from './$types';
 
 // Leitura autoritativa da configuração para a tela de admin: o `hooks.server`
@@ -50,6 +51,7 @@ export const load: PageServerLoad = async ({ locals, url, fetch }) => {
 				: {};
 
 	return {
+		isAdministrator: isAdministratorProfile(locals.user?.profile),
 		...portalConfigResult,
 		duplicateDetection: duplicateResult?.ok ? duplicateResult.data : null,
 		duplicateDetectionLoadError:

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
 	import { DEFAULT_PORTAL_CONFIG } from '$lib/config/portal-defaults';
+	import DatabaseExportCard from './components/DatabaseExportCard.svelte';
 	import AccessCard from './components/AccessCard.svelte';
 	import AssetsCard from './components/AssetsCard.svelte';
 	import CategoriesCard from './components/CategoriesCard.svelte';
@@ -63,6 +64,11 @@
 					initial={data.duplicateDetection}
 					loadError={data.duplicateDetectionLoadError}
 				/>
+			</div>
+		{/if}
+		{#if data.isAdministrator}
+			<div class="database-export-full">
+				<DatabaseExportCard />
 			</div>
 		{/if}
 		{#if data.slaPolicy || data.slaPolicyLoadError}
@@ -142,7 +148,8 @@
 
 	.status-full,
 	.duplicates-full,
-	.sla-full {
+	.sla-full,
+	.database-export-full {
 		grid-column: 1 / -1;
 	}
 
@@ -189,6 +196,10 @@
 
 		.sla-full {
 			order: 9;
+		}
+
+		.database-export-full {
+			order: 10;
 		}
 	}
 </style>
