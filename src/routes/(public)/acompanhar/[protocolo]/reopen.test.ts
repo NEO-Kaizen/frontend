@@ -195,6 +195,16 @@ afterEach(() => {
 });
 
 describe('RF02 — acompanhamento e operação de reabertura', () => {
+	it('F00: envolve o acompanhamento carregado no contêiner com padding da página', async () => {
+		render(Page, { props: { data: data(), params: { protocolo: data().protocol }, form: null } });
+		const heading = await screen.findByRole('heading', { name: `Demanda ${A}` });
+
+		expect(heading.closest('.tracking-page')?.parentElement).toHaveClass(
+			'content-container',
+			'tracking-container'
+		);
+	});
+
 	it.each([{ canReopen: false }, { closureRef: undefined }])(
 		'F01: oculta ação quando a capacidade ou referência está ausente (%j)',
 		async (overrides) => {

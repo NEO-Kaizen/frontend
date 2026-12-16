@@ -630,6 +630,18 @@
 		gap: var(--spacing-md);
 	}
 
+	.requester-details :global(.toggle-section) {
+		padding-bottom: var(--spacing-md);
+	}
+
+	.requester-details :global(.toggle-section:last-child) {
+		padding-bottom: 0;
+	}
+
+	.requester-details :global(.inner) {
+		padding: 4px 20px var(--spacing-md);
+	}
+
 	.edit-toolbar {
 		position: sticky;
 		/* No desktop não há mais topbar; no mobile a barra de menu do shell
@@ -693,6 +705,10 @@
 		gap: var(--spacing-md) var(--spacing-lg);
 		margin-bottom: var(--spacing-md);
 		align-items: start;
+	}
+
+	.grid:last-child {
+		margin-bottom: 0;
 	}
 
 	.multiline-stack {
