@@ -1,7 +1,11 @@
 import { ApiError } from '$lib/types/result';
 import { can, has } from '$lib/utils/permission-checks';
 import { listProfilesMock } from './profiles.mock';
-import { computePrioritizationResult, getSavedPrioritizationNotes } from './prioritization.mock';
+import {
+	computePrioritizationResult,
+	getSavedPrioritizationJustification,
+	getSavedPrioritizationNotes
+} from './prioritization.mock';
 import { mockUsers } from './users.mock';
 import { getMeMock, getMockSessionUser } from './auth.mock';
 import { getMockStatuses } from './portal-config.mock';
@@ -486,6 +490,13 @@ export const mockRequestDetails: RequestDetail[] = [
 
 // Limites espelhados do contrato — o mock simula a validação do backend.
 const MAX_FILES = 5;
+const REQUESTER_ATTACHMENT_REMOVAL_ERROR =
+	'Um ou mais anexos não podem ser removidos desta solicitação.';
+
+/** ID determinístico dos anexos da solicitação nas projeções do mock. */
+export function mockRequesterAttachmentId(protocol: string, index: number): string {
+	return `mock-attachment-${protocol}-${index + 1}`;
+}
 const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10MB
 const ALLOWED_MIME_TYPES = [
 	'application/pdf',
@@ -562,7 +573,7 @@ function registerCreatedRequest(protocol: string, payload: CreateRequestPayload)
 		protocol,
 		status: 'Solicitação enviada',
 		priority: null,
-		prioritization: { score: null, maxScore: 50, label: null, notes: {} },
+		prioritization: { score: null, maxScore: 50, label: null, notes: {}, justification: '' },
 		assignee: null,
 		mappingAssignee: null,
 		assigneeDeadline: null,
@@ -1214,7 +1225,9 @@ export const mockInternalRequestDetails: InternalRequestDetail[] = [
 				areas_impactadas: 4,
 				alinhamento_estrategico: 5,
 				complexidade_estimada: 3
-			}
+			},
+			justification:
+				'A prioridade sugerida é Alta (38 de 50). Os critérios que mais contribuíram foram Impacto operacional (nota 5), Alinhamento estratégico (nota 5) e Urgência (nota 5).'
 		},
 		assignee: {
 			id: MOCK_ASSIGNEES.fernandoAlves,
@@ -1311,7 +1324,7 @@ export const mockInternalRequestDetails: InternalRequestDetail[] = [
 		protocol: 'MAAT-8K3P-9X2M',
 		status: 'Concluído',
 		priority: null,
-		prioritization: { score: null, maxScore: 50, label: null, notes: {} },
+		prioritization: { score: null, maxScore: 50, label: null, notes: {}, justification: '' },
 		assignee: {
 			id: MOCK_ASSIGNEES.fernandoAlves,
 			name: 'Fernando Alves',
@@ -1373,7 +1386,7 @@ export const mockInternalRequestDetails: InternalRequestDetail[] = [
 		protocol: 'MAAT-7C4F-1NXR',
 		status: 'Pendente de informações',
 		priority: null,
-		prioritization: { score: null, maxScore: 50, label: null, notes: {} },
+		prioritization: { score: null, maxScore: 50, label: null, notes: {}, justification: '' },
 		assignee: {
 			id: MOCK_ASSIGNEES.carlosMendes,
 			name: 'Carlos Mendes',
@@ -1445,7 +1458,7 @@ export const mockInternalRequestDetails: InternalRequestDetail[] = [
 		protocol: 'MAAT-9R3D-7KWF',
 		status: 'Aguardando mapeamento',
 		priority: 'Alta',
-		prioritization: { score: null, maxScore: 50, label: null, notes: {} },
+		prioritization: { score: null, maxScore: 50, label: null, notes: {}, justification: '' },
 		assignee: {
 			id: MOCK_ASSIGNEES.lucasGomes,
 			name: 'Lucas Gomes',
@@ -1521,7 +1534,7 @@ export const mockInternalRequestDetails: InternalRequestDetail[] = [
 		protocol: 'MAAT-3V8K-6JPN',
 		status: 'Priorizado',
 		priority: 'Média',
-		prioritization: { score: null, maxScore: 50, label: null, notes: {} },
+		prioritization: { score: null, maxScore: 50, label: null, notes: {}, justification: '' },
 		assignee: {
 			id: MOCK_ASSIGNEES.anaSouza,
 			name: 'Ana Souza',
@@ -1688,7 +1701,7 @@ export function reopenOwnedRequestMock(protocol: string, userId: string, closure
 	detail.mappingAssigneeId = null;
 	detail.assigneeDeadline = null;
 	detail.priority = null;
-	detail.prioritization = { score: null, maxScore: 50, label: null, notes: {} };
+	detail.prioritization = { score: null, maxScore: 50, label: null, notes: {}, justification: '' };
 	detail.triage = null;
 	detail.mappingDate = null;
 	detail.meeting = null;
@@ -1715,11 +1728,13 @@ export function getInternalRequestMock(protocol: string): Promise<InternalReques
 	const hasEvaluation = Object.keys(savedNotes).length > 0;
 	const computed = hasEvaluation ? computePrioritizationResult(savedNotes) : null;
 
+	const savedJustification = getSavedPrioritizationJustification(normalized);
 	const prioritization = {
 		score: computed ? computed.score : detail.prioritization.score,
 		maxScore: 50 as const,
 		label: computed ? computed.classification : detail.prioritization.label,
-		notes: hasEvaluation ? savedNotes : detail.prioritization.notes
+		notes: hasEvaluation ? savedNotes : detail.prioritization.notes,
+		justification: hasEvaluation ? savedJustification : detail.prioritization.justification
 	};
 
 	return delay(MOCK_LATENCY_MS).then(() => structuredClone({ ...detail, prioritization }));
@@ -1816,6 +1831,72 @@ export function updateRequesterRequestMock(
 	detail.lastUpdate = new Date().toISOString();
 
 	return Promise.resolve({ protocol: detail.protocol, updated: true });
+}
+
+export function updateRequesterRequestWithFilesMock(
+	protocol: string,
+	payload: UpdateRequesterRequestPayload,
+	files: File[] = []
+): Promise<RequesterUpdateResponse> {
+	const normalized = protocol.toLowerCase().trim();
+	const detail = mockInternalRequestDetails.find(
+		(d) => d.protocol.toLowerCase().trim() === normalized
+	);
+	if (!detail) return updateRequesterRequestMock(protocol, payload);
+
+	const validationError = validateAttachments(files);
+	if (validationError) return Promise.reject(new ApiError(400, validationError));
+
+	const removeAttachmentIds = [...new Set(payload.removeAttachmentIds ?? [])];
+	const currentAttachmentIds = detail.attachments.map((_, index) =>
+		mockRequesterAttachmentId(detail.protocol, index)
+	);
+	const removedIndexes = new Set<number>();
+	for (const attachmentId of removeAttachmentIds) {
+		const index = currentAttachmentIds.indexOf(attachmentId);
+		if (index === -1) {
+			return Promise.reject(new ApiError(400, REQUESTER_ATTACHMENT_REMOVAL_ERROR));
+		}
+		removedIndexes.add(index);
+	}
+
+	if (
+		(removedIndexes.size > 0 || files.length > 0) &&
+		detail.attachments.length - removedIndexes.size + files.length > MAX_FILES
+	) {
+		return Promise.reject(new ApiError(400, `Máximo de ${MAX_FILES} anexos por solicitação.`));
+	}
+
+	const nextPreferences = payload.schedulePreferences;
+	const scheduleChanged =
+		nextPreferences !== undefined &&
+		!isSameBlockValue([...(detail.schedulePreferences ?? [])].sort(), [...nextPreferences].sort());
+
+	return updateRequesterRequestMock(protocol, payload).then((response) => {
+		if (scheduleChanged && nextPreferences !== undefined) {
+			detail.schedulePreferences = [...nextPreferences];
+		}
+		if (removedIndexes.size > 0) {
+			detail.attachments = detail.attachments.filter((_, index) => !removedIndexes.has(index));
+		}
+		if (files.length > 0) {
+			detail.attachments.push(
+				...files.map((file) => ({
+					fileName: file.name,
+					mimeType: file.type,
+					sizeBytes: file.size,
+					downloadUrl: null,
+					canDownload: false
+				}))
+			);
+		}
+
+		const updated =
+			response.updated || scheduleChanged || removedIndexes.size > 0 || files.length > 0;
+		if (updated && !response.updated) detail.lastUpdate = new Date().toISOString();
+
+		return { protocol: detail.protocol, updated };
+	});
 }
 
 export async function createTriageMock(

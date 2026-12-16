@@ -69,7 +69,10 @@ export function createPrioritizationSuggestionFlow({
 		if (!suggestion) return;
 
 		onAccept(suggestion);
-		announcement = 'Sugestão aplicada às notas. Revise e clique em Salvar notas para confirmar.';
+		// Depois de aceita, a sugestão deixa de ser uma prévia: some o destaque
+		// e as ações de decidir. A justificativa aplicada segue somente leitura
+		// até o PUT, controlada pela própria calculadora.
+		clear('Sugestão aplicada às notas. Revise e clique em Salvar notas para confirmar.');
 	}
 
 	function clear(nextAnnouncement: string): void {
