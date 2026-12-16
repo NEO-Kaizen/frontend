@@ -2,12 +2,15 @@
 
 ## Suítes
 
-- `npm run test:e2e` — roda a suíte RF16 (#271) e depois as demais suítes.
+- `npm run test:e2e` — roda as suítes RF16 e RF10 e, em seguida, as demais suítes (que usam `E2E_API_URL`).
 - `npm run test:e2e:rf16` — roda somente a suíte RF16, com mock de API próprio.
 - `npm run test:e2e:rf23` — roda somente a suíte RF23 (#346/#347), com mock de
   API e relógio controlado, sem backend.
+- `npm run test:e2e:sla` — roda somente a suíte RF10 (#367), com mock HTTP e
+  build de preview, sem backend.
 - `npm run test:e2e:ui` — UI mode das demais suítes.
 - `npm run test:e2e:rf16:ui` — UI mode da suíte RF16.
+- `npm run test:e2e:sla:ui` — UI mode da suíte RF10.
 
 ## RF16 (#271)
 
@@ -43,8 +46,30 @@ Variáveis:
 
 A suíte roda pelo `playwright.rf23.config.ts` e está explicitamente listada no
 `testIgnore` do `playwright.config.ts` principal (junto com a suíte RF16), para
-que `npm run test:e2e` não a colete com as portas/API erradas. O job `e2e-rf23`
-do CI instala o Chromium e executa `npm run test:e2e:rf23`.
+que `npm run test:e2e` não a colete com as portas/API erradas. O job `e2e` do
+CI instala o Chromium uma vez e executa `npm run test:e2e:rf23` e depois a
+suíte RF10.
+
+## RF10 (#367)
+
+A suíte `tests/e2e/sla-policy.spec.ts` usa um mock HTTP stateful para `/auth/me`,
+`/sla-policy`, `/sla-policy/timezones` e as rotas de versões, incluindo os fetches do `+page.server.ts`.
+Roda sobre `npm run build && npm run preview` para desligar os mocks internos de
+dev, que interceptariam as chamadas antes do servidor HTTP. O config também
+neutraliza `API_INTERNAL_URL`, evitando que um `.env` redirecione os fetches SSR
+para o backend real.
+
+Variáveis:
+
+- `E2E_SLA_API_URL` — origem do mock de API; padrão
+  `http://localhost:43173`. Precisa ser `localhost`/`127.0.0.1`, com porta
+  explícita.
+- `E2E_SLA_FRONTEND_PORT` — porta do app; padrão `5174`. O host do app é
+  derivado da origem da API para manter o cookie de sessão same-site.
+
+A suíte está no `testIgnore` do `playwright.config.ts` principal e é executada
+pelo `playwright.sla-policy.config.ts`; o mesmo job `e2e` do CI executa
+`npm run test:e2e:sla` depois de `npm run test:e2e:rf23`.
 
 As demais suítes usam `E2E_API_URL` (padrão `http://localhost:3000`), que pode
 apontar para o backend real. A suíte RF16 é excluída do `playwright.config.ts`

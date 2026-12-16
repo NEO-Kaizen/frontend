@@ -577,6 +577,41 @@
 		saveError = null;
 	}
 
+	function handleScheduleChange(preferences: string[]): void {
+		if (!draft || !isEditMode || isSaving) return;
+		draft.schedulePreferences = preferences;
+		const next = { ...errors };
+		for (const key of Object.keys(next)) {
+			if (key === 'schedulePreferences' || key.startsWith('schedulePreferences.')) {
+				delete next[key];
+			}
+		}
+		errors = next;
+		saveError = null;
+	}
+
+	function handleAttachmentsChange(files: File[], error?: string): void {
+		if (!draft || !isEditMode || isSaving) return;
+		draft.newAttachments = files;
+		const next = { ...errors };
+		if (error) {
+			next.attachments = error;
+		} else {
+			delete next.attachments;
+		}
+		errors = next;
+		saveError = null;
+	}
+
+	function handleAttachmentRemovalChange(attachmentIds: string[]): void {
+		if (!draft || !isEditMode || isSaving) return;
+		draft.removeAttachmentIds = attachmentIds;
+		const next = { ...errors };
+		delete next.attachments;
+		errors = next;
+		saveError = null;
+	}
+
 	function handleFieldBlur(path: string): void {
 		if (!draft || !authenticatedDetails || !isEditMode || isSaving) return;
 
@@ -603,6 +638,14 @@
 			draft,
 			authenticatedDetails.operational.desiredDeadline
 		);
+		document
+			.querySelectorAll<HTMLInputElement>('#requester-details input[type="datetime-local"]')
+			.forEach((input, index) => {
+				if (input.validity.badInput) {
+					validation[`schedulePreferences.${index}`] =
+						'Data e hora inválidas. Use o formato DD/MM/AAAA HH:MM';
+				}
+			});
 		errors = validation;
 		if (Object.keys(validation).length > 0) {
 			saveError = 'Verifique os campos destacados antes de salvar.';
@@ -617,16 +660,17 @@
 		try {
 			const result = await updateRequesterRequest(
 				protocol,
-				toRequesterUpdatePayload(draft, authenticatedDetails)
+				toRequesterUpdatePayload(draft, authenticatedDetails),
+				undefined,
+				draft.newAttachments ?? []
 			);
 			if (!isCurrentView(current)) return;
 
 			if (!result.ok) {
-				if (result.error.status === 422 && result.error.fields) {
+				if (result.error.fields) {
 					errors = result.error.fields;
 					if (Object.keys(errors).length > 0) {
 						await focusFirstInvalidField();
-						return;
 					}
 				}
 				const message = result.error.message || 'Não foi possível salvar as alterações.';
@@ -949,7 +993,7 @@
 				</button>
 			</div>
 
-			{#if saveError}
+			{#if saveError && (!isEditMode || activeTab !== 'solicitacao')}
 				<p class="save-feedback save-error" role="alert">{saveError}</p>
 			{/if}
 			{#if saveSuccess && !isEditMode}
@@ -967,10 +1011,14 @@
 						{errors}
 						onFieldChange={handleFieldChange}
 						onFieldBlur={handleFieldBlur}
+						onScheduleChange={handleScheduleChange}
+						onAttachmentsChange={handleAttachmentsChange}
+						onAttachmentRemovalChange={handleAttachmentRemovalChange}
 						onSave={() => void handleSave()}
 						onCancel={handleCancel}
 						{isSaving}
 						{hasUnsavedChanges}
+						{saveError}
 					/>
 					<RelatedTrackingRequests relatedRequests={relatedItems} />
 				{:else if activeTab === 'pendencias'}

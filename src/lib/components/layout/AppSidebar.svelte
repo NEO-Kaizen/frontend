@@ -7,7 +7,11 @@
 	import Icon from '$lib/components/Icon.svelte';
 	import NotificationBell from '$lib/components/NotificationBell.svelte';
 	import { can, getHomePath, has, hasAny } from '$lib/services/access.service';
-	import { PORTAL_ACCESS_KEYS, QUEUE_SEARCH_KEYS } from '$lib/types/permission';
+	import {
+		PORTAL_ACCESS_KEYS,
+		QUEUE_SEARCH_KEYS,
+		SLA_POLICY_ACCESS_KEYS
+	} from '$lib/types/permission';
 	import { searchRequests } from '$lib/services/request.service';
 	import { getThemeMode, toggleTheme } from '$lib/states/theme.svelte';
 	import { sessionIdleState } from '$lib/states/session-idle.svelte';
@@ -48,6 +52,7 @@
 	const PUBLIC_HOME_PATH = resolve('/');
 	const NEW_REQUEST_PATH = resolve('/(public)/solicitacao');
 	const TRACKING_PATH = resolve('/(public)/acompanhar');
+	const FAQ_PATH = resolve('/(public)/perguntas-frequentes');
 	const QUEUE_PATH = resolve('/(admin)/fila');
 	const DASHBOARD_PATH = resolve('/(admin)/dashboard');
 	const LOGS_PATH = resolve('/(admin)/historico-de-logs');
@@ -115,9 +120,11 @@
 			items.push({ name: 'Gerenciar Usuários', icon: 'manageUsers', href: USERS_PATH });
 		}
 
-		if (hasAny(PORTAL_ACCESS_KEYS, currentUser)) {
+		if (hasAny([...PORTAL_ACCESS_KEYS, ...SLA_POLICY_ACCESS_KEYS], currentUser)) {
 			items.push({ name: 'Configurações', icon: 'settings', href: SETTINGS_PATH });
 		}
+
+		items.push({ name: 'Perguntas frequentes', icon: 'help', href: FAQ_PATH });
 
 		return items;
 	});
@@ -296,6 +303,7 @@
 	id="app-sidebar"
 	class="sidebar"
 	class:open={isOpen}
+	class:sidebar--pinned={isNotificationCenterOpen}
 	aria-label="Navegação principal"
 	inert={isInert}
 	bind:this={sidebarElement}
@@ -412,20 +420,11 @@
 		</nav>
 		{#if !currentUser}
 			<p class="sidebar__hint">Busque solicitações ou inicie uma nova solicitação.</p>
-		{/if}
-	{:else}
-		<div class="sidebar__nav">
-			<p class="sidebar__section-label">Solicitações</p>
+		{:else if !canSearch && !canCreateRequest && navItems.every((item) => item.href === FAQ_PATH)}
 			<p class="sidebar__hint">
-				{#if canCreateRequest}
-					Inicie uma nova solicitação.
-				{:else if canSearch}
-					Busque solicitações.
-				{:else}
-					Seu perfil não possui permissões de acesso. Fale com um administrador.
-				{/if}
+				Seu perfil não possui permissões de acesso. Fale com um administrador.
 			</p>
-		</div>
+		{/if}
 	{/if}
 
 	<div class="sidebar__footer">
@@ -1062,8 +1061,7 @@
 			transition: width 0.2s ease-in-out;
 		}
 
-		.sidebar:hover,
-		.sidebar:has(:focus-visible) {
+		.sidebar:is(:hover, :has(:focus-visible), .sidebar--pinned) {
 			width: var(--sidebar-width-expanded);
 		}
 
@@ -1195,59 +1193,47 @@
 			pointer-events: none;
 		}
 
-		.sidebar:hover .sidebar__brand,
-		.sidebar:has(:focus-visible) .sidebar__brand {
+		.sidebar:is(:hover, :has(:focus-visible), .sidebar--pinned) .sidebar__brand {
 			justify-content: flex-start;
 		}
 
-		.sidebar:hover .sidebar__logo-collapsed,
-		.sidebar:has(:focus-visible) .sidebar__logo-collapsed {
+		.sidebar:is(:hover, :has(:focus-visible), .sidebar--pinned) .sidebar__logo-collapsed {
 			display: none;
 		}
 
-		.sidebar:hover .sidebar__logo-expanded,
-		.sidebar:has(:focus-visible) .sidebar__logo-expanded {
+		.sidebar:is(:hover, :has(:focus-visible), .sidebar--pinned) .sidebar__logo-expanded {
 			display: inline-flex;
 		}
 
-		.sidebar:hover .sidebar__search,
-		.sidebar:has(:focus-visible) .sidebar__search {
+		.sidebar:is(:hover, :has(:focus-visible), .sidebar--pinned) .sidebar__search {
 			border-color: var(--white-gray);
 			background-color: var(--white);
 		}
 
-		:global([data-theme='dark']) .sidebar:hover .sidebar__search,
-		:global([data-theme='dark']) .sidebar:has(:focus-visible) .sidebar__search {
+		:global([data-theme='dark'])
+			.sidebar:is(:hover, :has(:focus-visible), .sidebar--pinned)
+			.sidebar__search {
 			background-color: var(--surface);
 		}
 
-		.sidebar:hover .sidebar__logout,
-		.sidebar:has(:focus-visible) .sidebar__logout {
+		.sidebar:is(:hover, :has(:focus-visible), .sidebar--pinned) .sidebar__logout {
 			opacity: 1;
 			pointer-events: auto;
 			transition: opacity 0.12s ease-in-out 0.1s;
 		}
 
-		.sidebar:hover .sidebar__search-input,
-		.sidebar:has(:focus-visible) .sidebar__search-input,
-		.sidebar:hover .sidebar__cta-label,
-		.sidebar:has(:focus-visible) .sidebar__cta-label,
-		.sidebar:hover .sidebar__item-label,
-		.sidebar:has(:focus-visible) .sidebar__item-label,
-		.sidebar:hover .sidebar__utility-label,
-		.sidebar:has(:focus-visible) .sidebar__utility-label,
-		.sidebar:hover .sidebar__admin-access-label,
-		.sidebar:has(:focus-visible) .sidebar__admin-access-label,
-		.sidebar:hover .sidebar__user-text,
-		.sidebar:has(:focus-visible) .sidebar__user-text,
-		.sidebar:hover .sidebar__section-label,
-		.sidebar:has(:focus-visible) .sidebar__section-label,
-		.sidebar:hover .sidebar__hint,
-		.sidebar:has(:focus-visible) .sidebar__hint,
-		.sidebar:hover .sidebar__search-feedback,
-		.sidebar:has(:focus-visible) .sidebar__search-feedback,
-		.sidebar:hover .sidebar__utilities :global(.notification-bell__label),
-		.sidebar:has(:focus-visible) .sidebar__utilities :global(.notification-bell__label) {
+		.sidebar:is(:hover, :has(:focus-visible), .sidebar--pinned) .sidebar__search-input,
+		.sidebar:is(:hover, :has(:focus-visible), .sidebar--pinned) .sidebar__cta-label,
+		.sidebar:is(:hover, :has(:focus-visible), .sidebar--pinned) .sidebar__item-label,
+		.sidebar:is(:hover, :has(:focus-visible), .sidebar--pinned) .sidebar__utility-label,
+		.sidebar:is(:hover, :has(:focus-visible), .sidebar--pinned) .sidebar__admin-access-label,
+		.sidebar:is(:hover, :has(:focus-visible), .sidebar--pinned) .sidebar__user-text,
+		.sidebar:is(:hover, :has(:focus-visible), .sidebar--pinned) .sidebar__section-label,
+		.sidebar:is(:hover, :has(:focus-visible), .sidebar--pinned) .sidebar__hint,
+		.sidebar:is(:hover, :has(:focus-visible), .sidebar--pinned) .sidebar__search-feedback,
+		.sidebar:is(:hover, :has(:focus-visible), .sidebar--pinned)
+			.sidebar__utilities
+			:global(.notification-bell__label) {
 			opacity: 1;
 			pointer-events: auto;
 		}

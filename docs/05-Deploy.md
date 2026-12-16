@@ -129,14 +129,17 @@ limpo. Não use `git pull` ali: o CD é a única fonte do código. Se quiser evi
 
 ## CD (GitHub Actions)
 
-`.github/workflows/deploy.yml` tem quatro jobs:
+`.github/workflows/deploy.yml` tem três jobs:
 
 | Job       | O que faz                                                                                                                                                                                    |
 | --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `verify`  | só em `pull_request` de `.github/**` ou `deploy/**`: actionlint, shellcheck e `deploy/deploy.test.sh`. Não usa segredo.                                                                      |
 | `gate`    | resolve o alvo: `homolog` (CI verde) → staging; `workflow_dispatch` → alvo do input. Exige SHA no topo da branch, CI verde para aquele SHA e, em produção, `adapter-node` no `package.json`. |
 | `package` | checkout do SHA, `npm ci`, `npm run check`, `npm run lint`, build com o `BASE_PATH` do alvo, `npm prune --omit=dev`, `tar` do artefato e upload. Sem segredos.                               |
 | `deploy`  | baixa o artefato, instala e conecta o OpenVPN, configura SSH, envia `release.tgz`, executa o `deploy.sh` e publica o resumo. Usa os segredos do repositório.                                 |
+
+A validação de mudanças em workflows e scripts de deploy fica em `.github/workflows/pipeline.yml`
+(`Pipeline / verify`): roda em `pull_request` que toca `.github/workflows/**` ou `deploy/**`, com
+actionlint, shellcheck e `deploy/deploy.test.sh`. Não usa segredo e não dispara jobs do CD.
 
 O `deploy.sh` não fica armazenado na VM: o workflow o envia por SSH a cada execução, então roda sempre
 a versão revisada do commit alvo.
@@ -173,7 +176,8 @@ O proxy externo só roteia o prefixo `/server03`, então staging vive **dentro**
 location /staging/api/ {
     proxy_pass http://127.0.0.1:3001/;
     proxy_http_version 1.1;
-    proxy_set_header Connection "";
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $connection_upgrade;
     proxy_set_header Host <host-publico>;
     proxy_set_header X-Forwarded-Proto https;
     proxy_cookie_path / /server03/staging/;
@@ -191,6 +195,23 @@ location /staging/ {
 ```
 
 E, dentro do `server { }` do vhost `:80`: `include /etc/nginx/snippets/frontend-staging.conf;`
+
+As locations que fazem proxy para o **backend** (`/staging/api/` acima, o `/api/` de produção no
+vhost `:80` e os `/api/` das entradas por VPN `:4189` e `:4193`) repassam o upgrade do WebSocket da
+Conversa (RF21, `GET /ws/conversation`): sem `Upgrade`/`Connection: upgrade` o Node nunca emite o
+evento `upgrade` e quem responde ao handshake é o Express com 404. O `map` é definido **uma única
+vez**, no contexto `http` (por exemplo em `/etc/nginx/conf.d/websocket-upgrade-map.conf`):
+
+```nginx
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+```
+
+Aplicação manual, com backup prévio do arquivo alterado: `sudo nginx -t && sudo systemctl reload
+nginx`. Locations do **frontend** mantêm `proxy_set_header Connection "";`. Diagnóstico completo e
+evidências por camada: NEO-Kaizen/backend#335.
 
 `proxy_cookie_path` é obrigatório: staging e produção compartilham o host, então o `session_id` de
 staging precisa de um `Path` próprio (`/server03/staging/`) para não sobrescrever a sessão de produção.
@@ -313,6 +334,67 @@ deploy de um ambiente não tem `.deploy-previous`, portanto não tem rollback.
 - O login em staging depende do backend de staging publicado e com `CORS_ORIGINS` contendo a origem
   pública.
 
+## Armadilhas de infraestrutura
+
+### Limite de ~4 KB em headers de resposta
+
+O proxy externo responde `502` quando o cabeçalho de resposta passa de ~4 KB. O SvelteKit emite um
+`Link:` com os preloads da página (3,8–4,5 KB nas telas autenticadas), o que estoura o limite e derruba
+`/fila`, `/usuarios` e `/historico-de-logs` — sem erro no log da aplicação, porque o app responde 200.
+
+Sintoma: `200` direto em `127.0.0.1:<porta><base>/<rota>` e `502` pelo proxy, só nas rotas com mais
+chunks.
+
+O vhost precisava de duas correções, aplicadas em `maat` e `maat-vpn-staging`:
+
+```nginx
+proxy_buffer_size 16k;
+proxy_buffers 8 16k;
+proxy_busy_buffers_size 32k;
+proxy_hide_header Link;
+```
+
+O primeiro grupo sobe o buffer do **nosso** Nginx (o default de 4 KB também derrubava a resposta). O
+`proxy_hide_header Link` reduz a resposta de ~4,8 KB para ~283 bytes, que é o que o proxy externo
+aceita. Trade-off: o browser perde as dicas de `modulepreload`; o backend não usa `Link` em nenhuma
+resposta, então nada mais é afetado.
+
+Diagnóstico:
+
+```bash
+curl -s -D - -o /dev/null -H 'Cookie: session_id=<sessão>' \
+  http://127.0.0.1:4194/server03/staging/fila | wc -c   # > 4096 = risco
+```
+
+### Permissões do RBAC: bootstrap no backend
+
+A matriz dos cinco perfis base **não** é do frontend e não deve ser semeada à mão. No backend ela é
+aplicada por migration de dados, e a conta Admin Root é garantida no boot:
+
+- `migrations/20261201120000_apply_base_profiles.js` (idempotente) aplica os 5 perfis, `is_root`, as
+  flags de atribuição e a matriz de 37 chaves por perfil;
+- `ensureAdminRootAccount()` (boot) cria/garante a conta única do Root a partir de `ADMIN_ROOT_*`;
+- PR: [NEO-Kaizen/backend#256](https://github.com/NEO-Kaizen/backend/pull/256) (commit `0eb4acb`), que
+  removeu os seeds `014_base_profile_permissions` e `015_admin_root_account`.
+
+Sintoma em ambiente migrado antes desse bootstrap (ou enquanto o PR não entra): `profile_permissions`
+vazio, API devolvendo `permissions: []`, UI escondendo tudo e guards negando — sem erro de rede.
+
+Até o #256 chegar ao ambiente, a correção pontual é rodar o seed equivalente (repositório do backend,
+com o `.env` do ambiente):
+
+```bash
+node node_modules/knex/bin/cli.js seed:run --env development --specific=014_base_profile_permissions.js
+```
+
+O `--env development` é obrigatório: com `NODE_ENV=production` no `.env`, o knex escolhe um ambiente
+`production` que não existe no `knexfile.js`. Depois do #256 esse comando deixa de existir — a migration
+reaplica o mesmo estado a cada deploy.
+
+Estado esperado em qualquer um dos caminhos: 5 perfis (`Solicitante` 3, `Analista` 18, `Gestor` 14,
+`Administrador` 37, `Admin Root` 37) e 109 concessões. Sem `ADMIN_ROOT_*` configurado, o perfil Root
+existe mas fica sem conta — nenhuma ação root-only tem dono.
+
 ## Testes do pipeline
 
 Antes de abrir PR:
@@ -323,4 +405,5 @@ shellcheck deploy/deploy.sh deploy/deploy.test.sh
 npx prettier --check .
 ```
 
-O job `verify` roda os mesmos testes em PRs que tocam `.github/**` ou `deploy/**`.
+O workflow `Pipeline` (job `verify`) roda actionlint, shellcheck e `deploy/deploy.test.sh` em PRs que
+tocam `.github/workflows/**` ou `deploy/**`; formatação e lint continuam no CI.

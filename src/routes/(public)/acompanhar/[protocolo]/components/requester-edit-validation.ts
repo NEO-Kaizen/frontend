@@ -14,8 +14,10 @@ import type {
 	UpdateRequesterRequestPayload,
 	YesNoDetail
 } from '$lib/types/request';
+import { validatePendingAttachmentFile } from '$lib/pendency/pending-attachments';
 import type { RequesterRequestDetails } from '$lib/types/requester-tracking';
 import { isFutureOrToday, isRequired, isValidDate, parseNumber } from '$lib/utils/validations';
+import { validateRequesterIdentityFields } from '$lib/utils/requester-identity-validation';
 
 export interface RequesterEditDraft {
 	requester: {
@@ -57,9 +59,15 @@ export interface RequesterEditDraft {
 		handlesRestrictedInfo: YesNoDetail | undefined;
 		additionalNotes: string;
 	};
+	schedulePreferences?: string[];
+	newAttachments?: File[];
+	removeAttachmentIds?: string[];
+	originalSchedulePreferences?: string[];
+	existingAttachmentCount?: number;
 }
 
 const DETAIL_SUFFIX = 'Detail';
+export const MAX_REQUEST_ATTACHMENTS = 5;
 
 const YES_NO_PATHS = new Set([
 	'operational.hasManualControls',
@@ -126,6 +134,64 @@ function isISODate(value: string): boolean {
 function todayAsISODate(): string {
 	const today = new Date();
 	return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+}
+
+function sameSchedulePreferences(current: readonly string[], previous: readonly string[]): boolean {
+	const sortedCurrent = [...current].sort();
+	const sortedPrevious = [...previous].sort();
+	return (
+		sortedCurrent.length === sortedPrevious.length &&
+		sortedCurrent.every((preference, index) => preference === sortedPrevious[index])
+	);
+}
+
+function schedulePreferenceError(value: string): string | null {
+	if (!value) return 'Informe a data e a hora no formato DD/MM/AAAA HH:MM';
+
+	const match = /^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])T([01]\d|2[0-3]):[0-5]\d$/.exec(
+		value
+	);
+	if (!match) return 'Data e hora inválidas. Use o formato DD/MM/AAAA HH:MM';
+
+	const year = Number(match[1]);
+	const month = Number(match[2]);
+	const day = Number(match[3]);
+	const leapYear = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+	const daysPerMonth = [31, leapYear ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
+	return day <= daysPerMonth[month - 1] ? null : 'Horário inexistente no calendário.';
+}
+
+function validateNewAttachments(files: File[], existingAttachmentCount: number): string | null {
+	if (files.length > 0 && existingAttachmentCount + files.length > MAX_REQUEST_ATTACHMENTS) {
+		return `Máximo de ${MAX_REQUEST_ATTACHMENTS} anexos por solicitação.`;
+	}
+
+	for (const file of files) {
+		const message = validatePendingAttachmentFile(file, { occupiedCount: 0 });
+		if (message) return message;
+	}
+
+	return null;
+}
+
+export function queueRequesterEditAttachments(
+	currentFiles: File[],
+	selectedFiles: File[],
+	existingAttachmentCount: number
+): { files: File[]; error: string | null } {
+	const availableSlots = Math.max(
+		0,
+		MAX_REQUEST_ATTACHMENTS - existingAttachmentCount - currentFiles.length
+	);
+	const acceptedFiles = selectedFiles.slice(0, availableSlots);
+	const files = [...currentFiles, ...acceptedFiles];
+	const error =
+		acceptedFiles.length < selectedFiles.length
+			? `Máximo de ${MAX_REQUEST_ATTACHMENTS} anexos por solicitação.`
+			: validateNewAttachments(files, existingAttachmentCount);
+
+	return { files, error };
 }
 
 function requiredMessage(): string {
@@ -231,7 +297,7 @@ function normalizeYesNoForComparison(
 	return value.trim();
 }
 
-function normalizeDraftForComparison(draft: RequesterEditDraft) {
+function normalizeDraftForComparison(draft: RequesterEditDraft, includeSchedulePreferences = true) {
 	const { requester, demand, operational, complementary } = draft;
 
 	return {
@@ -273,7 +339,23 @@ function normalizeDraftForComparison(draft: RequesterEditDraft) {
 			dependsOnOtherAreas: normalizeYesNoForComparison(complementary.dependsOnOtherAreas),
 			handlesRestrictedInfo: normalizeYesNoForComparison(complementary.handlesRestrictedInfo),
 			additionalNotes: complementary.additionalNotes.trim()
-		}
+		},
+		...(includeSchedulePreferences && draft.schedulePreferences !== undefined
+			? { schedulePreferences: [...draft.schedulePreferences].sort() }
+			: {}),
+		...(draft.newAttachments && draft.newAttachments.length > 0
+			? {
+					newAttachments: draft.newAttachments.map((file) => ({
+						name: file.name,
+						type: file.type,
+						size: file.size,
+						lastModified: file.lastModified
+					}))
+				}
+			: {}),
+		...(draft.removeAttachmentIds && draft.removeAttachmentIds.length > 0
+			? { removeAttachmentIds: [...draft.removeAttachmentIds].sort() }
+			: {})
 	};
 }
 
@@ -317,7 +399,12 @@ export function toRequesterEditDraft(details: RequesterRequestDetails): Requeste
 			dependsOnOtherAreas: details.complementary?.dependsOnOtherAreas,
 			handlesRestrictedInfo: details.complementary?.handlesRestrictedInfo,
 			additionalNotes: details.complementary?.additionalNotes ?? ''
-		}
+		},
+		schedulePreferences: [...(details.schedulePreferences ?? [])],
+		newAttachments: [],
+		removeAttachmentIds: [],
+		originalSchedulePreferences: [...(details.schedulePreferences ?? [])],
+		existingAttachmentCount: details.attachments.length
 	};
 }
 
@@ -357,10 +444,7 @@ export function validateRequesterEditDraft(
 	const errors: Record<string, string> = {};
 	const { requester, demand, operational, complementary } = draft;
 
-	validateRequiredText(errors, 'requester.area', requester.area, 100);
-	validateOptionalText(errors, 'requester.department', requester.department, 100);
-	validateRequiredText(errors, 'requester.manager', requester.manager, 150);
-	validateOptionalText(errors, 'requester.additionalContact', requester.additionalContact, 100);
+	Object.assign(errors, validateRequesterIdentityFields(requester));
 
 	validateRequiredText(errors, 'demand.title', demand.title, 150);
 	validateOptionField(
@@ -496,6 +580,45 @@ export function validateRequesterEditDraft(
 		2000
 	);
 
+	if (draft.schedulePreferences !== undefined) {
+		const originalPreferences = draft.originalSchedulePreferences ?? [];
+		const preferencesChanged = !sameSchedulePreferences(
+			draft.schedulePreferences,
+			originalPreferences
+		);
+		const now = new Date();
+		if (draft.schedulePreferences.length === 0 && preferencesChanged) {
+			errors.schedulePreferences = 'Selecione pelo menos 1 opção de horário.';
+		} else if (draft.schedulePreferences.length > 3) {
+			errors.schedulePreferences = 'Máximo de 3 opções de horário.';
+		} else if (draft.schedulePreferences.length > 0) {
+			if (new Set(draft.schedulePreferences).size !== draft.schedulePreferences.length) {
+				errors.schedulePreferences = 'Horários duplicados não são permitidos.';
+			}
+			draft.schedulePreferences.forEach((preference, index) => {
+				const message = schedulePreferenceError(preference);
+				if (message) {
+					errors[`schedulePreferences.${index}`] = message;
+				} else if (
+					!originalPreferences.includes(preference) &&
+					// `datetime-local` has no zone; parsing uses the browser's local time.
+					new Date(preference).getTime() <= now.getTime()
+				) {
+					errors[`schedulePreferences.${index}`] = 'Escolha uma data e hora posteriores às atuais';
+				}
+			});
+		}
+	}
+
+	if (draft.newAttachments !== undefined) {
+		const activeExistingCount = Math.max(
+			0,
+			(draft.existingAttachmentCount ?? 0) - (draft.removeAttachmentIds?.length ?? 0)
+		);
+		const fileValidation = validateNewAttachments(draft.newAttachments, activeExistingCount);
+		if (fileValidation) errors.attachments = fileValidation;
+	}
+
 	return errors;
 }
 
@@ -522,8 +645,12 @@ export function isRequesterDraftDirty(
 	draft: RequesterEditDraft,
 	original: RequesterRequestDetails
 ): boolean {
-	const normalizedDraft = normalizeDraftForComparison(draft);
-	const normalizedOriginal = normalizeDraftForComparison(toRequesterEditDraft(original));
+	const includeSchedulePreferences = draft.schedulePreferences !== undefined;
+	const normalizedDraft = normalizeDraftForComparison(draft, includeSchedulePreferences);
+	const normalizedOriginal = normalizeDraftForComparison(
+		toRequesterEditDraft(original),
+		includeSchedulePreferences
+	);
 
 	return JSON.stringify(normalizedDraft) !== JSON.stringify(normalizedOriginal);
 }
@@ -563,6 +690,9 @@ export function toRequesterUpdatePayload(
 	void original;
 
 	const { requester, demand, operational } = draft;
+	const schedulePreferencesChanged =
+		draft.schedulePreferences !== undefined &&
+		!sameSchedulePreferences(draft.schedulePreferences, original.schedulePreferences ?? []);
 	const hasManualControls =
 		operational.hasManualControls === false ? false : (operational.hasManualControls ?? '').trim();
 	const complementary = buildComplementary(draft);
@@ -600,6 +730,12 @@ export function toRequesterUpdatePayload(
 			desiredDeadline: operational.desiredDeadline.trim(),
 			perceivedCriticality: operational.perceivedCriticality.trim() as Criticality
 		},
-		...(complementary ? { complementary } : {})
+		...(complementary ? { complementary } : {}),
+		...(schedulePreferencesChanged && draft.schedulePreferences !== undefined
+			? { schedulePreferences: [...draft.schedulePreferences] }
+			: {}),
+		...(draft.removeAttachmentIds && draft.removeAttachmentIds.length > 0
+			? { removeAttachmentIds: [...draft.removeAttachmentIds] }
+			: {})
 	};
 }

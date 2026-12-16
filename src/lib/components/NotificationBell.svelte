@@ -82,12 +82,13 @@
 
 <button
 	type="button"
+	id="notification-bell"
 	class="notification-bell"
-	class:is-error={isError}
 	aria-label={ariaLabel}
 	aria-busy={isLoading}
 	aria-haspopup="dialog"
 	aria-expanded={isCenterOpen}
+	aria-controls={isCenterOpen ? 'notification-center' : undefined}
 	title={isError ? 'Não foi possível carregar as notificações' : 'Notificações'}
 	onclick={handleClick}
 >
@@ -100,11 +101,12 @@
 					data-testid="notification-badge-skeleton"
 					aria-hidden="true"
 				></span>
+			{:else if isError}
+				<span class="badge-error" data-testid="notification-badge-error" aria-hidden="true">!</span>
 			{:else if hasUnread}
-				<span class="badge" role="status" aria-live="polite">{displayCount}</span>
-			{/if}
-			{#if isError}
-				<span class="error-dot" aria-hidden="true"></span>
+				<span class="badge" data-testid="notification-badge" role="status" aria-live="polite"
+					>{displayCount}</span
+				>
 			{/if}
 		</span>
 	</span>
@@ -151,13 +153,20 @@
 		line-height: 1;
 	}
 
-	.error-dot {
+	.badge-error {
 		position: absolute;
-		top: -2px;
-		right: -2px;
-		width: 10px;
-		height: 10px;
+		top: -7px;
+		right: -9px;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 20px;
+		height: 20px;
 		border-radius: 100%;
-		background-color: var(--status-yellow);
+		background-color: var(--status-red);
+		color: var(--on-dark);
+		font-size: 12px;
+		font-weight: 700;
+		line-height: 1;
 	}
 </style>

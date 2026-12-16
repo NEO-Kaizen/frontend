@@ -1,3 +1,7 @@
+import {
+	loadPrioritizationMockSaved,
+	savePrioritizationMockSaved
+} from '$lib/services/prioritization-draft.service';
 import { ApiError } from '$lib/types/result';
 import {
 	MAX_NOTE,
@@ -33,9 +37,22 @@ type MockCriterionId = (typeof mockCriteria)[number]['id'];
 // Simulação de persistência do Backend para que a reavaliação carregue as
 // notas salvas durante a sessão de desenvolvimento (via /requests/:protocol/internal).
 const savedNotesByProtocol = new Map<string, CriterionNotes>();
+const savedJustificationByProtocol = new Map<string, string>();
 
 export function getSavedPrioritizationNotes(protocol: string): CriterionNotes {
-	return savedNotesByProtocol.get(protocol.toLowerCase().trim()) ?? {};
+	const normalized = protocol.toLowerCase().trim();
+	return (
+		loadPrioritizationMockSaved(normalized)?.notes ?? savedNotesByProtocol.get(normalized) ?? {}
+	);
+}
+
+export function getSavedPrioritizationJustification(protocol: string): string {
+	const normalized = protocol.toLowerCase().trim();
+	return (
+		loadPrioritizationMockSaved(normalized)?.justification ??
+		savedJustificationByProtocol.get(normalized) ??
+		''
+	);
 }
 
 // RN-007: score = (Σ (nota × peso) / Σ peso) × 10, 1 casa decimal (10..50).
@@ -76,15 +93,24 @@ export function getPrioritizationCriteriaMock(): Promise<ListCriteriaResponse> {
 // PUT /prioritization/:protocol/score — calcula no "servidor" (mock) e persiste.
 export function savePrioritizationMock(
 	protocol: string,
-	notes: CriterionNotes
+	notes: CriterionNotes,
+	justification?: string
 ): Promise<EvaluatePrioritizationResponse> {
 	const normalized = protocol.toLowerCase().trim();
 
 	if (notes && typeof notes === 'object' && !Array.isArray(notes)) {
 		savedNotesByProtocol.set(normalized, notes);
 	}
+	const trimmedJustification = justification?.trim() ?? '';
+	if (trimmedJustification) savedJustificationByProtocol.set(normalized, trimmedJustification);
+	else savedJustificationByProtocol.delete(normalized);
 
 	const { score, classification } = computePrioritizationResult(notes);
+	savePrioritizationMockSaved(normalized, {
+		notes: { ...notes },
+		justification: trimmedJustification,
+		result: { score, maxScore: mockCriteria.length * MAX_NOTE, level: classification }
+	});
 
 	return Promise.resolve({
 		protocol,
@@ -164,18 +190,77 @@ const MOCK_SUGGESTION_SOURCES = {
 	]
 } satisfies Record<MockCriterionId, MockSuggestionSource[]>;
 
-// Justificativa fixa da v1, gerada da mesma tabela de sinais do mock para
-// manter o texto coerente com a tabela local. Cabe no limite de 1.000.
-function buildJustification(): string {
-	return Object.entries(MOCK_SUGGESTION_SOURCES)
-		.map(([criterion, sources]) => {
-			const signals = sources.map(({ field, weight }) => `${field} (${weight})`).join(' + ');
-			return `${criterion} = ${signals}`;
-		})
-		.join('; ');
+function formatMockNameList(names: string[]): string {
+	if (names.length === 0) return '';
+	if (names.length === 1) return names[0] ?? '';
+	if (names.length === 2) return `${names[0]} e ${names[1]}`;
+	return `${names.slice(0, -1).join(', ')} e ${names.at(-1)}`;
 }
 
-export const PRIORITIZATION_SUGGESTION_JUSTIFICATION = buildJustification();
+function formatMockCriterionNotes(criteria: PrioritizationSuggestionCriterion[]): string {
+	return formatMockNameList(
+		criteria.map((criterion) => `${criterion.name} (nota ${criterion.note})`)
+	);
+}
+
+// Espelha a justificativa natural do backend para o modo mock de DEV.
+function buildJustification(
+	criteria: PrioritizationSuggestionCriterion[],
+	score: number,
+	classification: PrioritizationLevel
+): string {
+	const scoreLabel = Number.isInteger(score) ? String(score) : score.toFixed(1).replace('.', ',');
+	const sentences = [`A prioridade sugerida é ${classification} (${scoreLabel} de 50).`];
+
+	const drivers = criteria
+		.map((criterion, order) => ({ criterion, order }))
+		.sort(
+			(left, right) =>
+				right.criterion.note * right.criterion.weight -
+					left.criterion.note * left.criterion.weight ||
+				right.criterion.note - left.criterion.note ||
+				left.order - right.order
+		)
+		.map(({ criterion }) => criterion)
+		.filter((criterion) => criterion.note >= 4)
+		.slice(0, 3);
+	if (drivers.length > 0) {
+		sentences.push(
+			`Os critérios que mais contribuíram foram ${formatMockCriterionNotes(drivers)}.`
+		);
+	}
+
+	const lower = criteria
+		.map((criterion, order) => ({ criterion, order }))
+		.sort(
+			(left, right) =>
+				left.criterion.note - right.criterion.note ||
+				right.criterion.weight - left.criterion.weight ||
+				left.order - right.order
+		)
+		.map(({ criterion }) => criterion)
+		.filter((criterion) => criterion.note <= 2)
+		.slice(0, 2);
+	if (lower.length > 0) {
+		sentences.push(
+			`Já ${formatMockCriterionNotes(lower)} ${lower.length === 1 ? 'reduziu' : 'reduziram'} a pontuação.`
+		);
+	}
+
+	const defaults = criteria.filter((criterion) => criterion.isDefault);
+	if (defaults.length > 0) {
+		const names = formatMockNameList(defaults.slice(0, 4).map((criterion) => criterion.name));
+		sentences.push(
+			`Sem sinais suficientes, ${names} ${defaults.length === 1 ? 'ficou' : 'ficaram'} com a nota neutra 3.`
+		);
+	}
+
+	if (drivers.length === 0 && lower.length === 0 && defaults.length === 0) {
+		sentences.push('Os critérios ficaram com notas intermediárias, próximas do ponto neutro.');
+	}
+
+	return sentences.join(' ');
+}
 
 function buildSuggestionSource(source: MockSuggestionSource): PrioritizationSuggestionSource {
 	return {
@@ -280,11 +365,13 @@ function buildSuggestion(preliminaryComplexity: string | undefined): Prioritizat
 		score,
 		maxScore: mockCriteria.length * MAX_NOTE,
 		classification,
-		justification: PRIORITIZATION_SUGGESTION_JUSTIFICATION,
+		justification: buildJustification(criteria, score, classification),
 		rulesVersion: 'rules-v1',
 		criteria
 	};
 }
+
+export const PRIORITIZATION_SUGGESTION_JUSTIFICATION = buildSuggestion(undefined).justification;
 
 export type PrioritizationSuggestionMockScenario = 'success' | 'error';
 

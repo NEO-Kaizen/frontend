@@ -2,10 +2,7 @@
 	import { tick } from 'svelte';
 	import Button from '$lib/components/Button.svelte';
 	import Icon from '$lib/components/Icon.svelte';
-	import type {
-		PrioritizationExistingEvaluation,
-		PrioritizationSuggestion
-	} from '$lib/types/prioritization';
+	import type { PrioritizationSuggestion } from '$lib/types/prioritization';
 	import PrioritizationSuggestionPanel from './PrioritizationSuggestionPanel.svelte';
 
 	interface Props {
@@ -13,24 +10,12 @@
 		error: string;
 		isSuggesting: boolean;
 		isSaving: boolean;
-		existingEvaluation: PrioritizationExistingEvaluation;
 		onSuggest: () => Promise<void>;
-		onAccept: () => void;
-		onDiscard: () => void;
 		onContinueManually: () => void;
 	}
 
-	let {
-		suggestion,
-		error,
-		isSuggesting,
-		isSaving,
-		existingEvaluation,
-		onSuggest,
-		onAccept,
-		onDiscard,
-		onContinueManually
-	}: Props = $props();
+	let { suggestion, error, isSuggesting, isSaving, onSuggest, onContinueManually }: Props =
+		$props();
 
 	let triggerElement = $state<HTMLButtonElement | null>(null);
 	let toolbarElement = $state<HTMLElement | null>(null);
@@ -57,19 +42,9 @@
 		if (isSaving || isSuggesting) return;
 		const request = onSuggest();
 		// Durante o loading o gatilho fica disabled; o toolbar focável mantém
-		// o contexto até a sugestão (painel) ou o erro (retry) assumir o foco.
+		// o contexto até a sugestão (resumo) ou o erro (retry) assumir o foco.
 		focusSuggestionToolbar();
 		await request;
-	}
-
-	function handleAcceptSuggestion() {
-		if (isSaving) return;
-		onAccept();
-	}
-
-	function handleDiscardSuggestion() {
-		onDiscard();
-		focusSuggestionTrigger();
 	}
 
 	function handleContinueManually() {
@@ -78,71 +53,75 @@
 	}
 </script>
 
-<div
-	bind:this={toolbarElement}
-	class="suggestion-toolbar"
-	role="group"
-	aria-label="Ações da sugestão de prioridade"
-	tabindex="-1"
->
-	<p class="suggestion-hint">
-		Use uma sugestão automática como ponto de partida ou preencha as notas manualmente.
-	</p>
-	<Button
-		bind:buttonElement={triggerElement}
-		type="button"
-		variant="outline"
-		loading={isSuggesting}
-		disabled={isSaving}
-		onclick={handleSuggestPrioritization}
+<div class="suggestion-section" class:has-suggestion={suggestion !== null}>
+	<div
+		bind:this={toolbarElement}
+		class="suggestion-toolbar"
+		role="group"
+		aria-label="Ações da sugestão de prioridade"
+		tabindex="-1"
 	>
-		<Icon iconName="suggestion" iconSize="sm" />
-		{isSuggesting ? 'Calculando sugestão...' : 'Sugerir prioridade'}
-	</Button>
+		<p class="suggestion-hint">
+			Use uma sugestão automática como ponto de partida ou preencha as notas manualmente.
+		</p>
+		<Button
+			bind:buttonElement={triggerElement}
+			id="prioritization-suggest-trigger"
+			type="button"
+			variant="outline"
+			loading={isSuggesting}
+			disabled={isSaving}
+			onclick={handleSuggestPrioritization}
+		>
+			<Icon iconName="suggestion" iconSize="sm" />
+			{isSuggesting ? 'Calculando sugestão...' : 'Sugerir prioridade'}
+		</Button>
+	</div>
+
+	{#if error}
+		<div class="suggestion-error" role="alert">
+			<p>{error}</p>
+			<p class="suggestion-error-hint">Você pode continuar preenchendo as notas manualmente.</p>
+			<div class="suggestion-error-actions">
+				<Button
+					bind:buttonElement={retryElement}
+					variant="outline"
+					disabled={isSaving}
+					onclick={handleSuggestPrioritization}
+				>
+					Tentar novamente
+				</Button>
+				<Button variant="outline-neutral" disabled={isSaving} onclick={handleContinueManually}>
+					Continuar manualmente
+				</Button>
+			</div>
+		</div>
+	{/if}
+
+	{#if suggestion}
+		<PrioritizationSuggestionPanel {suggestion} />
+	{/if}
 </div>
 
-{#if error}
-	<div class="suggestion-error" role="alert">
-		<p>{error}</p>
-		<p class="suggestion-error-hint">Você pode continuar preenchendo as notas manualmente.</p>
-		<div class="suggestion-error-actions">
-			<Button
-				bind:buttonElement={retryElement}
-				variant="outline"
-				disabled={isSaving}
-				onclick={handleSuggestPrioritization}
-			>
-				Tentar novamente
-			</Button>
-			<Button variant="outline-neutral" disabled={isSaving} onclick={handleContinueManually}>
-				Continuar manualmente
-			</Button>
-		</div>
-	</div>
-{/if}
-
-{#if suggestion}
-	<PrioritizationSuggestionPanel
-		{suggestion}
-		{existingEvaluation}
-		{isSaving}
-		onAccept={handleAcceptSuggestion}
-		onDiscard={handleDiscardSuggestion}
-	/>
-{/if}
-
 <style>
+	.suggestion-section {
+		margin-bottom: var(--spacing-md);
+		padding: var(--spacing-sm) var(--spacing-md);
+		border: 1px dashed var(--white-gray);
+		border-radius: var(--radius-sm);
+		background: var(--background-color);
+	}
+
+	.suggestion-section.has-suggestion {
+		border-color: var(--suggestion-accent-border);
+	}
+
 	.suggestion-toolbar {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
 		flex-wrap: wrap;
 		gap: var(--spacing-md);
-		margin-bottom: var(--spacing-md);
-		padding: var(--spacing-sm) var(--spacing-md);
-		border: 1px dashed var(--white-gray);
-		border-radius: var(--radius-sm);
-		background: var(--background-color);
 	}
 
 	.suggestion-toolbar:focus {
@@ -165,8 +144,8 @@
 	}
 
 	.suggestion-error {
-		margin-bottom: var(--spacing-md);
-		padding: var(--spacing-md);
+		margin-top: var(--spacing-sm);
+		padding: var(--spacing-sm);
 		border: 1px solid var(--status-red);
 		border-radius: var(--radius-sm);
 		background: var(--status-red-bg);
