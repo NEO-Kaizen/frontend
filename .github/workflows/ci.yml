@@ -1,9 +1,11 @@
 # Pipeline de qualidade do frontend (P0).
 name: CI
 
-# Roda em qualquer branch; o filtro anterior restringia o CI à main.
+# Roda em PRs e nas branches de integração; push em branch de feature
+# duplicaria a execução já disparada pelo pull_request.
 on:
   push:
+    branches: [main, homolog]
   pull_request:
   workflow_dispatch:
 
@@ -11,7 +13,7 @@ on:
 permissions:
   contents: read
 
-# Cancela PRs antigos do mesmo ref; em main, deixa a execução terminar.
+# Cancela PRs antigos do mesmo ref; em main/homolog, deixa a execução terminar.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -123,12 +125,11 @@ jobs:
         env:
           PUBLIC_API_URL: http://127.0.0.1:3000
 
-  e2e-rf23:
-    # Evita custo de Chromium em pushes de feature: a suíte roda em PRs e nos
-    # branches de integração.
-    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/homolog' || github.ref == 'refs/heads/main'
+  # Suítes E2E offline em um único job: um npm ci, uma instalação do Chromium
+  # e um único check no PR.
+  e2e:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -150,55 +151,11 @@ jobs:
       - name: E2E RF23 (mock de API + relógio controlado)
         run: npm run test:e2e:rf23
 
-  e2e-rf15:
-    # Evita custo de Chromium em pushes de feature: a suíte roda em PRs e nos
-    # branches de integração.
-    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/homolog' || github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - name: Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-
-      - name: Instalar dependências
-        run: npm ci --no-audit --no-fund
-
-      - name: Chromium
-        run: npx playwright install chromium --with-deps
+      - name: E2E RF10 (mock HTTP + build de preview)
+        # Roda também se a suíte anterior falhar, para reportar as duas no log.
+        if: ${{ !cancelled() }}
+        run: npm run test:e2e:sla
 
       - name: E2E RF15 (mock de API do relatório de SLA)
+        if: ${{ !cancelled() }}
         run: npm run test:e2e:rf15
-
-  e2e-sla:
-    # Mesma política do RF23: Chromium em PRs e branches de integração.
-    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/homolog' || github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - name: Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-
-      - name: Instalar dependências
-        run: npm ci --no-audit --no-fund
-
-      - name: Chromium
-        run: npx playwright install chromium --with-deps
-
-      - name: E2E RF10 (mock HTTP + build de preview)
-        run: npm run test:e2e:sla

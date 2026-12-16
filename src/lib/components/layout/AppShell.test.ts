@@ -136,6 +136,29 @@ function notificationBell() {
 	return screen.getByRole('button', { name: /Notificações:/ });
 }
 
+function mockRect(overrides: Partial<DOMRect>): DOMRect {
+	return {
+		x: 0,
+		y: 0,
+		top: 0,
+		left: 0,
+		right: 0,
+		bottom: 0,
+		width: 0,
+		height: 0,
+		toJSON: () => ({}),
+		...overrides
+	} as DOMRect;
+}
+
+function setViewportWidth(width: number) {
+	Object.defineProperty(window, 'innerWidth', {
+		configurable: true,
+		writable: true,
+		value: width
+	});
+}
+
 beforeEach(() => {
 	vi.clearAllMocks();
 	mocks.goto.mockResolvedValue(undefined);
@@ -192,6 +215,9 @@ describe('AppShell — menu mobile e Centro de Notificações', () => {
 		await waitFor(() => {
 			expect(close).toHaveFocus();
 		});
+		expect(dialog).toHaveAttribute('aria-modal', 'true');
+		expect(dialog).toHaveClass('notification-center--modal');
+		expect(document.querySelector('.center-backdrop')).toBeInTheDocument();
 		expect(document.querySelector<HTMLElement>('.app-shell__main')?.inert).toBe(true);
 		expect(document.querySelector<HTMLElement>('#app-sidebar')?.inert).toBe(true);
 	});
@@ -231,11 +257,7 @@ describe('AppShell — menu mobile e Centro de Notificações', () => {
 	});
 
 	it('devolve o foco ao sino no desktop', async () => {
-		Object.defineProperty(window, 'innerWidth', {
-			configurable: true,
-			writable: true,
-			value: 1200
-		});
+		setViewportWidth(1200);
 
 		renderShell();
 
@@ -249,6 +271,80 @@ describe('AppShell — menu mobile e Centro de Notificações', () => {
 		await waitFor(() => {
 			expect(bell).toHaveFocus();
 		});
+	});
+
+	it('no desktop abre como popover não-modal ancorado ao sino', async () => {
+		setViewportWidth(1200);
+		renderShell();
+
+		const bell = notificationBell();
+		const sidebar = document.querySelector<HTMLElement>('#app-sidebar');
+		expect(sidebar).not.toBeNull();
+
+		vi.spyOn(bell, 'getBoundingClientRect').mockReturnValue(
+			mockRect({ left: 40, right: 80, top: 660, bottom: 700, width: 40, height: 40 })
+		);
+		vi.spyOn(sidebar!, 'getBoundingClientRect').mockReturnValue(
+			mockRect({ right: 296, width: 296, height: 768 })
+		);
+
+		bell.focus();
+		await fireEvent.click(bell);
+
+		const dialog = screen.getByRole('dialog', { name: 'Centro de notificações' });
+
+		expect(dialog).not.toHaveAttribute('aria-modal');
+		expect(dialog).toHaveClass('notification-center--popover');
+		expect(document.querySelector('.center-backdrop')).not.toBeInTheDocument();
+		expect(document.querySelector<HTMLElement>('.app-shell__main')?.inert).toBe(false);
+		expect(sidebar?.inert).toBe(false);
+		expect(sidebar).toHaveClass('sidebar--pinned');
+		expect(dialog.style.left).toBe('308px');
+		expect(dialog.style.bottom).toBe('68px');
+		expect(dialog.style.maxHeight).toBe('480px');
+	});
+
+	it('fecha o popover desktop pelo sino e devolve o foco', async () => {
+		setViewportWidth(1200);
+		renderShell();
+
+		const bell = notificationBell();
+		bell.focus();
+		await fireEvent.click(bell);
+		expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+		await fireEvent.pointerDown(bell);
+		await fireEvent.click(bell);
+
+		await waitFor(() => {
+			expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+		});
+		await waitFor(() => {
+			expect(bell).toHaveFocus();
+		});
+	});
+
+	it('fecha o popover desktop ao clicar fora sem devolver o foco ao sino', async () => {
+		setViewportWidth(1200);
+		renderShell();
+
+		const bell = notificationBell();
+		bell.focus();
+		await fireEvent.click(bell);
+
+		const dialog = screen.getByRole('dialog', { name: 'Centro de notificações' });
+		const close = within(dialog).getByRole('button', { name: 'Fechar centro de notificações' });
+
+		await waitFor(() => {
+			expect(close).toHaveFocus();
+		});
+
+		await fireEvent.pointerDown(document.body);
+
+		await waitFor(() => {
+			expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+		});
+		expect(bell).not.toHaveFocus();
 	});
 
 	it('fecha sidebar e Centro ao navegar', async () => {
@@ -278,11 +374,7 @@ describe('AppShell — menu mobile e Centro de Notificações', () => {
 		await fireEvent.click(menuButton());
 		expect(menuButton()).toHaveAttribute('aria-expanded', 'true');
 
-		Object.defineProperty(window, 'innerWidth', {
-			configurable: true,
-			writable: true,
-			value: 1200
-		});
+		setViewportWidth(1200);
 		await fireEvent.resize(window);
 
 		expect(menuButton()).toHaveAttribute('aria-expanded', 'false');

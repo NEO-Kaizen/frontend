@@ -126,7 +126,12 @@ function canWithCustody(user: SessionUser | null, key: string, custody: string):
 	);
 }
 
-function renderSidebar(user: SessionUser | null, pathname = '/acompanhar', homePath?: string) {
+function renderSidebar(
+	user: SessionUser | null,
+	pathname = '/acompanhar',
+	homePath?: string,
+	isNotificationCenterOpen = false
+) {
 	mocks.page.data.user = user;
 	mocks.page.url = new URL(pathname, 'http://localhost');
 	mocks.getHomePath.mockReturnValue(
@@ -142,7 +147,7 @@ function renderSidebar(user: SessionUser | null, pathname = '/acompanhar', homeP
 		props: {
 			isOpen: false,
 			onClose: vi.fn(),
-			isNotificationCenterOpen: false,
+			isNotificationCenterOpen,
 			onToggleNotificationCenter: vi.fn()
 		}
 	});
@@ -171,6 +176,14 @@ beforeEach(() => {
 	);
 });
 
+describe('AppSidebar — Centro de Notificações', () => {
+	it('marca a sidebar como fixada enquanto o Centro está aberto', () => {
+		renderSidebar(solicitante, '/acompanhar', undefined, true);
+
+		expect(document.querySelector('#app-sidebar')).toHaveClass('sidebar--pinned');
+	});
+});
+
 describe('AppSidebar — identidade do Perfil', () => {
 	it('exibe o nome real do Perfil da sessão autenticada', () => {
 		renderSidebar(visualizador);
@@ -197,14 +210,14 @@ describe('AppSidebar — navegação por permissões', () => {
 		expect(screen.getAllByRole('link', { name: 'Nova Solicitação' }).length).toBeGreaterThan(0);
 	});
 
-	it('explica a falta de permissões quando não há busca, CTA nem itens de navegação', () => {
+	it('mostra Perguntas frequentes e explica falta de permissões quando não há acesso administrativo', () => {
 		renderSidebar(visualizador);
 
+		expect(screen.getByRole('link', { name: 'Perguntas frequentes' })).toBeInTheDocument();
 		expect(
 			screen.getByText('Seu perfil não possui permissões de acesso. Fale com um administrador.')
 		).toBeInTheDocument();
 	});
-
 	it('esconde a busca para autenticado sem acesso à fila nem ao acompanhamento', () => {
 		renderSidebar(visualizador);
 

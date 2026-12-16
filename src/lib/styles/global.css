@@ -70,6 +70,13 @@
 	--status-yellow: var(--status-warning);
 	--status-yellow-bg: var(--status-warning-bg);
 
+	/* Cor semântica da Sugestão de prioridade: não pode se confundir com a
+		seleção do usuário (`--primary-color`) nem com as cores de status. */
+	--suggestion-accent: #6d28d9;
+	--suggestion-accent-bg: #f3e8ff;
+	--suggestion-accent-border: #a78bfa;
+	--suggestion-accent-text: #4c1d95;
+
 	--gradient: linear-gradient(143deg, #002068 0%, #039 100%);
 
 	--regular-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
@@ -122,6 +129,10 @@ html {
 
 html[data-theme='dark'] {
 	color-scheme: dark;
+	--suggestion-accent: #c4b5fd;
+	--suggestion-accent-bg: #2e1065;
+	--suggestion-accent-border: #7c3aed;
+	--suggestion-accent-text: #ede9fe;
 }
 
 /* Tema do portal. O layout injeta as duas paletas como custom properties no

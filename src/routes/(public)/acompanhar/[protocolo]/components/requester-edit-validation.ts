@@ -17,6 +17,7 @@ import type {
 import { validatePendingAttachmentFile } from '$lib/pendency/pending-attachments';
 import type { RequesterRequestDetails } from '$lib/types/requester-tracking';
 import { isFutureOrToday, isRequired, isValidDate, parseNumber } from '$lib/utils/validations';
+import { validateRequesterIdentityFields } from '$lib/utils/requester-identity-validation';
 
 export interface RequesterEditDraft {
 	requester: {
@@ -443,10 +444,7 @@ export function validateRequesterEditDraft(
 	const errors: Record<string, string> = {};
 	const { requester, demand, operational, complementary } = draft;
 
-	validateRequiredText(errors, 'requester.area', requester.area, 100);
-	validateOptionalText(errors, 'requester.department', requester.department, 100);
-	validateRequiredText(errors, 'requester.manager', requester.manager, 150);
-	validateOptionalText(errors, 'requester.additionalContact', requester.additionalContact, 100);
+	Object.assign(errors, validateRequesterIdentityFields(requester));
 
 	validateRequiredText(errors, 'demand.title', demand.title, 150);
 	validateOptionField(
