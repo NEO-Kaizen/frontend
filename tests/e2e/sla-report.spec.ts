@@ -347,13 +347,11 @@ test.describe('RF15 — Relatório de SLA e gargalos', () => {
 		const mappingRow = accumulationTable(page).getByRole('row', { name: /^Mapeamento/ });
 		await expect(mappingRow).toContainText('Maior acúmulo');
 		await expect(mappingRow.getByRole('cell').first()).toHaveText('8');
-		await expect(mappingRow.getByRole('link', { name: 'MAAT-E2E-0001' })).toHaveAttribute(
-			'href',
-			'/fila/MAAT-E2E-0001'
-		);
+		await expect(page.getByRole('columnheader', { name: 'Mais antigas' })).toHaveCount(0);
+		await expect(page.getByRole('columnheader', { name: '90% em até' })).toHaveCount(0);
 
 		const homologationRow = stageTimeTable(page).getByRole('row', { name: /^Homologação/ });
-		await expect(homologationRow.getByRole('cell')).toHaveText(['0', '---', '---']);
+		await expect(homologationRow.getByRole('cell')).toHaveText(['0', '---']);
 
 		await expect(page.getByRole('link', { name: 'Relatório de SLA' })).toBeVisible();
 	});
@@ -371,7 +369,7 @@ test.describe('RF15 — Relatório de SLA e gargalos', () => {
 		);
 
 		const mappingTime = stageTimeTable(page).getByRole('row', { name: /^Mapeamento/ });
-		await expect(mappingTime.getByRole('cell')).toHaveText(['0', '---', '---']);
+		await expect(mappingTime.getByRole('cell')).toHaveText(['0', '---']);
 
 		const mappingNow = accumulationTable(page).getByRole('row', { name: /^Mapeamento/ });
 		await expect(mappingNow.getByRole('cell').first()).toHaveText('8');
@@ -406,20 +404,21 @@ test.describe('RF15 — Relatório de SLA e gargalos', () => {
 		const alert = page.getByRole('alert').filter({ hasText: 'Filtros inválidos' });
 		await expect(alert).toContainText('A data inicial não pode ser posterior à data final.');
 		await expect(alert.getByRole('button', { name: 'Tentar novamente' })).toHaveCount(0);
-		await expect(page.getByRole('button', { name: 'Exportar CSV' })).toBeDisabled();
+		await expect(page.getByRole('button', { name: 'Exportar', exact: true })).toBeDisabled();
 
 		await alert.getByRole('link', { name: 'Limpar filtros' }).click();
 		await expect(page).toHaveURL(new RegExp(`${REPORT_PATH}$`));
 		await expect(accumulationTable(page)).toBeVisible();
 	});
 
-	test('mostra só as 3 mais antigas e abre a lista completa paginada', async ({ page }) => {
+	test('o número em andamento abre a lista completa paginada', async ({ page }) => {
 		await openReport(page, 'gestor', '?categoryId=1&from=2026-01-01');
 		await waitForHydration(page);
 
 		const mappingRow = accumulationTable(page).getByRole('row', { name: /^Mapeamento/ });
-		await expect(mappingRow.getByRole('listitem')).toHaveCount(3);
-		await mappingRow.getByRole('button', { name: /Ver todas as 8 solicitações/ }).click();
+		await mappingRow
+			.getByRole('button', { name: 'Ver 8 solicitações em andamento em Mapeamento' })
+			.click();
 
 		const dialog = page.getByRole('dialog', { name: 'Em andamento: Mapeamento' });
 		await expect(dialog).toContainText('12 solicitações');
@@ -440,7 +439,7 @@ test.describe('RF15 — Relatório de SLA e gargalos', () => {
 		await openReport(page, 'visualizador');
 		await waitForHydration(page);
 
-		await page.getByRole('button', { name: /solicitações de Pausada/ }).click();
+		await page.getByRole('button', { name: /em andamento em Pausada/ }).click();
 
 		const dialog = page.getByRole('dialog', { name: 'Em andamento: Pausada' });
 		await expect(dialog).toContainText('MAAT-E2E-0001');
@@ -448,28 +447,29 @@ test.describe('RF15 — Relatório de SLA e gargalos', () => {
 		expect(reportRequests.at(-1)?.searchParams.get('statusId')).toBe('4');
 	});
 
-	for (const format of ['csv', 'xlsx']) {
+	for (const [format, option] of [
+		['csv', /^CSV/],
+		['xlsx', /^Excel/]
+	] as const) {
 		test(`exporta o ${format.toUpperCase()} com os filtros aplicados`, async ({ page }) => {
 			await openReport(page, 'gestor', '?categoryId=2');
 			await waitForHydration(page);
 
+			await page.getByRole('button', { name: 'Exportar', exact: true }).click();
+			const dialog = page.getByRole('dialog', { name: 'Exportar relatório' });
+			await expect(dialog.getByRole('radio', { name: /^CSV/ })).toBeChecked();
+			await dialog.getByRole('radio', { name: option }).check();
+
 			const downloadPromise = page.waitForEvent('download');
-			await page.getByRole('button', { name: `Exportar ${format.toUpperCase()}` }).click();
+			await dialog.getByRole('button', { name: 'Baixar' }).click();
 			const download = await downloadPromise;
 
 			expect(download.suggestedFilename()).toBe(`relatorio-sla-2026-12-05.${format}`);
 			const fileRequest = reportRequests.find((url) => url.pathname === `/reports/sla.${format}`);
 			expect(fileRequest?.searchParams.get('categoryId')).toBe('2');
+			await expect(dialog).toHaveCount(0);
 		});
 	}
-
-	test('sem acesso à fila, os protocolos aparecem sem link', async ({ page }) => {
-		await openReport(page, 'visualizador');
-
-		const mappingRow = accumulationTable(page).getByRole('row', { name: /^Mapeamento/ });
-		await expect(mappingRow).toContainText('MAAT-E2E-0001');
-		await expect(mappingRow.getByRole('link')).toHaveCount(0);
-	});
 
 	test('perfil sem reports:read é levado à tela de sem autorização', async ({ page }) => {
 		await openReport(page, 'analista');

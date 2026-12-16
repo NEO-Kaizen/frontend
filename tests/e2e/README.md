@@ -55,13 +55,14 @@ suíte RF10.
 ## RF15 (#373)
 
 A suíte `tests/e2e/sla-report.spec.ts` sobe um mock HTTP próprio (padrão
-`http://localhost:43173`) que responde `/auth/me`, `/reports/sla` e
-`/reports/sla.csv` com massa fictícia. O valor do cookie `session_id` escolhe o
-perfil (`gestor`, `visualizador` ou `analista`). Cobre: seções e destaque do
-maior acúmulo, período que muda só os tempos, categoria que muda tempos e
-acúmulo, 422 com mensagem do servidor, exportação CSV com os filtros aplicados,
-protocolos sem link para quem não acessa a fila e bloqueio de perfil sem
-`reports:read`.
+`http://localhost:43173`) que responde `/auth/me`, `/reports/sla`,
+`/reports/sla/requests`, `/reports/sla.csv` e `/reports/sla.xlsx` com massa
+fictícia. O valor do cookie `session_id` escolhe o perfil (`gestor`,
+`visualizador` ou `analista`). Cobre: seções e destaque do maior acúmulo,
+período que muda só os tempos, categoria que muda tempos e acúmulo, 422 com
+mensagem do servidor, lista completa paginada aberta pelo número em andamento
+(com e sem link para a fila), exportação CSV e XLSX pela janela de formato com
+os filtros aplicados e bloqueio de perfil sem `reports:read`.
 
 Variáveis:
 
