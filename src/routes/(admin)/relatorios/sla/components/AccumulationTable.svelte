@@ -2,16 +2,15 @@
 	import { getSlaStageLabel } from '$lib/constants/sla-report';
 	import type { SlaReportStageRow } from '$lib/types/sla-report';
 	import { formatOptionalDuration } from '$lib/utils/durations';
-	import OldestRequests from './OldestRequests.svelte';
+	import CurrentCountButton from './CurrentCountButton.svelte';
 	import ReportTable from './ReportTable.svelte';
 
 	interface Props {
 		stages: SlaReportStageRow[];
-		canOpenRequest: boolean;
 		onShowAll: (stage: SlaReportStageRow) => void;
 	}
 
-	let { stages, canOpenRequest, onShowAll }: Props = $props();
+	let { stages, onShowAll }: Props = $props();
 
 	// Destaque do gargalo: a etapa com mais solicitações paradas agora.
 	// Sem destaque quando nada está em andamento.
@@ -24,7 +23,6 @@
 			<th scope="col">Etapa</th>
 			<th scope="col" class="numeric">Em andamento</th>
 			<th scope="col" class="numeric">Tempo médio parado</th>
-			<th scope="col">Mais antigas</th>
 		</tr>
 	</thead>
 	<tbody>
@@ -37,18 +35,14 @@
 						<span class="badge">Maior acúmulo</span>
 					{/if}
 				</th>
-				<td class="numeric">{stage.current.count}</td>
-				<td class="numeric">{formatOptionalDuration(stage.current.averageAgeMs)}</td>
-				<td>
-					<OldestRequests
-						requests={stage.current.oldest}
-						total={stage.current.count}
+				<td class="numeric">
+					<CurrentCountButton
+						count={stage.current.count}
 						rowLabel={getSlaStageLabel(stage)}
-						{canOpenRequest}
-						showStatus={stage.stageKey === 'assignment'}
-						onShowAll={() => onShowAll(stage)}
+						onclick={() => onShowAll(stage)}
 					/>
 				</td>
+				<td class="numeric">{formatOptionalDuration(stage.current.averageAgeMs)}</td>
 			</tr>
 		{/each}
 	</tbody>

@@ -17,7 +17,6 @@
 			<th scope="col">Etapa</th>
 			<th scope="col" class="numeric">Concluídas</th>
 			<th scope="col" class="numeric">Tempo médio</th>
-			<th scope="col" class="numeric">90% em até</th>
 		</tr>
 	</thead>
 	<tbody>
@@ -26,7 +25,6 @@
 				<th scope="row">{getSlaStageLabel(stage)}</th>
 				<td class="numeric">{stage.timeStats.completedCount}</td>
 				<td class="numeric">{formatOptionalDuration(stage.timeStats.averageMs)}</td>
-				<td class="numeric">{formatOptionalDuration(stage.timeStats.p90Ms)}</td>
 			</tr>
 		{/each}
 	</tbody>

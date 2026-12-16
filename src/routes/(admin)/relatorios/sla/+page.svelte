@@ -10,9 +10,9 @@
 	import { exportSlaReport } from '$lib/services/sla-report.service';
 	import type { SlaReportFileFormat, SlaReportRowRef } from '$lib/types/sla-report';
 	import { triggerBlobDownload } from '$lib/utils/download-file';
-	import { notifyError } from '$lib/utils/feedback';
 	import AccumulationTable from './components/AccumulationTable.svelte';
 	import ActiveFilters from './components/ActiveFilters.svelte';
+	import ExportDialog from './components/ExportDialog.svelte';
 	import NonStageStatusTable from './components/NonStageStatusTable.svelte';
 	import PopulationSummary from './components/PopulationSummary.svelte';
 	import RequestListModal from './components/RequestListModal.svelte';
@@ -48,25 +48,38 @@
 	// Linha com a lista completa aberta no modal.
 	let openedRow = $state.raw<{ ref: SlaReportRowRef; label: string } | null>(null);
 
-	const EXPORT_FORMATS: SlaReportFileFormat[] = ['csv', 'xlsx'];
-	let exportingFormat = $state<SlaReportFileFormat | null>(null);
+	// Janela de exportação: o formato é escolhido nela.
+	let isExportOpen = $state(false);
+	let isExporting = $state(false);
+	let exportError = $state<string | null>(null);
 	const canExport = $derived(report !== null && !isEmpty && !isFetching);
+
+	function openExport(): void {
+		exportError = null;
+		isExportOpen = true;
+	}
+
+	function closeExport(): void {
+		if (!isExporting) isExportOpen = false;
+	}
 
 	// Exporta com os filtros aplicados (os da URL), não com o que está
 	// digitado no formulário e ainda não foi aplicado.
 	async function handleExport(format: SlaReportFileFormat): Promise<void> {
-		if (exportingFormat || !canExport) return;
+		if (isExporting || !canExport) return;
 
-		exportingFormat = format;
+		isExporting = true;
+		exportError = null;
 		const result = await exportSlaReport(data.filters, format);
-		exportingFormat = null;
+		isExporting = false;
 
 		if (!result.ok) {
-			notifyError(result.error.message);
+			exportError = result.error.message;
 			return;
 		}
 
 		triggerBlobDownload(result.data.blob, result.data.filename);
+		isExportOpen = false;
 	}
 </script>
 
@@ -82,22 +95,11 @@
 			<p>Veja quanto tempo as solicitações passam em cada etapa e onde elas se acumulam.</p>
 		</div>
 
-		<div class="export-actions">
-			{#each EXPORT_FORMATS as format (format)}
-				{@const isExporting = exportingFormat === format}
-				<Button
-					variant="outline"
-					loading={isExporting}
-					disabled={!canExport || exportingFormat !== null}
-					onclick={() => void handleExport(format)}
-				>
-					{#if !isExporting}
-						<Icon iconName="download" />
-					{/if}
-					{isExporting ? 'Preparando' : 'Exportar'}
-					{format.toUpperCase()}
-				</Button>
-			{/each}
+		<div class="export-action">
+			<Button variant="outline" disabled={!canExport} onclick={openExport}>
+				<Icon iconName="download" />
+				Exportar
+			</Button>
 		</div>
 	</header>
 
@@ -134,7 +136,6 @@
 				>
 					<AccumulationTable
 						stages={report.stages}
-						{canOpenRequest}
 						onShowAll={(stage) =>
 							(openedRow = {
 								ref: { stageId: stage.stageId, nextStageId: stage.nextStageId },
@@ -156,7 +157,6 @@
 				>
 					<NonStageStatusTable
 						statuses={report.nonStageStatuses}
-						{canOpenRequest}
 						onShowAll={(status) =>
 							(openedRow = { ref: { statusId: status.statusId }, label: status.statusName })}
 					/>
@@ -165,6 +165,15 @@
 		{/if}
 	</div>
 </div>
+
+{#if isExportOpen}
+	<ExportDialog
+		busy={isExporting}
+		error={exportError}
+		onclose={closeExport}
+		onConfirm={(format) => void handleExport(format)}
+	/>
+{/if}
 
 {#if openedRow}
 	<RequestListModal
@@ -224,12 +233,6 @@
 		opacity: 0.6;
 	}
 
-	.export-actions {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--spacing-sm);
-	}
-
 	.state-card {
 		display: flex;
 		flex-direction: column;
@@ -266,8 +269,8 @@
 			flex-direction: column;
 		}
 
-		.export-actions,
-		.export-actions :global(button) {
+		.export-action,
+		.export-action :global(button) {
 			width: 100%;
 		}
 	}
