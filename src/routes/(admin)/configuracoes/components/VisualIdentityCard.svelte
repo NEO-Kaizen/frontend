@@ -46,8 +46,13 @@
 	// Paleta em edição. O toggle aplica a paleta no documento **temporariamente**
 	// (sem persistir), de modo que a página inteira renderize no contexto da
 	// paleta configurada — evita editar a paleta clara num app escuro. Ao sair,
-	// o tema real do usuário é restaurado. Entra seguindo o tema atual.
-	let editingPalette = $state<ThemePalette>('light');
+	// o tema real do usuário é restaurado. Entra seguindo o tema atual e
+	// acompanha mudanças feitas pelo controle de tema da sidebar.
+	let isMounted = $state(false);
+	onMount(() => {
+		isMounted = true;
+	});
+	let editingPalette = $derived<ThemePalette>(isMounted ? getThemeMode() : 'light');
 
 	// Leitura autoritativa falhou: o draft pode ser o fallback local — bloqueia
 	// edição e salvamento até a revalidação.
@@ -55,11 +60,8 @@
 	const canEdit = $derived(has('theme:manage', page.data.user));
 	const readOnly = $derived(loadFailed || !canEdit);
 
-	onMount(() => {
-		editingPalette = getThemeMode();
-	});
-
 	$effect(() => {
+		if (!isMounted) return;
 		previewThemeMode(editingPalette);
 		return () => endPreviewTheme();
 	});
