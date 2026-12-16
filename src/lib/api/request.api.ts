@@ -83,7 +83,7 @@ export async function listQueueRequests(
 	if (query.search) params.set('search', query.search);
 	if (query.status) params.set('status', query.status);
 	if (query.priority !== undefined) params.set('priority', query.priority);
-
+	if (query.monitoring) params.set('monitoring', query.monitoring);
 	if (query.assigneeId !== undefined) {
 		params.set('assigneeId', String(query.assigneeId));
 	}

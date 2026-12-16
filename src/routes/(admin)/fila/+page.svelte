@@ -1,9 +1,11 @@
 <script lang="ts">
-	import { afterNavigate, goto, invalidate } from '$app/navigation';
+	import { afterNavigate, goto } from '$app/navigation';
 	import { navigating, page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { SvelteURLSearchParams } from 'svelte/reactivity';
 
+	import QueueRefresh from '$lib/components/QueueRefresh.svelte';
+	import { monitoringMetrics } from '$lib/utils/queue-monitoring';
 	import MetricsSummary from '$lib/components/MetricsSummary.svelte';
 	import QueueFilters from '$lib/components/QueueFilters.svelte';
 	import SolicitationTable from '$lib/components/tables/SolicitationTable.svelte';
@@ -13,18 +15,35 @@
 	import { notifyError } from '$lib/utils/feedback';
 
 	import type { MetricItem } from '$lib/types/metrics';
-	import type { PriorityFilter, QueueFilterQuery } from '$lib/types/queue';
+	import type { PriorityFilter, QueueFilterQuery, QueueFiltersState } from '$lib/types/queue';
 	import type { RequestStatus } from '$lib/types/request';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
 	// Navegação pendente para a própria rota: estado de carregamento da tabela.
-	const isFetching = $derived(navigating.to?.route?.id === page.route.id);
+	let refreshing = $state(false);
+	let monitoring = $derived<string>(data.monitoring);
+	const navigatingQueue = $derived(navigating.to?.route?.id === page.route.id);
+	const isFetching = $derived(refreshing || navigatingQueue);
+	const monitoringCards = $derived(
+		data.metricsResult.ok ? monitoringMetrics(data.metricsResult.data) : []
+	);
+	const showMonitoring = $derived(
+		monitoringCards.length > 0 ||
+			(data.result.ok && data.monitoring !== 'all') ||
+			(data.result.ok && data.result.data.data.some((item) => item.monitoring !== undefined))
+	);
 	let isExporting = $state(false);
 
 	const canExport = $derived(data.user?.role === 'Gestor' || data.user?.role === 'Administrador');
-	const hasExportableRows = $derived(data.result.ok && data.result.data.total > 0);
+	const hasExportableRows = $derived(
+		!isFetching &&
+			monitoring === 'all' &&
+			data.monitoring === 'all' &&
+			data.result.ok &&
+			data.result.data.total > 0
+	);
 
 	const queuePath = resolve('/(admin)/fila');
 
@@ -35,6 +54,7 @@
 
 	const activeSearch = $derived(page.url.searchParams.get('search') ?? '');
 
+	let refreshControl: QueueRefresh;
 	let status = $state(params.get('status') ?? 'all');
 	let priority = $state(params.get('priority') ?? 'all');
 	let assigneeId = $state(params.get('assigneeId') ?? 'all');
@@ -100,11 +120,12 @@
 				tone: 'orange'
 			},
 			{
-				label: 'Atrasados',
+				label: 'Prazo desejado vencido',
 				value: data.metricsResult.data.overdueRequests,
 				iconName: 'priority',
 				tone: 'danger'
-			}
+			},
+			...monitoringCards
 		];
 	});
 
@@ -112,7 +133,7 @@
 		const searchParams = new SvelteURLSearchParams(page.url.searchParams);
 
 		for (const [key, value] of Object.entries(overrides)) {
-			if (value === null || value === 'all') {
+			if (value === null || (key !== 'search' && value === 'all')) {
 				searchParams.delete(key);
 			} else {
 				searchParams.set(key, value);
@@ -141,22 +162,19 @@
 		});
 	}
 
-	async function handleFilterChange(
-		nextStatus: string,
-		nextPriority: string,
-		nextAssigneeId: string
-	) {
-		status = nextStatus;
-		priority = nextPriority;
-		assigneeId = nextAssigneeId;
-
+	async function handleFilterChange(next: QueueFiltersState) {
+		status = next.status;
+		priority = next.priority;
+		assigneeId = next.assignee;
+		monitoring = next.monitoring;
 		const target = `${queuePath}${buildQueueParams({
 			page: null,
-			status: nextStatus,
-			priority: nextPriority,
-			assigneeId: nextAssigneeId
+			status,
+			priority,
+			assigneeId,
+			monitoring,
+			search: next.search || null
 		})}`;
-
 		// eslint-disable-next-line svelte/no-navigation-without-resolve
 		await goto(target, { keepFocus: true, noScroll: true });
 	}
@@ -165,12 +183,14 @@
 		status = 'all';
 		priority = 'all';
 		assigneeId = 'all';
+		monitoring = 'all';
 
 		const target = `${queuePath}${buildQueueParams({
 			page: null,
 			status: null,
 			priority: null,
 			assigneeId: null,
+			monitoring: null,
 			search: null
 		})}`;
 
@@ -181,6 +201,10 @@
 	async function handleSearch(term: string): Promise<void> {
 		const target = `${queuePath}${buildQueueParams({
 			page: null,
+			status,
+			priority,
+			assigneeId,
+			monitoring,
 			search: term ? term.trim() : null
 		})}`;
 
@@ -239,7 +263,8 @@
 			<p>Gestão e acompanhamento operacional de demandas</p>
 		</div>
 
-		{#if canExport}
+		<QueueRefresh bind:this={refreshControl} busy={navigatingQueue} bind:refreshing />
+		{#if canExport && data.monitoring === 'all'}
 			<Button
 				variant="outline"
 				loading={isExporting}
@@ -260,11 +285,7 @@
 		<div class="metrics-state metrics-state--error" role="alert">
 			<p>{data.metricsResult.error.message}</p>
 
-			<Button
-				variant="outline"
-				loading={isFetching}
-				onclick={() => void invalidate('app:queue-metrics')}
-			>
+			<Button variant="outline" loading={isFetching} onclick={() => void refreshControl.refresh()}>
 				Tentar novamente
 			</Button>
 		</div>
@@ -274,11 +295,14 @@
 		{status}
 		{priority}
 		assignee={assigneeId}
+		{monitoring}
+		{showMonitoring}
+		isSearching={isFetching}
 		{statusOptions}
 		{priorityOptions}
 		{assigneeOptions}
 		search={activeSearch}
-		onFilterChange={(next) => void handleFilterChange(next.status, next.priority, next.assignee)}
+		onFilterChange={handleFilterChange}
 		onSearch={(term) => void handleSearch(term)}
 		onClear={() => void handleClearFilters()}
 	/>
@@ -286,6 +310,7 @@
 	<SolicitationTable
 		page={data.page}
 		result={data.result}
+		onretry={() => void refreshControl.refresh()}
 		{isFetching}
 		detailRoute="/(admin)/fila/[protocolo]"
 		onpagechange={goToPage}
@@ -305,6 +330,7 @@
 		display: flex;
 		align-items: flex-start;
 		justify-content: space-between;
+		flex-wrap: wrap;
 		gap: var(--spacing-sm);
 	}
 

@@ -1,4 +1,5 @@
 import { listQueueRequests } from '$lib/services/request.service';
+import { parseMonitoring } from '$lib/utils/queue-monitoring';
 import { parsePageParam } from '$lib/utils/pagination';
 
 import type { QueueQuery } from '$lib/types/queue';
@@ -17,6 +18,8 @@ function buildQueueQuery(url: URL, page: number): QueueQuery {
 	const params = url.searchParams;
 	const query: QueueQuery = { page, pageSize: PAGE_SIZE };
 
+	const monitoring = parseMonitoring(params.get('monitoring'));
+	if (monitoring) query.monitoring = monitoring;
 	const search = params.get('search')?.trim();
 
 	if (search) {
@@ -48,7 +51,8 @@ function buildQueueQuery(url: URL, page: number): QueueQuery {
 	return query;
 }
 
-export const load: PageServerLoad = async ({ url, fetch }) => {
+export const load: PageServerLoad = async ({ url, fetch, depends }) => {
+	depends('app:queue-metrics');
 	const requestedPage = parsePageParam(url.searchParams.get('page'));
 	const query = buildQueueQuery(url, requestedPage);
 
@@ -57,5 +61,5 @@ export const load: PageServerLoad = async ({ url, fetch }) => {
 	// O backend clampa `page` ao intervalo válido; a página efetiva vem da resposta.
 	const page = result.ok ? result.data.page : requestedPage;
 
-	return { page, result };
+	return { page, result, monitoring: query.monitoring ?? 'all' };
 };

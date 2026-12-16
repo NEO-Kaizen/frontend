@@ -11,7 +11,7 @@
 	import { logout } from '$lib/services/auth.service';
 	import { clearDraft } from '$lib/services/solicitation-draft.service';
 	import { searchRequests } from '$lib/services/request.service';
-	import { isInternalProfile } from '$lib/services/access.service';
+	import { canReadQueue } from '$lib/services/access.service';
 	import { onMount } from 'svelte';
 	import { getThemeMode, toggleTheme } from '$lib/states/theme.svelte';
 	import { resolveApiAssetUrl } from '$lib/utils/api-assets';
@@ -51,17 +51,18 @@
 		return pathname === item.href || pathname.startsWith(`${item.href}/`);
 	}
 
+	const queueLink: NavButton = {
+		name: 'Fila Centralizada',
+		icon: 'centralQueue',
+		href: NAV_PATHS.queue
+	};
 	const analistaNav: NavButton[] = [
 		{
 			name: 'Home',
 			icon: 'home',
 			href: NAV_PATHS.home
 		},
-		{
-			name: 'Fila Centralizada',
-			icon: 'centralQueue',
-			href: NAV_PATHS.queue
-		}
+		queueLink
 	];
 
 	const gestorNav: NavButton[] = [
@@ -99,8 +100,13 @@
 		Solicitante: []
 	} satisfies Record<UserType, NavButton[]>;
 
-	const isNotSolicitante = $derived(currentUser != null && isInternalProfile(currentUser.role));
+	const hasQueueAccess = $derived(canReadQueue(currentUser ?? null));
 
+	const visibleNav = $derived.by(() => {
+		const items = navItems[currentUser?.role ?? 'Solicitante'] ?? [];
+		if (!hasQueueAccess) return items.filter((item) => item.href !== NAV_PATHS.queue);
+		return items.length ? items : [queueLink];
+	});
 	const activeSearch = $derived(page.url.searchParams.get('search') ?? '');
 
 	// Na tela de configurações o editor de tema controla a pré-visualização
@@ -123,7 +129,7 @@
 		isSearching = true;
 
 		try {
-			if (isNotSolicitante) {
+			if (hasQueueAccess) {
 				const searchParams = new URLSearchParams({ search: value });
 
 				// Plugin não aceita query string após resolve() (eslint-plugin-svelte#1327);
@@ -273,12 +279,12 @@
 		</div>
 	</div>
 
-	{#if isNotSolicitante}
+	{#if visibleNav.length}
 		<div class="separator_bar"></div>
 
 		<div class="nav">
 			<div class="nav-items-group">
-				{#each navItems[currentUser?.role ?? 'Solicitante'] as item (item.name)}
+				{#each visibleNav as item (item.name)}
 					{#if item.disabled}
 						<div class="nav-item inactive" aria-disabled="true">
 							<Icon iconName={item.icon} />

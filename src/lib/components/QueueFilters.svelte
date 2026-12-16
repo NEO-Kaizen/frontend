@@ -1,8 +1,14 @@
 <script lang="ts">
+	import { onDestroy } from 'svelte';
 	import Button from './Button.svelte';
 	import FilterSelect from './FilterSelect.svelte';
 	import Icon from './Icon.svelte';
 	import Input from './Input.svelte';
+	import type { QueueFiltersState } from '$lib/types/queue';
+	import { monitoringOptions } from '$lib/utils/queue-monitoring';
+
+	const MAX_SEARCH_LENGTH = 254;
+	const SEARCH_DEBOUNCE_MS = 300;
 
 	type FilterOption = {
 		value: string;
@@ -13,12 +19,15 @@
 		status: string;
 		priority: string;
 		assignee: string;
+		monitoring: string;
+		showMonitoring: boolean;
 		statusOptions: FilterOption[];
 		priorityOptions: FilterOption[];
 		assigneeOptions: FilterOption[];
-		onFilterChange: (filters: { status: string; priority: string; assignee: string }) => void;
+		onFilterChange: (filters: QueueFiltersState) => void;
 		onClear?: () => void;
 		search?: string;
+		isSearching?: boolean;
 		onSearch?: (term: string) => void;
 	}
 
@@ -26,28 +35,67 @@
 		status,
 		priority,
 		assignee,
+		monitoring,
+		showMonitoring,
 		statusOptions,
 		priorityOptions,
 		assigneeOptions,
 		onFilterChange,
 		onClear,
 		search = '',
+		isSearching = false,
 		onSearch
 	}: Props = $props();
 
-	let searchValue = $derived('');
+	function getInitialSearchValue(): string {
+		return search;
+	}
+
+	const initialSearch = getInitialSearchValue();
+
+	let searchValue = $state(initialSearch);
+	let lastSubmitted = initialSearch;
+	let debounceTimer: ReturnType<typeof setTimeout> | undefined;
 
 	$effect(() => {
-		searchValue = search;
+		const next = search;
+		if (next !== lastSubmitted) {
+			lastSubmitted = next;
+			searchValue = next;
+		}
 	});
+
+	onDestroy(() => clearTimeout(debounceTimer));
+
+	function submitSearch(value: string) {
+		clearTimeout(debounceTimer);
+		const term = value.trim();
+		lastSubmitted = term;
+		onSearch?.(term);
+	}
+
+	function handleInput() {
+		clearTimeout(debounceTimer);
+		debounceTimer = setTimeout(() => submitSearch(searchValue), SEARCH_DEBOUNCE_MS);
+	}
+
+	function emitChange(overrides: Partial<QueueFiltersState> = {}) {
+		// Aplica o termo em edição junto ao filtro, em uma única navegação.
+		clearTimeout(debounceTimer);
+		lastSubmitted = searchValue.trim();
+
+		onFilterChange({ search: lastSubmitted, status, priority, assignee, monitoring, ...overrides });
+	}
 
 	function handleSubmit(event?: Event) {
 		event?.preventDefault();
-		onSearch?.(searchValue.trim());
+		submitSearch(searchValue);
 	}
 
 	function clearFilters() {
+		clearTimeout(debounceTimer);
 		searchValue = '';
+		lastSubmitted = '';
 		onClear?.();
 	}
 </script>
@@ -56,16 +104,17 @@
 	<div class="queue-filters__main">
 		<div class="filters">
 			<div class="filter-item filter-item--search">
-				<form onsubmit={handleSubmit} role="search">
+				<form onsubmit={handleSubmit} role="search" aria-busy={isSearching}>
 					<Input
 						type="search"
 						label="Buscar"
-						aria-label="Buscar por protocolo, solicitante, título da demanda ou e-mail"
-						placeholder="Protocolo, solicitante, título da demanda ou e-mail"
+						aria-label="Buscar por título, conteúdo, protocolo, solicitante ou e-mail"
+						placeholder="Título, conteúdo, protocolo, solicitante ou e-mail"
+						maxlength={MAX_SEARCH_LENGTH}
 						bind:value={searchValue}
 						actionIcon="search"
 						actionLabel="Buscar"
-						oninput={handleSubmit}
+						oninput={handleInput}
 						onAction={handleSubmit}
 					/>
 				</form>
@@ -79,7 +128,7 @@
 					value={status}
 					options={statusOptions}
 					clearValue="all"
-					onchange={(next) => onFilterChange({ status: next, priority, assignee })}
+					onchange={(next) => emitChange({ status: next })}
 				/>
 			</div>
 
@@ -91,7 +140,7 @@
 					value={priority}
 					options={priorityOptions}
 					clearValue="all"
-					onchange={(next) => onFilterChange({ status, priority: next, assignee })}
+					onchange={(next) => emitChange({ priority: next })}
 				/>
 			</div>
 
@@ -103,11 +152,24 @@
 					value={assignee}
 					options={assigneeOptions}
 					clearValue="all"
-					onchange={(next) => onFilterChange({ status, priority, assignee: next })}
+					onchange={(next) => emitChange({ assignee: next })}
 				/>
 			</div>
-		</div>
 
+			{#if showMonitoring}
+				<div class="filter-item">
+					<FilterSelect
+						icon="filterList"
+						label="Monitoramento"
+						ariaLabel="Filtrar por monitoramento"
+						value={monitoring}
+						options={monitoringOptions}
+						clearValue="all"
+						onchange={(next) => emitChange({ monitoring: next })}
+					/>
+				</div>
+			{/if}
+		</div>
 		<div class="clear-action">
 			<Button variant="outline-neutral" onclick={clearFilters}>
 				<Icon iconName="close" iconSize="md" />
@@ -132,6 +194,7 @@
 
 	.queue-filters__main {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: flex-end;
 		gap: var(--spacing-sm);
 		width: 100%;
@@ -139,23 +202,27 @@
 
 	.filters {
 		display: flex;
-		align-items: center;
+		flex: 1;
+		flex-wrap: wrap;
+		align-items: flex-end;
+		min-width: 0;
 		gap: var(--spacing-sm);
 	}
 
 	.filter-item {
-		width: 250px;
-		min-width: 250px;
-		flex-shrink: 0;
+		flex: 1 1 220px;
+		width: 220px;
+		min-width: 0;
 	}
 
 	.filter-item--search {
+		flex-basis: 300px;
 		width: 300px;
-		min-width: 260px;
 	}
 
 	.clear-action {
-		flex-shrink: 0;
+		flex: 0 0 auto;
+		margin-left: auto;
 	}
 
 	@media (max-width: 900px) {

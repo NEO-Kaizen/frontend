@@ -11,6 +11,7 @@ export interface SessionUser {
 	email: string;
 	avatarUrl: string | null;
 	role: UserType;
+	permissions?: { key: string; custody: string }[];
 	mustChangePassword: boolean;
 }
 

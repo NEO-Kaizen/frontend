@@ -97,6 +97,18 @@ export function isAllowedReturnTo(value: string): value is PostLoginRoute {
 	return true;
 }
 
+export function canReadQueue(user: SessionUser | null): boolean {
+	if (!user || user.role === 'Solicitante') return false;
+	if (user.permissions === undefined) return isInternalProfile(user.role);
+	return (
+		Array.isArray(user.permissions) &&
+		user.permissions.some(
+			(grant) =>
+				grant?.key === 'queue:read' && (grant.custody === 'assigned' || grant.custody === 'all')
+		)
+	);
+}
+
 export function guard(rule: GuardRuleId, user: SessionUser | null, pathname?: string): void {
 	const profiles = GUARD_RULES[rule].profiles;
 	if (!user) {
@@ -106,7 +118,8 @@ export function guard(rule: GuardRuleId, user: SessionUser | null, pathname?: st
 				: LOGIN_PATH;
 		redirect(303, returnUrl);
 	}
-	if (!isProfileAllowed(user.role, profiles)) {
+	const queueList = rule === 'internalArea' && (pathname === '/fila' || pathname === '/fila/');
+	if (queueList ? !canReadQueue(user) : !isProfileAllowed(user.role, profiles)) {
 		redirect(303, UNAUTHORIZED_PATH);
 	}
 }

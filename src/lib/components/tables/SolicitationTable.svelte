@@ -7,6 +7,8 @@
 	import { formatShortDate, formatShortTime } from '$lib/utils/dates';
 	import { statusToneClass } from '$lib/utils/status';
 	import type { PaginatedResponse, RequestSummary } from '$lib/types/request';
+	import type { QueueMonitoring } from '$lib/types/queue';
+	import { formatDuration, slaLabel } from '$lib/utils/queue-monitoring';
 	import type { Result } from '$lib/types/result';
 	import { resolve } from '$app/paths';
 	import { page as appPage } from '$app/state';
@@ -18,7 +20,9 @@
 
 	type Props = {
 		page: number;
-		result: Result<PaginatedResponse<RequestSummary>> | null;
+		result: Result<
+			PaginatedResponse<RequestSummary & { monitoring?: QueueMonitoring | null }>
+		> | null;
 		isFetching: boolean;
 		detailRoute?: DetailRoute;
 		emptyTitle?: string;
@@ -39,6 +43,10 @@
 	}: Props = $props();
 
 	const results = $derived(result?.ok ? result.data.data : []);
+	const internalQueue = $derived(detailRoute === '/(admin)/fila/[protocolo]');
+	const canRetry = $derived(
+		!internalQueue || !result || result.ok || ![401, 403].includes(result.error.status ?? 0)
+	);
 	const totalPages = $derived(result?.ok ? result.data.totalPages : 0);
 	const totalItems = $derived(result?.ok ? result.data.total : 0);
 	// Clampa a página pedida ao intervalo real, protegendo o rodapé de valores
@@ -102,9 +110,11 @@
 						<td colspan="8">
 							<div class="error-state" role="alert">
 								<p>{result.error.message}</p>
-								<Button variant="outline" onclick={() => (onretry ? onretry() : invalidateAll())}>
-									Tentar novamente
-								</Button>
+								{#if canRetry}
+									<Button variant="outline" onclick={() => (onretry ? onretry() : invalidateAll())}>
+										Tentar novamente
+									</Button>
+								{/if}
 							</div>
 						</td>
 					</tr>
@@ -126,7 +136,27 @@
 								{formatShortTime(request.createdAt)}
 							</td>
 
-							<td class="processo">{request.processName}</td>
+							<td class="processo"
+								>{request.processName}
+								{#if internalQueue && request.monitoring}
+									{@const signal = request.monitoring}
+									<details>
+										<summary
+											>{slaLabel(signal.isSlaOverdue)}{signal.isStopped === true
+												? ' · Parada'
+												: ''}{signal.requiresAttention === true ? ' · Requer atenção' : ''}</summary
+										>
+										Ordem de entrada: {Number.isSafeInteger(signal.entryOrder) &&
+										signal.entryOrder > 0
+											? signal.entryOrder
+											: '—'}<br />
+										Idade: {formatDuration(signal.ageMilliseconds)}<br />
+										Sem movimentação: {formatDuration(signal.idleMilliseconds)}
+									</details>
+								{:else if internalQueue && request.monitoring === null}
+									<div>Monitoramento não aplicável</div>
+								{/if}
+							</td>
 
 							<td>
 								<span
