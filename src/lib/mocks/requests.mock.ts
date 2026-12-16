@@ -1595,6 +1595,76 @@ export const mockInternalRequestDetails: InternalRequestDetail[] = [
 		lastExternalUpdateAt: '2026-08-31T16:45:00.000Z',
 		internalObservations: null,
 		triage: null
+	},
+	{
+		// Fixture interna da RF29 (cenário RN09): Elegível na fila e no detalhe
+		// público, agora acessível também no detalhe interno para exercitar a
+		// designação de mapeamento → Aguardando mapeamento.
+		protocol: 'MAAT-6H3P-8VXM',
+		status: 'Elegível',
+		priority: 'Alta',
+		prioritization: { score: null, maxScore: 50, label: null, notes: {} },
+		assignee: {
+			id: MOCK_ASSIGNEES.anaSouza,
+			name: 'Ana Souza',
+			email: 'ana.souza@maat.com.br'
+		},
+		mappingAssignee: null,
+		assigneeDeadline: null,
+		correctionAlert: null,
+		requester: {
+			fullName: 'Juliana Alves',
+			corporateEmail: 'juliana.alves@maat.com.br',
+			area: 'Operações',
+			department: 'Atendimento ao cliente',
+			manager: 'Ana Souza',
+			additionalContact: 'Ramal 4210'
+		},
+		demand: {
+			title: 'Melhoria no processo de atendimento',
+			requestType: 'Melhoria de processo',
+			category: 'Melhoria de processo',
+			processName: 'Melhoria no processo de atendimento',
+			description:
+				'Redesenhar o fluxo de atendimento ao cliente para reduzir retrabalho entre as áreas.',
+			justification: 'Reduzir retrabalho e tempo de resposta no atendimento ao cliente.',
+			problem: 'O fluxo atual tem etapas duplicadas e respostas lentas ao solicitante.',
+			expectedResult: 'Fluxo enxuto, com tempos de resposta previsíveis e rastreáveis.'
+		},
+		operational: {
+			processDescription: 'Atendimento multicanal com triagem manual e repasses entre áreas.',
+			processSteps:
+				'1. Recebimento da demanda\n2. Triagem manual\n3. Repasse entre áreas\n4. Resposta ao solicitante',
+			systemsUsed: 'CRM interno, planilhas de acompanhamento',
+			executionFrequency: 'Diária',
+			volumetry: '120',
+			peopleInvolved: 6,
+			averageExecutionTime: '30 minutos',
+			monthlyEffortHours: 40,
+			hasManualControls: 'Controle manual de prazos em planilha compartilhada.',
+			mainRisks: 'Demandas represadas e comunicação inconsistente com o solicitante.',
+			clientImpact: 'Alto',
+			operationalImpact: 'Alto',
+			desiredDeadline: '2026-10-10',
+			perceivedCriticality: 'Alta'
+		},
+		complementary: {
+			hasProcessDocumentation: 'Fluxo atual documentado na base de conhecimento.',
+			hasSimilarSolution: false,
+			dependsOnOtherAreas: 'Suporte',
+			handlesRestrictedInfo: 'Não'
+		},
+		schedulePreferences: [],
+		mappingDate: '2026-09-08',
+		meeting: {
+			scheduledFor: '2026-09-10T09:00:00.000Z',
+			link: 'https://meet.maat.com.br/melhoria-atendimento'
+		},
+		attachments: [],
+		openedAt: '2026-08-30T08:40:00.000Z',
+		lastUpdate: '2026-09-02T14:20:00.000Z',
+		internalObservations: null,
+		triage: null
 	}
 ];
 
@@ -1711,23 +1781,28 @@ export function reopenOwnedRequestMock(protocol: string, userId: string, closure
 	}
 }
 
-export function getInternalRequestMock(protocol: string): Promise<InternalRequestDetail> {
-	const normalized = protocol.toLowerCase().trim();
-	const detail = hydrateRequestMock(protocol);
-	if (!detail) {
-		return Promise.reject(new ApiError(404, 'Solicitação não encontrada.'));
-	}
-
-	const savedNotes = getSavedPrioritizationNotes(normalized);
+// Priorização efetiva do mock: notas salvas pela calculadora na sessão têm
+// precedência sobre o score da fixture (mesma resolução do detalhe interno).
+function resolveMockPrioritization(protocol: string, detail: InternalRequestDetail) {
+	const savedNotes = getSavedPrioritizationNotes(protocol);
 	const hasEvaluation = Object.keys(savedNotes).length > 0;
 	const computed = hasEvaluation ? computePrioritizationResult(savedNotes) : null;
 
-	const prioritization = {
+	return {
 		score: computed ? computed.score : detail.prioritization.score,
 		maxScore: 50 as const,
 		label: computed ? computed.classification : detail.prioritization.label,
 		notes: hasEvaluation ? savedNotes : detail.prioritization.notes
 	};
+}
+
+export function getInternalRequestMock(protocol: string): Promise<InternalRequestDetail> {
+	const detail = hydrateRequestMock(protocol);
+	if (!detail) {
+		return Promise.reject(new ApiError(404, 'Solicitação não encontrada.'));
+	}
+
+	const prioritization = resolveMockPrioritization(protocol, detail);
 
 	return delay(MOCK_LATENCY_MS).then(() => structuredClone({ ...detail, prioritization }));
 }
@@ -1952,7 +2027,10 @@ export async function createTriageMock(
 	}
 
 	// RF29 (mock): sem priorização vigente, a triagem não é gravada (409).
-	if (detail.prioritization?.score === null || detail.prioritization?.score === undefined) {
+	// Resolve as notas salvas na sessão, como o detalhe interno — a fixture
+	// pode ter score null mesmo com a priorização salva pela calculadora.
+	const prioritization = resolveMockPrioritization(protocol, detail);
+	if (prioritization.score === null || prioritization.score === undefined) {
 		throw new ApiError(
 			409,
 			'Conclua a priorização antes de finalizar a triagem.',

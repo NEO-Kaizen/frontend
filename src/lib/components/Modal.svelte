@@ -82,7 +82,15 @@
 		document.body.style.overflow = 'hidden';
 		return () => {
 			document.body.style.overflow = '';
-			previouslyFocused?.focus();
+			// Só restaura o foco anterior se ele não tiver sido movido
+			// intencionalmente para fora do modal (ex.: foco no primeiro
+			// campo inválido após 409/422 da triagem, aplicado enquanto o
+			// outro da transição ainda roda). Foco dentro do shell ou no
+			// body = fechamento comum → restaura como antes.
+			const active = document.activeElement;
+			const movedOutside =
+				active !== null && active !== document.body && !shellElement?.contains(active);
+			if (!movedOutside) previouslyFocused?.focus();
 		};
 	});
 </script>
