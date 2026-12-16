@@ -69,7 +69,7 @@ test('filtros, paginação e atualização compartilhada da lista e das métrica
 		};
 		await list(event);
 		await metrics(event);
-		assert.deepEqual(deps, ['app:queue-metrics', 'app:queue-metrics']);
+		assert.deepEqual(deps, ['app:queue', 'app:queue-metrics']);
 		assert.equal(calls[0].pathname, '/queue');
 		assert.equal(calls[0].searchParams.get('page'), '2');
 		assert.equal(calls[0].searchParams.get('search'), 'MAAT');

@@ -1,22 +1,77 @@
 <script lang="ts">
-	import { invalidate } from '$app/navigation';
 	import Button from './Button.svelte';
-	import { notifyError } from '$lib/utils/feedback';
 
-	let { busy, refreshing = $bindable(false) }: { busy: boolean; refreshing?: boolean } = $props();
-	export async function refresh() {
-		if (busy || refreshing) return;
-		refreshing = true;
-		try {
-			await invalidate('app:queue-metrics');
-		} catch {
-			notifyError('Não foi possível atualizar a fila.');
-		} finally {
-			refreshing = false;
-		}
+	interface Props {
+		busy?: boolean;
+		pendingCount?: number;
+		isApplying?: boolean;
+		isProtected?: boolean;
+		lastSyncedAt?: number | null;
+		onrefresh?: () => void;
+	}
+
+	let {
+		busy = false,
+		pendingCount = 0,
+		isApplying = false,
+		isProtected = false,
+		lastSyncedAt = null,
+		onrefresh
+	}: Props = $props();
+
+	const hasPending = $derived(pendingCount > 0);
+	const label = $derived(
+		isApplying
+			? 'Atualizando…'
+			: hasPending
+				? `Atualizar fila | ${pendingCount}`
+				: lastSyncedAt
+					? 'Fila atualizada'
+					: 'Atualizar fila'
+	);
+
+	export function refresh(): void {
+		if (busy || isApplying) return;
+		onrefresh?.();
 	}
 </script>
 
-<Button variant="outline" disabled={busy} loading={refreshing} onclick={refresh}>
-	{refreshing ? 'Atualizando…' : 'Atualizar fila'}
-</Button>
+<div class="queue-refresh">
+	<Button variant="outline" disabled={busy} loading={isApplying} onclick={refresh}>
+		{label}
+	</Button>
+
+	{#if hasPending && isProtected}
+		<p class="queue-refresh__hint" role="status">
+			Atualização automática pausada durante a interação.
+		</p>
+	{/if}
+</div>
+
+<style>
+	.queue-refresh {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-end;
+		gap: var(--spacing-xs);
+	}
+
+	.queue-refresh__hint {
+		margin: 0;
+		max-width: 220px;
+		text-align: right;
+		font: var(--label);
+		color: var(--gray);
+	}
+
+	@media (max-width: 640px) {
+		.queue-refresh {
+			align-items: stretch;
+		}
+
+		.queue-refresh__hint {
+			max-width: none;
+			text-align: left;
+		}
+	}
+</style>

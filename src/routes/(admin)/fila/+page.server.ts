@@ -52,7 +52,10 @@ function buildQueueQuery(url: URL, page: number): QueueQuery {
 }
 
 export const load: PageServerLoad = async ({ url, fetch, depends }) => {
-	depends('app:queue-metrics');
+	// Dependências separadas: a lista depende de `app:queue`; as métricas são
+	// carregadas pelo layout e dependem de `app:queue-metrics`. Invalidar as duas
+	// chaves recarrega cada load uma única vez.
+	depends('app:queue');
 	const requestedPage = parsePageParam(url.searchParams.get('page'));
 	const query = buildQueueQuery(url, requestedPage);
 

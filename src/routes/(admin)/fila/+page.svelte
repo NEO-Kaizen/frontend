@@ -1,10 +1,19 @@
 <script lang="ts">
-	import { afterNavigate, goto } from '$app/navigation';
+	import { afterNavigate, goto, invalidate } from '$app/navigation';
 	import { navigating, page } from '$app/state';
 	import { resolve } from '$app/paths';
+	import { env } from '$env/dynamic/public';
+	import { onMount } from 'svelte';
 	import { SvelteURLSearchParams } from 'svelte/reactivity';
 
 	import QueueRefresh from '$lib/components/QueueRefresh.svelte';
+	import {
+		acquireSlaQueueClient,
+		slaQueueWebSocketUrl,
+		type SlaQueueClient,
+		type SlaQueueSnapshot
+	} from '$lib/services/sla-queue.service';
+	import { isInteractionProtected } from '$lib/utils/interaction-protection';
 	import { monitoringMetrics } from '$lib/utils/queue-monitoring';
 	import MetricsSummary from '$lib/components/MetricsSummary.svelte';
 	import QueueFilters from '$lib/components/QueueFilters.svelte';
@@ -25,7 +34,16 @@
 	let refreshing = $state(false);
 	let monitoring = $derived<string>(data.monitoring);
 	const navigatingQueue = $derived(navigating.to?.route?.id === page.route.id);
-	const isFetching = $derived(refreshing || navigatingQueue);
+
+	// Transporte do RF01: o snapshot vem do cliente compartilhado e o load
+	// continua sendo a fonte dos dados exibidos.
+	let slaSnapshot = $state<SlaQueueSnapshot | null>(null);
+	let slaClient: SlaQueueClient | undefined;
+	const slaApplying = $derived(slaSnapshot?.applying ?? false);
+	const slaPendingCount = $derived(slaSnapshot?.pending.solicitacoesDistintas ?? 0);
+	const slaLastSyncedAt = $derived(slaSnapshot?.lastSyncedAt ?? null);
+
+	const isFetching = $derived(refreshing || navigatingQueue || slaApplying);
 	const monitoringCards = $derived(
 		data.metricsResult.ok ? monitoringMetrics(data.metricsResult.data) : []
 	);
@@ -63,6 +81,8 @@
 		status = page.url.searchParams.get('status') ?? 'all';
 		priority = page.url.searchParams.get('priority') ?? 'all';
 		assigneeId = page.url.searchParams.get('assigneeId') ?? 'all';
+		// A navegação terminou: se havia pendência protegida, ela pode ser aplicada.
+		slaClient?.evaluate();
 	});
 
 	const statusOptions = $derived.by(() => [
@@ -144,6 +164,91 @@
 
 		return query ? `?${query}` : '';
 	}
+
+	function hasBlockingInteraction(): boolean {
+		return (
+			document.querySelector(
+				'[role="dialog"][aria-modal="true"], [role="alertdialog"], [aria-expanded="true"], details[open]'
+			) !== null
+		);
+	}
+
+	function canApplySlaUpdate(): boolean {
+		return !isInteractionProtected({
+			activeElement: document.activeElement,
+			hasBlockingInteraction: hasBlockingInteraction(),
+			isNavigating: navigatingQueue
+		});
+	}
+
+	// Relê a lista e as métricas pelo load atual, preservando URL, filtros,
+	// página e ordenação. Só devolve `true` quando a lista efetivamente recarregou.
+	async function refreshQueueData(): Promise<boolean> {
+		try {
+			await Promise.all([invalidate('app:queue'), invalidate('app:queue-metrics')]);
+		} catch {
+			return false;
+		}
+
+		const result = (page.data as { result?: { ok: boolean } }).result;
+		return result?.ok === true;
+	}
+
+	async function fallbackRefresh(): Promise<void> {
+		if (refreshing) return;
+
+		refreshing = true;
+		try {
+			await refreshQueueData();
+		} finally {
+			refreshing = false;
+		}
+	}
+
+	function handleQueueRefresh(): void {
+		if (slaClient) {
+			slaClient.requestRefresh();
+			return;
+		}
+
+		void fallbackRefresh();
+	}
+
+	onMount(() => {
+		const apiUrl = env.PUBLIC_API_URL;
+		if (!apiUrl) return;
+
+		const session = acquireSlaQueueClient({
+			url: slaQueueWebSocketUrl(apiUrl),
+			apply: refreshQueueData,
+			canApply: canApplySlaUpdate,
+			onSnapshot: (snapshot) => {
+				slaSnapshot = snapshot;
+			}
+		});
+		slaClient = session.client;
+
+		const handleFocusOut = () => setTimeout(() => slaClient?.evaluate(), 0);
+		const handleFocusIn = () => slaClient?.evaluate();
+		const handleVisibility = () => {
+			if (document.visibilityState === 'visible') slaClient?.wake();
+		};
+		const handleOnline = () => slaClient?.wake();
+
+		document.addEventListener('focusin', handleFocusIn);
+		document.addEventListener('focusout', handleFocusOut);
+		document.addEventListener('visibilitychange', handleVisibility);
+		window.addEventListener('online', handleOnline);
+
+		return () => {
+			document.removeEventListener('focusin', handleFocusIn);
+			document.removeEventListener('focusout', handleFocusOut);
+			document.removeEventListener('visibilitychange', handleVisibility);
+			window.removeEventListener('online', handleOnline);
+			session.release();
+			slaClient = undefined;
+		};
+	});
 
 	function goToPage(nextPage: number) {
 		const target = `${queuePath}${buildQueueParams({
@@ -263,7 +368,15 @@
 			<p>Gestão e acompanhamento operacional de demandas</p>
 		</div>
 
-		<QueueRefresh bind:this={refreshControl} busy={navigatingQueue} bind:refreshing />
+		<QueueRefresh
+			bind:this={refreshControl}
+			busy={navigatingQueue}
+			pendingCount={slaPendingCount}
+			isApplying={slaApplying}
+			isProtected={slaSnapshot?.isProtected ?? false}
+			lastSyncedAt={slaLastSyncedAt}
+			onrefresh={handleQueueRefresh}
+		/>
 		{#if canExport && data.monitoring === 'all'}
 			<Button
 				variant="outline"
