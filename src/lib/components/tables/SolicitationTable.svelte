@@ -27,6 +27,8 @@
 		detailRoute?: DetailRoute;
 		emptyTitle?: string;
 		emptyMessage?: string;
+		/** Sinais de SLA da RF01; perfis sem monitoramento recebem a fila comum. */
+		showMonitoring?: boolean;
 		onretry?: () => void;
 		onpagechange: (page: number) => void;
 	};
@@ -38,6 +40,7 @@
 		detailRoute = '/(public)/acompanhar/[protocolo]',
 		emptyTitle = 'Nenhuma solicitação encontrada',
 		emptyMessage,
+		showMonitoring = true,
 		onretry,
 		onpagechange
 	}: Props = $props();
@@ -138,7 +141,7 @@
 
 							<td class="processo"
 								>{request.processName}
-								{#if internalQueue && request.monitoring}
+								{#if internalQueue && showMonitoring && request.monitoring}
 									{@const signal = request.monitoring}
 									<details>
 										<summary
@@ -153,7 +156,7 @@
 										Idade: {formatDuration(signal.ageMilliseconds)}<br />
 										Sem movimentação: {formatDuration(signal.idleMilliseconds)}
 									</details>
-								{:else if internalQueue && request.monitoring === null}
+								{:else if internalQueue && showMonitoring && request.monitoring === null}
 									<div>Monitoramento não aplicável</div>
 								{/if}
 							</td>

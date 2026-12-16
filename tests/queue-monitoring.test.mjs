@@ -36,7 +36,10 @@ const { render } = await server.ssrLoadModule('svelte/server');
 const { default: Queue } = await server.ssrLoadModule('/src/routes/(admin)/fila/+page.svelte');
 const { load: list } = await server.ssrLoadModule('/src/routes/(admin)/fila/+page.server.ts');
 const { load: metrics } = await server.ssrLoadModule('/src/routes/(admin)/fila/+layout.server.ts');
-const { canReadQueue } = await server.ssrLoadModule('/src/lib/services/access.service.ts');
+const { canReadQueue, canMonitorSlaQueue } = await server.ssrLoadModule(
+	'/src/lib/services/access.service.ts'
+);
+const queueGrant = (custody = 'assigned') => [{ key: 'queue:read', custody }];
 
 test('custódia da fila vem da sessão', () => {
 	for (const [name, custody] of [
@@ -53,6 +56,26 @@ test('custódia da fila vem da sessão', () => {
 		{ permissions: [{ key: 'queue:read', custody: 'own' }] }
 	])
 		assert.equal(canReadQueue(user), false);
+});
+
+test('monitoramento RF01 é exclusivo de Analista e Visualizador', () => {
+	for (const role of ['Analista', 'Visualizador'])
+		assert.equal(canMonitorSlaQueue({ role, permissions: queueGrant() }), true);
+
+	// Administrador conserva a fila comum, mas não o monitoramento RF01.
+	const admin = { role: 'Administrador', permissions: queueGrant('all') };
+	assert.equal(canReadQueue(admin), true);
+	assert.equal(canMonitorSlaQueue(admin), false);
+
+	for (const user of [
+		null,
+		{ role: 'Gestor', permissions: queueGrant('all') },
+		{ role: 'Solicitante', permissions: queueGrant('all') },
+		{ role: 'Analista', permissions: [] },
+		{ role: 'Analista', permissions: queueGrant('own') },
+		{ role: 'Visualizador' }
+	])
+		assert.equal(canMonitorSlaQueue(user), false);
 });
 
 test('filtros, paginação e atualização compartilhada da lista e das métricas', async () => {
@@ -96,7 +119,10 @@ test('sem inferir atraso ou somar contadores', () => {
 	assert.equal(formatDuration(-1), '—');
 });
 
-function queueHtml(monitoring, metrics = {}, result, filter = 'all') {
+const analystUser = { role: 'Analista', permissions: queueGrant('assigned') };
+const adminUser = { role: 'Administrador', permissions: queueGrant('all') };
+
+function queueHtml(monitoring, metrics = {}, result, filter = 'all', user = analystUser) {
 	const request = {
 		protocol: 'MAAT-8K3P-9X2M',
 		createdAt: '2026-01-15T10:00:00Z',
@@ -108,6 +134,7 @@ function queueHtml(monitoring, metrics = {}, result, filter = 'all') {
 		monitoring
 	};
 	const data = {
+		user,
 		portalConfig: { statuses: [] },
 		metricsResult: { ok: true, data: { overdueRequests: 9, ...metrics } },
 		page: 1,
@@ -145,6 +172,32 @@ test('fila apresenta atenção, parada e SLA indeterminado com tempos recebidos'
 		assert.ok(html.includes(label), label);
 	assert.doesNotMatch(html, /SLA sem atraso/);
 });
+test('Administrador mantém a fila comum sem sinais, filtros ou indicadores RF01', () => {
+	const html = queueHtml(
+		{
+			isStopped: true,
+			isSlaOverdue: null,
+			requiresAttention: true,
+			entryOrder: 7,
+			ageMilliseconds: 3600000,
+			idleMilliseconds: 60000
+		},
+		{ attentionRequests: 1 },
+		undefined,
+		'stopped',
+		adminUser
+	);
+
+	assert.match(html, /MAAT-8K3P-9X2M/);
+	for (const label of [
+		'Filtrar por monitoramento',
+		'SLA indeterminado',
+		'Parada',
+		'Requer atenção'
+	])
+		assert.doesNotMatch(html, new RegExp(label), label);
+});
+
 test('ausência de monitoramento, encerramento e erro de custódia', () => {
 	assert.doesNotMatch(queueHtml(undefined), /Filtrar por monitoramento|SLA sem atraso/);
 	assert.match(queueHtml(null), /Monitoramento não aplicável/);

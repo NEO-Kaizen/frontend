@@ -109,6 +109,28 @@ export function canReadQueue(user: SessionUser | null): boolean {
 	);
 }
 
+// Monitoramento de SLA da RF01: exclusivo de Analista e Visualizador com
+// `queue:read` custodial. Administrador conserva a fila comum, mas não recebe
+// sinais, indicadores, filtros nem o WebSocket da RF01.
+// `Visualizador` existe no backend mas ainda não no union UserType deste
+// repositório; a checagem local evita ampliar o tipo fora do escopo.
+type SlaMonitoringProfile = 'Analista' | 'Visualizador';
+const SLA_MONITORING_PROFILES: readonly SlaMonitoringProfile[] = ['Analista', 'Visualizador'];
+
+function isSlaMonitoringProfile(role: string): role is SlaMonitoringProfile {
+	return (SLA_MONITORING_PROFILES as readonly string[]).includes(role);
+}
+
+export function canMonitorSlaQueue(user: SessionUser | null): boolean {
+	if (!user || !isSlaMonitoringProfile(user.role)) return false;
+	if (!Array.isArray(user.permissions)) return false;
+
+	return user.permissions.some(
+		(grant) =>
+			grant?.key === 'queue:read' && (grant.custody === 'assigned' || grant.custody === 'all')
+	);
+}
+
 export function guard(rule: GuardRuleId, user: SessionUser | null, pathname?: string): void {
 	const profiles = GUARD_RULES[rule].profiles;
 	if (!user) {

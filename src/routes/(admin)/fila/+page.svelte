@@ -14,6 +14,7 @@
 		type SlaQueueSnapshot
 	} from '$lib/services/sla-queue.service';
 	import { isInteractionProtected } from '$lib/utils/interaction-protection';
+	import { canMonitorSlaQueue } from '$lib/services/access.service';
 	import { monitoringMetrics } from '$lib/utils/queue-monitoring';
 	import MetricsSummary from '$lib/components/MetricsSummary.svelte';
 	import QueueFilters from '$lib/components/QueueFilters.svelte';
@@ -44,13 +45,17 @@
 	const slaLastSyncedAt = $derived(slaSnapshot?.lastSyncedAt ?? null);
 
 	const isFetching = $derived(refreshing || navigatingQueue || slaApplying);
+	// O monitoramento RF01 é exclusivo de Analista e Visualizador; o
+	// Administrador mantém a fila comum, sem sinais nem transporte da RF01.
+	const canMonitorSla = $derived(canMonitorSlaQueue(data.user ?? null));
 	const monitoringCards = $derived(
-		data.metricsResult.ok ? monitoringMetrics(data.metricsResult.data) : []
+		canMonitorSla && data.metricsResult.ok ? monitoringMetrics(data.metricsResult.data) : []
 	);
 	const showMonitoring = $derived(
-		monitoringCards.length > 0 ||
-			(data.result.ok && data.monitoring !== 'all') ||
-			(data.result.ok && data.result.data.data.some((item) => item.monitoring !== undefined))
+		canMonitorSla &&
+			(monitoringCards.length > 0 ||
+				(data.result.ok && data.monitoring !== 'all') ||
+				(data.result.ok && data.result.data.data.some((item) => item.monitoring !== undefined)))
 	);
 	let isExporting = $state(false);
 
@@ -216,7 +221,7 @@
 
 	onMount(() => {
 		const apiUrl = env.PUBLIC_API_URL;
-		if (!apiUrl) return;
+		if (!apiUrl || !canMonitorSla) return;
 
 		const session = acquireSlaQueueClient({
 			url: slaQueueWebSocketUrl(apiUrl),
@@ -371,10 +376,10 @@
 		<QueueRefresh
 			bind:this={refreshControl}
 			busy={navigatingQueue}
-			pendingCount={slaPendingCount}
-			isApplying={slaApplying}
-			isProtected={slaSnapshot?.isProtected ?? false}
-			lastSyncedAt={slaLastSyncedAt}
+			pendingCount={canMonitorSla ? slaPendingCount : 0}
+			isApplying={canMonitorSla && slaApplying}
+			isProtected={canMonitorSla && (slaSnapshot?.isProtected ?? false)}
+			lastSyncedAt={canMonitorSla ? slaLastSyncedAt : null}
 			onrefresh={handleQueueRefresh}
 		/>
 		{#if canExport && data.monitoring === 'all'}
@@ -425,6 +430,7 @@
 		result={data.result}
 		onretry={() => void refreshControl.refresh()}
 		{isFetching}
+		showMonitoring={canMonitorSla}
 		detailRoute="/(admin)/fila/[protocolo]"
 		onpagechange={goToPage}
 	/>
