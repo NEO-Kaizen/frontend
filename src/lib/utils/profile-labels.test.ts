@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { profileDisplayName, ROOT_PROFILE_LABEL } from './profile-labels';
+import { isAdministratorProfile, profileDisplayName, ROOT_PROFILE_LABEL } from './profile-labels';
+
+describe('isAdministratorProfile', () => {
+	it('identifica somente o perfil base Administrador pelo ID configurado', () => {
+		expect(isAdministratorProfile({ id: '3', name: 'Administrador' })).toBe(true);
+		expect(isAdministratorProfile({ id: '4', name: 'Visualizador' })).toBe(false);
+		expect(isAdministratorProfile({ id: '4', name: 'Administrador' })).toBe(false);
+		expect(isAdministratorProfile({ id: 'custom', name: 'Administrador' })).toBe(false);
+		expect(isAdministratorProfile({ id: '5', name: 'Admin Root' })).toBe(false);
+		expect(isAdministratorProfile(null)).toBe(false);
+	});
+});
 
 describe('profileDisplayName', () => {
 	it('normaliza o nome legado do perfil de sistema', () => {
