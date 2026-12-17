@@ -133,7 +133,7 @@ describe('SolicitationTable — estados da busca', () => {
 		});
 
 		expect(
-			screen.getByRole('link', { name: /Processo fictício.*#MAAT-8K3P-9X2M/ })
+			screen.getByRole('link', { name: /Demanda fictícia.*#MAAT-8K3P-9X2M/ })
 		).toHaveAttribute('href', '/protocolo/MAAT-8K3P-9X2M');
 		expect(screen.queryByText(/Carregando solicitações/)).not.toBeInTheDocument();
 	});
@@ -159,7 +159,7 @@ describe('SolicitationTable — layout das linhas', () => {
 			'Detalhes',
 			'DATA',
 			'SOLICITANTE',
-			'PROCESSO/PROTOCOLO',
+			'TÍTULO/PROTOCOLO',
 			'STATUS',
 			'RESPONSÁVEL',
 			'PRIORIDADE'

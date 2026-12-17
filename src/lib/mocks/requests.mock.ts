@@ -544,6 +544,7 @@ function registerCreatedRequest(protocol: string, payload: CreateRequestPayload)
 		corporateEmail: requester.corporateEmail,
 		requesterUserId: getMockSessionUser()?.id,
 		createdAt: now,
+		demandTitle: payload.demand.title,
 		processName: payload.demand.processName,
 		priority: null,
 		status: 'Solicitação enviada',
@@ -628,6 +629,7 @@ function toRequestSummary(request: MockRequest): RequestSummary {
 	return {
 		protocol: request.protocol,
 		createdAt: request.createdAt,
+		demandTitle: request.demandTitle,
 		processName: request.processName,
 		priority: request.priority,
 		status: request.status,
