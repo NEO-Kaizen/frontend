@@ -3,6 +3,9 @@ import {
 	PRIORITIZATION_SUGGESTION_JUSTIFICATION,
 	__resetPrioritizationSuggestionMockScenario,
 	__setPrioritizationSuggestionMockScenario,
+	getSavedPrioritizationJustification,
+	getSavedPrioritizationNotes,
+	savePrioritizationMock,
 	suggestPrioritizationMock
 } from './prioritization.mock';
 
@@ -10,6 +13,7 @@ describe('suggestPrioritizationMock', () => {
 	beforeEach(() => {
 		vi.useFakeTimers();
 		__resetPrioritizationSuggestionMockScenario();
+		sessionStorage.clear();
 	});
 
 	afterEach(() => {
@@ -24,17 +28,16 @@ describe('suggestPrioritizationMock', () => {
 		return promise;
 	}
 
-	it('devolve a sugestão completa com a justificativa fixa de 655 caracteres', async () => {
+	it('devolve a sugestão completa com justificativa natural', async () => {
 		const response = await resolveSuggestion();
 
 		expect(response.protocol).toBe('PRT-2026-ABCD-0001');
 		expect(response.suggestion.criteria).toHaveLength(10);
 		expect(response.suggestion.rulesVersion).toBe('rules-v1');
 		expect(response.suggestion.justification).toBe(PRIORITIZATION_SUGGESTION_JUSTIFICATION);
-		expect(response.suggestion.justification).toHaveLength(655);
-		expect(response.suggestion.justification).toContain(
-			'complexidade_estimada = preliminaryComplexity (10) + processSteps (5) + systemsUsed (5)'
-		);
+		expect(response.suggestion.justification).toContain('A prioridade sugerida é Alta (39 de 50).');
+		expect(response.suggestion.justification).not.toContain('operationalImpact');
+		expect(response.suggestion.justification.length).toBeLessThanOrEqual(1_000);
 		expect(response.suggestion.score).toBe(39);
 		expect(response.suggestion.classification).toBe('Alta');
 
@@ -107,5 +110,25 @@ describe('suggestPrioritizationMock', () => {
 
 		await vi.advanceTimersByTimeAsync(400);
 		await assertion;
+	});
+});
+
+describe('persistência do mock de priorização', () => {
+	beforeEach(() => {
+		sessionStorage.clear();
+	});
+
+	it('mantém notas e justificativa salvas após recarregar os módulos do browser', async () => {
+		const protocol = 'PRT-2026-ABCD-0001';
+		const notes = { impacto_operacional: 4 as const, urgencia: 5 as const };
+
+		await savePrioritizationMock(protocol, notes, '  Justificativa salva  ');
+		vi.resetModules();
+		const reloaded = await import('./prioritization.mock');
+
+		expect(reloaded.getSavedPrioritizationNotes(protocol)).toEqual(notes);
+		expect(reloaded.getSavedPrioritizationJustification(protocol)).toBe('Justificativa salva');
+		expect(getSavedPrioritizationNotes(protocol)).toEqual(notes);
+		expect(getSavedPrioritizationJustification(protocol)).toBe('Justificativa salva');
 	});
 });

@@ -1,7 +1,11 @@
 import { ApiError } from '$lib/types/result';
 import { can, has } from '$lib/utils/permission-checks';
 import { listProfilesMock } from './profiles.mock';
-import { computePrioritizationResult, getSavedPrioritizationNotes } from './prioritization.mock';
+import {
+	computePrioritizationResult,
+	getSavedPrioritizationJustification,
+	getSavedPrioritizationNotes
+} from './prioritization.mock';
 import { mockUsers } from './users.mock';
 import { getMeMock, getMockSessionUser } from './auth.mock';
 import { getMockStatuses } from './portal-config.mock';
@@ -486,6 +490,13 @@ export const mockRequestDetails: RequestDetail[] = [
 
 // Limites espelhados do contrato — o mock simula a validação do backend.
 const MAX_FILES = 5;
+const REQUESTER_ATTACHMENT_REMOVAL_ERROR =
+	'Um ou mais anexos não podem ser removidos desta solicitação.';
+
+/** ID determinístico dos anexos da solicitação nas projeções do mock. */
+export function mockRequesterAttachmentId(protocol: string, index: number): string {
+	return `mock-attachment-${protocol}-${index + 1}`;
+}
 const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10MB
 const ALLOWED_MIME_TYPES = [
 	'application/pdf',
@@ -562,7 +573,7 @@ function registerCreatedRequest(protocol: string, payload: CreateRequestPayload)
 		protocol,
 		status: 'Solicitação enviada',
 		priority: null,
-		prioritization: { score: null, maxScore: 50, label: null, notes: {} },
+		prioritization: { score: null, maxScore: 50, label: null, notes: {}, justification: '' },
 		assignee: null,
 		mappingAssignee: null,
 		assigneeDeadline: null,
@@ -1214,7 +1225,9 @@ export const mockInternalRequestDetails: InternalRequestDetail[] = [
 				areas_impactadas: 4,
 				alinhamento_estrategico: 5,
 				complexidade_estimada: 3
-			}
+			},
+			justification:
+				'A prioridade sugerida é Alta (38 de 50). Os critérios que mais contribuíram foram Impacto operacional (nota 5), Alinhamento estratégico (nota 5) e Urgência (nota 5).'
 		},
 		assignee: {
 			id: MOCK_ASSIGNEES.fernandoAlves,
@@ -1311,7 +1324,7 @@ export const mockInternalRequestDetails: InternalRequestDetail[] = [
 		protocol: 'MAAT-8K3P-9X2M',
 		status: 'Concluído',
 		priority: null,
-		prioritization: { score: null, maxScore: 50, label: null, notes: {} },
+		prioritization: { score: null, maxScore: 50, label: null, notes: {}, justification: '' },
 		assignee: {
 			id: MOCK_ASSIGNEES.fernandoAlves,
 			name: 'Fernando Alves',
@@ -1373,7 +1386,7 @@ export const mockInternalRequestDetails: InternalRequestDetail[] = [
 		protocol: 'MAAT-7C4F-1NXR',
 		status: 'Pendente de informações',
 		priority: null,
-		prioritization: { score: null, maxScore: 50, label: null, notes: {} },
+		prioritization: { score: null, maxScore: 50, label: null, notes: {}, justification: '' },
 		assignee: {
 			id: MOCK_ASSIGNEES.carlosMendes,
 			name: 'Carlos Mendes',
@@ -1445,7 +1458,7 @@ export const mockInternalRequestDetails: InternalRequestDetail[] = [
 		protocol: 'MAAT-9R3D-7KWF',
 		status: 'Aguardando mapeamento',
 		priority: 'Alta',
-		prioritization: { score: null, maxScore: 50, label: null, notes: {} },
+		prioritization: { score: null, maxScore: 50, label: null, notes: {}, justification: '' },
 		assignee: {
 			id: MOCK_ASSIGNEES.lucasGomes,
 			name: 'Lucas Gomes',
@@ -1521,7 +1534,7 @@ export const mockInternalRequestDetails: InternalRequestDetail[] = [
 		protocol: 'MAAT-3V8K-6JPN',
 		status: 'Priorizado',
 		priority: 'Média',
-		prioritization: { score: null, maxScore: 50, label: null, notes: {} },
+		prioritization: { score: null, maxScore: 50, label: null, notes: {}, justification: '' },
 		assignee: {
 			id: MOCK_ASSIGNEES.anaSouza,
 			name: 'Ana Souza',
@@ -1586,6 +1599,76 @@ export const mockInternalRequestDetails: InternalRequestDetail[] = [
 		openedAt: '2026-09-04T13:10:00.000Z',
 		lastUpdate: '2026-09-04T13:10:00.000Z',
 		lastExternalUpdateAt: '2026-08-31T16:45:00.000Z',
+		internalObservations: null,
+		triage: null
+	},
+	{
+		// Fixture interna da RF29 (cenário RN09): Elegível na fila e no detalhe
+		// público, agora acessível também no detalhe interno para exercitar a
+		// designação de mapeamento → Aguardando mapeamento.
+		protocol: 'MAAT-6H3P-8VXM',
+		status: 'Elegível',
+		priority: 'Alta',
+		prioritization: { score: null, maxScore: 50, label: null, notes: {}, justification: '' },
+		assignee: {
+			id: MOCK_ASSIGNEES.anaSouza,
+			name: 'Ana Souza',
+			email: 'ana.souza@maat.com.br'
+		},
+		mappingAssignee: null,
+		assigneeDeadline: null,
+		correctionAlert: null,
+		requester: {
+			fullName: 'Juliana Alves',
+			corporateEmail: 'juliana.alves@maat.com.br',
+			area: 'Operações',
+			department: 'Atendimento ao cliente',
+			manager: 'Ana Souza',
+			additionalContact: 'Ramal 4210'
+		},
+		demand: {
+			title: 'Melhoria no processo de atendimento',
+			requestType: 'Melhoria de processo',
+			category: 'Melhoria de processo',
+			processName: 'Melhoria no processo de atendimento',
+			description:
+				'Redesenhar o fluxo de atendimento ao cliente para reduzir retrabalho entre as áreas.',
+			justification: 'Reduzir retrabalho e tempo de resposta no atendimento ao cliente.',
+			problem: 'O fluxo atual tem etapas duplicadas e respostas lentas ao solicitante.',
+			expectedResult: 'Fluxo enxuto, com tempos de resposta previsíveis e rastreáveis.'
+		},
+		operational: {
+			processDescription: 'Atendimento multicanal com triagem manual e repasses entre áreas.',
+			processSteps:
+				'1. Recebimento da demanda\n2. Triagem manual\n3. Repasse entre áreas\n4. Resposta ao solicitante',
+			systemsUsed: 'CRM interno, planilhas de acompanhamento',
+			executionFrequency: 'Diária',
+			volumetry: '120',
+			peopleInvolved: 6,
+			averageExecutionTime: '30 minutos',
+			monthlyEffortHours: 40,
+			hasManualControls: 'Controle manual de prazos em planilha compartilhada.',
+			mainRisks: 'Demandas represadas e comunicação inconsistente com o solicitante.',
+			clientImpact: 'Alto',
+			operationalImpact: 'Alto',
+			desiredDeadline: '2026-10-10',
+			perceivedCriticality: 'Alta'
+		},
+		complementary: {
+			hasProcessDocumentation: 'Fluxo atual documentado na base de conhecimento.',
+			hasSimilarSolution: false,
+			dependsOnOtherAreas: 'Suporte',
+			handlesRestrictedInfo: 'Não'
+		},
+		schedulePreferences: [],
+		mappingDate: '2026-09-08',
+		meeting: {
+			scheduledFor: '2026-09-10T09:00:00.000Z',
+			link: 'https://meet.maat.com.br/melhoria-atendimento'
+		},
+		attachments: [],
+		openedAt: '2026-08-30T08:40:00.000Z',
+		lastUpdate: '2026-09-02T14:20:00.000Z',
 		internalObservations: null,
 		triage: null
 	}
@@ -1688,7 +1771,7 @@ export function reopenOwnedRequestMock(protocol: string, userId: string, closure
 	detail.mappingAssigneeId = null;
 	detail.assigneeDeadline = null;
 	detail.priority = null;
-	detail.prioritization = { score: null, maxScore: 50, label: null, notes: {} };
+	detail.prioritization = { score: null, maxScore: 50, label: null, notes: {}, justification: '' };
 	detail.triage = null;
 	detail.mappingDate = null;
 	detail.meeting = null;
@@ -1704,23 +1787,31 @@ export function reopenOwnedRequestMock(protocol: string, userId: string, closure
 	}
 }
 
+// Priorização efetiva do mock: notas salvas pela calculadora na sessão têm
+// precedência sobre o score da fixture (mesma resolução do detalhe interno).
+function resolveMockPrioritization(protocol: string, detail: InternalRequestDetail) {
+	const savedNotes = getSavedPrioritizationNotes(protocol);
+	const hasEvaluation = Object.keys(savedNotes).length > 0;
+	const computed = hasEvaluation ? computePrioritizationResult(savedNotes) : null;
+
+	const savedJustification = getSavedPrioritizationJustification(protocol);
+
+	return {
+		score: computed ? computed.score : detail.prioritization.score,
+		maxScore: 50 as const,
+		label: computed ? computed.classification : detail.prioritization.label,
+		notes: hasEvaluation ? savedNotes : detail.prioritization.notes,
+		justification: hasEvaluation ? savedJustification : detail.prioritization.justification
+	};
+}
+
 export function getInternalRequestMock(protocol: string): Promise<InternalRequestDetail> {
-	const normalized = protocol.toLowerCase().trim();
 	const detail = hydrateRequestMock(protocol);
 	if (!detail) {
 		return Promise.reject(new ApiError(404, 'Solicitação não encontrada.'));
 	}
 
-	const savedNotes = getSavedPrioritizationNotes(normalized);
-	const hasEvaluation = Object.keys(savedNotes).length > 0;
-	const computed = hasEvaluation ? computePrioritizationResult(savedNotes) : null;
-
-	const prioritization = {
-		score: computed ? computed.score : detail.prioritization.score,
-		maxScore: 50 as const,
-		label: computed ? computed.classification : detail.prioritization.label,
-		notes: hasEvaluation ? savedNotes : detail.prioritization.notes
-	};
+	const prioritization = resolveMockPrioritization(protocol, detail);
 
 	return delay(MOCK_LATENCY_MS).then(() => structuredClone({ ...detail, prioritization }));
 }
@@ -1818,6 +1909,72 @@ export function updateRequesterRequestMock(
 	return Promise.resolve({ protocol: detail.protocol, updated: true });
 }
 
+export function updateRequesterRequestWithFilesMock(
+	protocol: string,
+	payload: UpdateRequesterRequestPayload,
+	files: File[] = []
+): Promise<RequesterUpdateResponse> {
+	const normalized = protocol.toLowerCase().trim();
+	const detail = mockInternalRequestDetails.find(
+		(d) => d.protocol.toLowerCase().trim() === normalized
+	);
+	if (!detail) return updateRequesterRequestMock(protocol, payload);
+
+	const validationError = validateAttachments(files);
+	if (validationError) return Promise.reject(new ApiError(400, validationError));
+
+	const removeAttachmentIds = [...new Set(payload.removeAttachmentIds ?? [])];
+	const currentAttachmentIds = detail.attachments.map((_, index) =>
+		mockRequesterAttachmentId(detail.protocol, index)
+	);
+	const removedIndexes = new Set<number>();
+	for (const attachmentId of removeAttachmentIds) {
+		const index = currentAttachmentIds.indexOf(attachmentId);
+		if (index === -1) {
+			return Promise.reject(new ApiError(400, REQUESTER_ATTACHMENT_REMOVAL_ERROR));
+		}
+		removedIndexes.add(index);
+	}
+
+	if (
+		(removedIndexes.size > 0 || files.length > 0) &&
+		detail.attachments.length - removedIndexes.size + files.length > MAX_FILES
+	) {
+		return Promise.reject(new ApiError(400, `Máximo de ${MAX_FILES} anexos por solicitação.`));
+	}
+
+	const nextPreferences = payload.schedulePreferences;
+	const scheduleChanged =
+		nextPreferences !== undefined &&
+		!isSameBlockValue([...(detail.schedulePreferences ?? [])].sort(), [...nextPreferences].sort());
+
+	return updateRequesterRequestMock(protocol, payload).then((response) => {
+		if (scheduleChanged && nextPreferences !== undefined) {
+			detail.schedulePreferences = [...nextPreferences];
+		}
+		if (removedIndexes.size > 0) {
+			detail.attachments = detail.attachments.filter((_, index) => !removedIndexes.has(index));
+		}
+		if (files.length > 0) {
+			detail.attachments.push(
+				...files.map((file) => ({
+					fileName: file.name,
+					mimeType: file.type,
+					sizeBytes: file.size,
+					downloadUrl: null,
+					canDownload: false
+				}))
+			);
+		}
+
+		const updated =
+			response.updated || scheduleChanged || removedIndexes.size > 0 || files.length > 0;
+		if (updated && !response.updated) detail.lastUpdate = new Date().toISOString();
+
+		return { protocol: detail.protocol, updated };
+	});
+}
+
 export async function createTriageMock(
 	protocol: string,
 	payload: CreateTriagePayload
@@ -1868,6 +2025,26 @@ export async function createTriageMock(
 		}
 	} else if (lastTechnicalMessage.length > 0) {
 		throw new ApiError(422, 'Status de saída interno não aceita retorno ao solicitante.');
+	}
+
+	// RF29 (mock): não aderente ao escopo não pode ter saída Elegível — mesmo
+	// 422 `fields.exitStatus` do backend, resolvido pelo nome no catálogo.
+	if (payload.adherentToScope === 'Não' && target.name === 'Elegível') {
+		throw new ApiError(422, 'Validação falhou', 'validation_error', {
+			exitStatus: 'Solicitação não aderente ao escopo não pode ter saída Elegível.'
+		});
+	}
+
+	// RF29 (mock): sem priorização vigente, a triagem não é gravada (409).
+	// Resolve as notas salvas na sessão, como o detalhe interno — a fixture
+	// pode ter score null mesmo com a priorização salva pela calculadora.
+	const prioritization = resolveMockPrioritization(protocol, detail);
+	if (prioritization.score === null || prioritization.score === undefined) {
+		throw new ApiError(
+			409,
+			'Conclua a priorização antes de finalizar a triagem.',
+			'request_triage_conflict'
+		);
 	}
 
 	const triage: TriageAssessment = {
@@ -1968,12 +2145,19 @@ export async function assignAnalystMock(
 		detail.assignee = null;
 		detail.assigneeDeadline = assigneeDeadline && assigneeDeadline !== '' ? assigneeDeadline : null;
 
+		// RF29/RN09 (mock): designar o mapeamento em solicitação Elegível
+		// avança automaticamente para Aguardando mapeamento (idempotente).
+		if (detail.status === 'Elegível') {
+			detail.status = 'Aguardando mapeamento';
+		}
+
 		// A fila representa o responsável pela Triagem — sem triagem, fica sem responsável.
 		const queueItem = mockRequests.find((r) => r.protocol.toLowerCase().trim() === normalized);
 
 		if (queueItem) {
 			queueItem.assigneeId = null;
 			queueItem.assignee = null;
+			queueItem.status = detail.status;
 		}
 	} else {
 		// Exclusividade: responsável pela Triagem anula o do Mapeamento.

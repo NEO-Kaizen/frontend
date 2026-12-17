@@ -577,6 +577,41 @@
 		saveError = null;
 	}
 
+	function handleScheduleChange(preferences: string[]): void {
+		if (!draft || !isEditMode || isSaving) return;
+		draft.schedulePreferences = preferences;
+		const next = { ...errors };
+		for (const key of Object.keys(next)) {
+			if (key === 'schedulePreferences' || key.startsWith('schedulePreferences.')) {
+				delete next[key];
+			}
+		}
+		errors = next;
+		saveError = null;
+	}
+
+	function handleAttachmentsChange(files: File[], error?: string): void {
+		if (!draft || !isEditMode || isSaving) return;
+		draft.newAttachments = files;
+		const next = { ...errors };
+		if (error) {
+			next.attachments = error;
+		} else {
+			delete next.attachments;
+		}
+		errors = next;
+		saveError = null;
+	}
+
+	function handleAttachmentRemovalChange(attachmentIds: string[]): void {
+		if (!draft || !isEditMode || isSaving) return;
+		draft.removeAttachmentIds = attachmentIds;
+		const next = { ...errors };
+		delete next.attachments;
+		errors = next;
+		saveError = null;
+	}
+
 	function handleFieldBlur(path: string): void {
 		if (!draft || !authenticatedDetails || !isEditMode || isSaving) return;
 
@@ -603,6 +638,14 @@
 			draft,
 			authenticatedDetails.operational.desiredDeadline
 		);
+		document
+			.querySelectorAll<HTMLInputElement>('#requester-details input[type="datetime-local"]')
+			.forEach((input, index) => {
+				if (input.validity.badInput) {
+					validation[`schedulePreferences.${index}`] =
+						'Data e hora inválidas. Use o formato DD/MM/AAAA HH:MM';
+				}
+			});
 		errors = validation;
 		if (Object.keys(validation).length > 0) {
 			saveError = 'Verifique os campos destacados antes de salvar.';
@@ -617,16 +660,17 @@
 		try {
 			const result = await updateRequesterRequest(
 				protocol,
-				toRequesterUpdatePayload(draft, authenticatedDetails)
+				toRequesterUpdatePayload(draft, authenticatedDetails),
+				undefined,
+				draft.newAttachments ?? []
 			);
 			if (!isCurrentView(current)) return;
 
 			if (!result.ok) {
-				if (result.error.status === 422 && result.error.fields) {
+				if (result.error.fields) {
 					errors = result.error.fields;
 					if (Object.keys(errors).length > 0) {
 						await focusFirstInvalidField();
-						return;
 					}
 				}
 				const message = result.error.message || 'Não foi possível salvar as alterações.';
@@ -722,288 +766,299 @@
 	<title>Acompanhar {protocol ?? ''} - {data.portalConfig.platformName}</title>
 </svelte:head>
 
-{#if notFound}
-	<NotFoundState
-		title="Solicitação não encontrada"
-		message={`Não encontramos nenhuma solicitação cadastrada com o protocolo "${protocol ?? ''}".`}
-		hint="Verifique o número digitado e tente novamente."
-	/>
-{:else if accessState === 'validation-required' && view}
-	{#key view}
-		{@const current = view}
-		<PublicValidationForm {protocol} onVerified={(verified) => handleVerified(current, verified)} />
-	{/key}
-{:else if accessState === 'validating' || accessState === 'checking' || detailsState === 'loading'}
-	<div class="load-state" role="status" aria-live="polite">
-		<p>Carregando solicitação…</p>
-	</div>
-{:else if detailsState === 'error'}
-	<div class="error-state" role="alert">
-		{#if detailsErrorStatus === 403}
-			<p>Seu perfil não tem permissão para acompanhar esta solicitação.</p>
-		{:else}
-			<p>{detailsError}</p>
-			<button type="button" class="btn-retry" onclick={() => view && void loadDetails(view)}>
-				Tentar novamente
-			</button>
-		{/if}
-	</div>
-{:else if details && detailsMode && view}
-	{@const current = view}
-	{@const statusStyle = statusThemeVars(details.status, statuses)}
-	<div class="tracking-page">
-		<div class="tracking-header" id="tracking-header">
-			<div class="header-left">
-				<span class="badge-active">{badgeLabel}</span>
-				<h1 bind:this={heading} tabindex="-1">{details.demand.title}</h1>
-				<span class="protocol-code">{details.protocol}</span>
-			</div>
-			<div
-				class="right-status"
-				class:has-actions={canEditRequester || canCancel || canReopen}
-				class:has-cancel={canCancel}
-			>
-				<span
-					class="status-pill"
-					style:background-color={statusStyle.bg}
-					style:color={statusStyle.color}
-					style:border={`1px solid ${statusStyle.border}`}
-				>
-					{details.status}
-				</span>
-				{#if canEditRequester || canCancel || canReopen}
-					<div class="header-actions">
-						{#if canEditRequester}
-							<button
-								type="button"
-								bind:this={editButton}
-								class="edit-header-trigger"
-								title="Editar informações da solicitação"
-								disabled={isSaving}
-								onclick={handleEdit}
-							>
-								<Icon iconName="edit" iconSize="sm" />
-								<span>Editar</span>
-							</button>
-						{/if}
-						{#if canCancel}
-							<Button
-								variant="outline-neutral"
-								class="cancel-trigger"
-								onclick={() => openOperation('cancel')}
-								disabled={isSubmitting}
-							>
-								<Icon iconName="block" iconSize="sm" />
-								Cancelar solicitação
-							</Button>
-						{/if}
-						{#if canReopen}
-							<Button
-								variant="outline"
-								onclick={() => openOperation('reopen')}
-								disabled={isSubmitting}
-							>
-								Reabrir solicitação
-							</Button>
-						{/if}
-					</div>
-				{/if}
-			</div>
+<main class="content-container tracking-container">
+	{#if notFound}
+		<NotFoundState
+			title="Solicitação não encontrada"
+			message={`Não encontramos nenhuma solicitação cadastrada com o protocolo "${protocol ?? ''}".`}
+			hint="Verifique o número digitado e tente novamente."
+		/>
+	{:else if accessState === 'validation-required' && view}
+		{#key view}
+			{@const current = view}
+			<PublicValidationForm
+				{protocol}
+				onVerified={(verified) => handleVerified(current, verified)}
+			/>
+		{/key}
+	{:else if accessState === 'validating' || accessState === 'checking' || detailsState === 'loading'}
+		<div class="load-state" role="status" aria-live="polite">
+			<p>Carregando solicitação…</p>
 		</div>
-
-		{#if refreshError}
-			<div class="reopen-refresh-error" role="alert">
-				<p>{refreshError}</p>
-				<Button variant="outline" onclick={() => void loadDetails(current, true)}>
-					Atualizar acompanhamento
-				</Button>
-			</div>
-		{/if}
-
-		<hr class="divider" />
-
-		<div class="metadata-row" id="tracking-metadata">
-			<div class="meta-item">
-				<div class="meta-header">
-					<Icon iconName="manageUsers" iconSize="sm" />
-					<span class="meta-label">SOLICITANTE</span>
-				</div>
-				<span class="meta-value">{details.requester.fullName}</span>
-			</div>
-			<div class="meta-item">
-				<div class="meta-header">
-					<Icon iconName="calendarCheck" iconSize="sm" />
-					<span class="meta-label">DATA DE ABERTURA</span>
-				</div>
-				<span class="meta-value">{formatDate(details.openedAt)}</span>
-			</div>
-			<div class="meta-item">
-				<div class="meta-header">
-					<Icon iconName="calendarCheck" iconSize="sm" />
-					<span class="meta-label">PRAZO DESEJADO</span>
-				</div>
-				<span class="meta-value">{prazoDesejado}</span>
-			</div>
-			<div class="meta-item">
-				<div class="meta-header">
-					<Icon iconName="history" iconSize="sm" />
-					<span class="meta-label">ÚLTIMA ATUALIZAÇÃO</span>
-				</div>
-				<span class="meta-value">{formatDateTime(details.lastUpdate)}</span>
-			</div>
-		</div>
-
-		{#if details.meeting}
-			<div class="meeting-card" id="tracking-meeting">
-				<div class="meeting-left">
-					<div class="icon-square">
-						<Icon iconName="calendarCheck" iconSize="md" />
-					</div>
-					<div class="meeting-details">
-						<span class="meeting-label">REUNIÃO DE ALINHAMENTO</span>
-						<span class="meeting-time">{formatDateTime(details.meeting.scheduledFor)}</span>
-					</div>
-				</div>
-				{#if details.meeting.link}
-					<a
-						href={details.meeting.link}
-						target="_blank"
-						rel="external noopener noreferrer"
-						class="btn-join"
-					>
-						<Icon iconName="arrowForward" iconSize="sm" />
-						<span>Entrar na reunião</span>
-					</a>
-				{:else}
-					<button
-						class="btn-join disabled"
-						disabled
-						title="O link para esta reunião ainda não foi disponibilizado"
-					>
-						<Icon iconName="block" iconSize="sm" />
-						<span>Link indisponível</span>
-						<span class="sr-only">: o link será disponibilizado após o agendamento da reunião</span>
-					</button>
-				{/if}
-			</div>
-		{/if}
-
-		<div class="tabs-bar" role="tablist" aria-label="Abas do acompanhamento">
-			<button
-				type="button"
-				role="tab"
-				id="tracking-tab-solicitacao"
-				aria-selected={activeTab === 'solicitacao'}
-				aria-controls="tracking-panel"
-				class={['tab-item', { active: activeTab === 'solicitacao' }]}
-				tabindex={activeTab === 'solicitacao' ? 0 : -1}
-				onclick={() => selectTab('solicitacao')}
-				onkeydown={(event) => handleTabKeydown(event, 'solicitacao')}
-			>
-				<Icon iconName="description" iconSize="sm" />
-				<span>Solicitação</span>
-			</button>
-			<button
-				type="button"
-				role="tab"
-				id="tracking-tab-pendencias"
-				aria-selected={activeTab === 'pendencias'}
-				aria-controls="tracking-panel"
-				class={['tab-item', { active: activeTab === 'pendencias' }]}
-				tabindex={activeTab === 'pendencias' ? 0 : -1}
-				onclick={() => selectTab('pendencias')}
-				onkeydown={(event) => handleTabKeydown(event, 'pendencias')}
-			>
-				<Icon iconName="pending" iconSize="sm" />
-				<span>Pendências</span>
-				{#if unreadCount > 0}
-					<span class="tab-badge" aria-label={`${unreadCount} pendências aguardando resposta`}>
-						{unreadCount}
-					</span>
-				{/if}
-			</button>
-			<button
-				type="button"
-				role="tab"
-				id="tracking-tab-conversa"
-				aria-selected={activeTab === 'conversa'}
-				aria-controls="tracking-panel"
-				class={['tab-item', { active: activeTab === 'conversa' }]}
-				tabindex={activeTab === 'conversa' ? 0 : -1}
-				onclick={() => selectTab('conversa')}
-				onkeydown={(event) => handleTabKeydown(event, 'conversa')}
-			>
-				<Icon iconName="chat" iconSize="sm" />
-				<span>Conversa</span>
-				{#if conversationBadgeCount > 0}
-					<span class="tab-badge" aria-label={`${conversationBadgeCount} mensagens não lidas`}>
-						{conversationBadgeCount}
-					</span>
-				{/if}
-			</button>
-		</div>
-
-		{#if saveError}
-			<p class="save-feedback save-error" role="alert">{saveError}</p>
-		{/if}
-		{#if saveSuccess && !isEditMode}
-			<p class="save-feedback save-success" role="status">{saveSuccess}</p>
-		{/if}
-
-		<div id="tracking-panel" role="tabpanel" aria-labelledby={tabLabelId}>
-			{#if activeTab === 'solicitacao'}
-				<RequesterDetails
-					{details}
-					mode={detailsMode}
-					identity={viaSession ? null : identity}
-					{isEditMode}
-					{draft}
-					{errors}
-					onFieldChange={handleFieldChange}
-					onFieldBlur={handleFieldBlur}
-					onSave={() => void handleSave()}
-					onCancel={handleCancel}
-					{isSaving}
-					{hasUnsavedChanges}
-				/>
-				<RelatedTrackingRequests relatedRequests={relatedItems} />
-			{:else if activeTab === 'pendencias'}
-				<RequesterPendencies
-					{protocol}
-					identity={viaSession ? null : identity}
-					onUnauthorized={() => {
-						if (isCurrentView(current)) {
-							handleTrackingAccessError(current, 401, 'Sua sessão expirou.');
-						}
-					}}
-					onUnreadChange={(count) => {
-						if (isCurrentView(current)) unreadCount = count;
-					}}
-					onDataChanged={() => handleDataChanged(current)}
-				/>
+	{:else if detailsState === 'error'}
+		<div class="error-state" role="alert">
+			{#if detailsErrorStatus === 403}
+				<p>Seu perfil não tem permissão para acompanhar esta solicitação.</p>
 			{:else}
-				<ConversationPanel
-					{protocol}
-					mode="tracking"
-					identity={viaSession ? null : identity}
-					viewerId={user?.id ?? 'anonymous'}
-					isRequester={true}
-					canWrite={false}
-					canReply={viaSession ? has('conversation:reply', user) : Boolean(identity)}
-					canModerate={false}
-					canMarkRead={viaSession}
-					canManageMessages={viaSession}
-					enableRealtime={viaSession}
-					enablePolling={!viaSession}
-					onUnreadChange={(count) => {
-						if (isCurrentView(current)) conversationUnread = count;
-					}}
-					onReferenceClick={handleConversationReference}
-				/>
+				<p>{detailsError}</p>
+				<button type="button" class="btn-retry" onclick={() => view && void loadDetails(view)}>
+					Tentar novamente
+				</button>
 			{/if}
 		</div>
-	</div>
-{/if}
+	{:else if details && detailsMode && view}
+		{@const current = view}
+		{@const statusStyle = statusThemeVars(details.status, statuses)}
+		<div class="tracking-page">
+			<div class="tracking-header" id="tracking-header">
+				<div class="header-left">
+					<span class="badge-active">{badgeLabel}</span>
+					<h1 bind:this={heading} tabindex="-1">{details.demand.title}</h1>
+					<span class="protocol-code">{details.protocol}</span>
+				</div>
+				<div
+					class="right-status"
+					class:has-actions={canEditRequester || canCancel || canReopen}
+					class:has-cancel={canCancel}
+				>
+					<span
+						class="status-pill"
+						style:background-color={statusStyle.bg}
+						style:color={statusStyle.color}
+						style:border={`1px solid ${statusStyle.border}`}
+					>
+						{details.status}
+					</span>
+					{#if canEditRequester || canCancel || canReopen}
+						<div class="header-actions">
+							{#if canEditRequester}
+								<button
+									type="button"
+									bind:this={editButton}
+									class="edit-header-trigger"
+									title="Editar informações da solicitação"
+									disabled={isSaving}
+									onclick={handleEdit}
+								>
+									<Icon iconName="edit" iconSize="sm" />
+									<span>Editar</span>
+								</button>
+							{/if}
+							{#if canCancel}
+								<Button
+									variant="outline-neutral"
+									class="cancel-trigger"
+									onclick={() => openOperation('cancel')}
+									disabled={isSubmitting}
+								>
+									<Icon iconName="block" iconSize="sm" />
+									Cancelar solicitação
+								</Button>
+							{/if}
+							{#if canReopen}
+								<Button
+									variant="outline"
+									onclick={() => openOperation('reopen')}
+									disabled={isSubmitting}
+								>
+									Reabrir solicitação
+								</Button>
+							{/if}
+						</div>
+					{/if}
+				</div>
+			</div>
+
+			{#if refreshError}
+				<div class="reopen-refresh-error" role="alert">
+					<p>{refreshError}</p>
+					<Button variant="outline" onclick={() => void loadDetails(current, true)}>
+						Atualizar acompanhamento
+					</Button>
+				</div>
+			{/if}
+
+			<hr class="divider" />
+
+			<div class="metadata-row" id="tracking-metadata">
+				<div class="meta-item">
+					<div class="meta-header">
+						<Icon iconName="manageUsers" iconSize="sm" />
+						<span class="meta-label">SOLICITANTE</span>
+					</div>
+					<span class="meta-value">{details.requester.fullName}</span>
+				</div>
+				<div class="meta-item">
+					<div class="meta-header">
+						<Icon iconName="calendarCheck" iconSize="sm" />
+						<span class="meta-label">DATA DE ABERTURA</span>
+					</div>
+					<span class="meta-value">{formatDate(details.openedAt)}</span>
+				</div>
+				<div class="meta-item">
+					<div class="meta-header">
+						<Icon iconName="calendarCheck" iconSize="sm" />
+						<span class="meta-label">PRAZO DESEJADO</span>
+					</div>
+					<span class="meta-value">{prazoDesejado}</span>
+				</div>
+				<div class="meta-item">
+					<div class="meta-header">
+						<Icon iconName="history" iconSize="sm" />
+						<span class="meta-label">ÚLTIMA ATUALIZAÇÃO</span>
+					</div>
+					<span class="meta-value">{formatDateTime(details.lastUpdate)}</span>
+				</div>
+			</div>
+
+			{#if details.meeting}
+				<div class="meeting-card" id="tracking-meeting">
+					<div class="meeting-left">
+						<div class="icon-square">
+							<Icon iconName="calendarCheck" iconSize="md" />
+						</div>
+						<div class="meeting-details">
+							<span class="meeting-label">REUNIÃO DE ALINHAMENTO</span>
+							<span class="meeting-time">{formatDateTime(details.meeting.scheduledFor)}</span>
+						</div>
+					</div>
+					{#if details.meeting.link}
+						<a
+							href={details.meeting.link}
+							target="_blank"
+							rel="external noopener noreferrer"
+							class="btn-join"
+						>
+							<Icon iconName="arrowForward" iconSize="sm" />
+							<span>Entrar na reunião</span>
+						</a>
+					{:else}
+						<button
+							class="btn-join disabled"
+							disabled
+							title="O link para esta reunião ainda não foi disponibilizado"
+						>
+							<Icon iconName="block" iconSize="sm" />
+							<span>Link indisponível</span>
+							<span class="sr-only"
+								>: o link será disponibilizado após o agendamento da reunião</span
+							>
+						</button>
+					{/if}
+				</div>
+			{/if}
+
+			<div class="tabs-bar" role="tablist" aria-label="Abas do acompanhamento">
+				<button
+					type="button"
+					role="tab"
+					id="tracking-tab-solicitacao"
+					aria-selected={activeTab === 'solicitacao'}
+					aria-controls="tracking-panel"
+					class={['tab-item', { active: activeTab === 'solicitacao' }]}
+					tabindex={activeTab === 'solicitacao' ? 0 : -1}
+					onclick={() => selectTab('solicitacao')}
+					onkeydown={(event) => handleTabKeydown(event, 'solicitacao')}
+				>
+					<Icon iconName="description" iconSize="sm" />
+					<span>Solicitação</span>
+				</button>
+				<button
+					type="button"
+					role="tab"
+					id="tracking-tab-pendencias"
+					aria-selected={activeTab === 'pendencias'}
+					aria-controls="tracking-panel"
+					class={['tab-item', { active: activeTab === 'pendencias' }]}
+					tabindex={activeTab === 'pendencias' ? 0 : -1}
+					onclick={() => selectTab('pendencias')}
+					onkeydown={(event) => handleTabKeydown(event, 'pendencias')}
+				>
+					<Icon iconName="pending" iconSize="sm" />
+					<span>Pendências</span>
+					{#if unreadCount > 0}
+						<span class="tab-badge" aria-label={`${unreadCount} pendências aguardando resposta`}>
+							{unreadCount}
+						</span>
+					{/if}
+				</button>
+				<button
+					type="button"
+					role="tab"
+					id="tracking-tab-conversa"
+					aria-selected={activeTab === 'conversa'}
+					aria-controls="tracking-panel"
+					class={['tab-item', { active: activeTab === 'conversa' }]}
+					tabindex={activeTab === 'conversa' ? 0 : -1}
+					onclick={() => selectTab('conversa')}
+					onkeydown={(event) => handleTabKeydown(event, 'conversa')}
+				>
+					<Icon iconName="chat" iconSize="sm" />
+					<span>Conversa</span>
+					{#if conversationBadgeCount > 0}
+						<span class="tab-badge" aria-label={`${conversationBadgeCount} mensagens não lidas`}>
+							{conversationBadgeCount}
+						</span>
+					{/if}
+				</button>
+			</div>
+
+			{#if saveError && (!isEditMode || activeTab !== 'solicitacao')}
+				<p class="save-feedback save-error" role="alert">{saveError}</p>
+			{/if}
+			{#if saveSuccess && !isEditMode}
+				<p class="save-feedback save-success" role="status">{saveSuccess}</p>
+			{/if}
+
+			<div id="tracking-panel" role="tabpanel" aria-labelledby={tabLabelId}>
+				{#if activeTab === 'solicitacao'}
+					<RequesterDetails
+						{details}
+						mode={detailsMode}
+						identity={viaSession ? null : identity}
+						{isEditMode}
+						{draft}
+						{errors}
+						onFieldChange={handleFieldChange}
+						onFieldBlur={handleFieldBlur}
+						onScheduleChange={handleScheduleChange}
+						onAttachmentsChange={handleAttachmentsChange}
+						onAttachmentRemovalChange={handleAttachmentRemovalChange}
+						onSave={() => void handleSave()}
+						onCancel={handleCancel}
+						{isSaving}
+						{hasUnsavedChanges}
+						{saveError}
+					/>
+					<RelatedTrackingRequests relatedRequests={relatedItems} />
+				{:else if activeTab === 'pendencias'}
+					<RequesterPendencies
+						{protocol}
+						identity={viaSession ? null : identity}
+						onUnauthorized={() => {
+							if (isCurrentView(current)) {
+								handleTrackingAccessError(current, 401, 'Sua sessão expirou.');
+							}
+						}}
+						onUnreadChange={(count) => {
+							if (isCurrentView(current)) unreadCount = count;
+						}}
+						onDataChanged={() => handleDataChanged(current)}
+					/>
+				{:else}
+					<ConversationPanel
+						{protocol}
+						mode="tracking"
+						identity={viaSession ? null : identity}
+						viewerId={user?.id ?? 'anonymous'}
+						isRequester={true}
+						canWrite={false}
+						canReply={viaSession ? has('conversation:reply', user) : Boolean(identity)}
+						canModerate={false}
+						canMarkRead={viaSession}
+						canManageMessages={viaSession}
+						enableRealtime={viaSession}
+						enablePolling={!viaSession}
+						onUnreadChange={(count) => {
+							if (isCurrentView(current)) conversationUnread = count;
+						}}
+						onReferenceClick={handleConversationReference}
+					/>
+				{/if}
+			</div>
+		</div>
+	{/if}
+</main>
 
 {#if confirmation && isCurrentView(confirmation.view)}
 	{#key confirmation}
@@ -1133,6 +1188,11 @@
 		margin: 0;
 	}
 
+	.tracking-container :global(.not-found-card),
+	.tracking-container :global(.validation-card) {
+		margin-top: 0;
+	}
+
 	.load-state {
 		background: var(--white);
 		border: var(--border-default);
@@ -1140,7 +1200,6 @@
 		padding: var(--spacing-lg);
 		text-align: center;
 		box-shadow: var(--regular-shadow);
-		margin-top: var(--spacing-lg);
 		font-family: var(--font-inter);
 		color: var(--gray);
 	}
@@ -1152,7 +1211,6 @@
 		padding: var(--spacing-lg);
 		text-align: center;
 		box-shadow: var(--regular-shadow);
-		margin-top: var(--spacing-lg);
 		color: var(--status-red);
 	}
 
@@ -1189,7 +1247,7 @@
 		word-break: break-word;
 		display: flex;
 		flex-direction: column;
-		gap: var(--spacing-md);
+		gap: var(--spacing-lg);
 	}
 
 	.tracking-header {

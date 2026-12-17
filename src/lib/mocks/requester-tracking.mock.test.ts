@@ -8,7 +8,13 @@ vi.mock('./auth.mock', async (importOriginal) => ({
 }));
 
 import { getSessionTrackingMock, reopenRequestMock } from './requester-tracking.mock';
-import { mockRequests, mockRequestDetails, mockInternalRequestDetails } from './requests.mock';
+import {
+	mockRequests,
+	mockRequestDetails,
+	mockInternalRequestDetails,
+	updateRequesterRequestWithFilesMock
+} from './requests.mock';
+import type { InternalRequestDetail, UpdateRequesterRequestPayload } from '$lib/types/request';
 
 const owner: SessionUser = {
 	id: '4',
@@ -30,6 +36,30 @@ async function tracking(protocol: string) {
 	const result = await getSessionTrackingMock(protocol);
 	if (result.mode !== 'authenticated') throw new Error('Esperava tracking autenticado.');
 	return result.details;
+}
+
+function internalDetail(protocol: string): InternalRequestDetail {
+	const detail = mockInternalRequestDetails.find((item) => item.protocol === protocol);
+	if (!detail) throw new Error(`Fixture interna ausente: ${protocol}`);
+	return detail;
+}
+
+function requesterPayload(
+	detail: InternalRequestDetail,
+	removeAttachmentIds?: string[]
+): UpdateRequesterRequestPayload {
+	return {
+		requester: {
+			area: detail.requester.area,
+			department: detail.requester.department,
+			manager: detail.requester.manager,
+			additionalContact: detail.requester.additionalContact
+		},
+		demand: structuredClone(detail.demand),
+		operational: structuredClone(detail.operational),
+		...(detail.complementary ? { complementary: structuredClone(detail.complementary) } : {}),
+		...(removeAttachmentIds ? { removeAttachmentIds } : {})
+	};
 }
 
 async function reference(protocol: string) {
@@ -119,5 +149,93 @@ describe('RF02 — reabertura no mock compartilhado', () => {
 			reopenRequestMock(canceled, { justification: 'Reavaliar', closureRef: crypto.randomUUID() })
 		).rejects.toMatchObject({ status: 409 });
 		expect((await tracking(canceled)).status).toBe('Cancelado');
+	});
+});
+
+describe('RF27 — remoção de anexos no mock compartilhado', () => {
+	// Clone RF02 da fixture MAAT-6N2W-8VBM: nasce com 2 anexos de solicitação.
+	const withAttachments = 'MAAT-RF2A-AAA2';
+
+	beforeEach(() => {
+		mockRequests.splice(0, mockRequests.length, ...structuredClone(summaries));
+		mockRequestDetails.splice(0, mockRequestDetails.length, ...structuredClone(publicDetails));
+		mockInternalRequestDetails.splice(
+			0,
+			mockInternalRequestDetails.length,
+			...structuredClone(internalDetails)
+		);
+		sessionStorage.clear();
+		session.user.mockReturnValue(owner);
+	});
+
+	async function trackingAttachments(protocol: string) {
+		return (await tracking(protocol)).attachments;
+	}
+
+	it('projeta origin request e ids estáveis por protocolo e índice', async () => {
+		const attachments = await trackingAttachments(withAttachments);
+
+		expect(attachments.length).toBeGreaterThan(0);
+		expect(attachments[0]).toMatchObject({
+			id: `mock-attachment-${withAttachments}-1`,
+			origin: 'request'
+		});
+		expect(attachments[1]).toMatchObject({
+			id: `mock-attachment-${withAttachments}-2`,
+			origin: 'request'
+		});
+	});
+
+	it('remove o anexo indicado e a leitura seguinte não o retorna', async () => {
+		const before = await trackingAttachments(withAttachments);
+		const detail = internalDetail(withAttachments);
+
+		await expect(
+			updateRequesterRequestWithFilesMock(withAttachments, requesterPayload(detail, [before[0].id]))
+		).resolves.toMatchObject({ protocol: withAttachments, updated: true });
+
+		const after = await trackingAttachments(withAttachments);
+		expect(after).toHaveLength(before.length - 1);
+		expect(after.map((attachment) => attachment.fileName)).not.toContain(before[0].fileName);
+	});
+
+	it('aplica o limite ativos - removidos + novos', async () => {
+		const detail = internalDetail(withAttachments);
+		const attachments = await trackingAttachments(withAttachments);
+		const files = Array.from(
+			{ length: 4 },
+			(_, index) => new File(['conteúdo'], `novo-${index}.pdf`, { type: 'application/pdf' })
+		);
+
+		// 2 ativos + 4 novos excede 5.
+		await expect(
+			updateRequesterRequestWithFilesMock(withAttachments, requesterPayload(detail), files)
+		).rejects.toMatchObject({ status: 400 });
+
+		// Removendo 1: 2 - 1 + 4 = 5, dentro do limite.
+		await expect(
+			updateRequesterRequestWithFilesMock(
+				withAttachments,
+				requesterPayload(detail, [attachments[0].id]),
+				files
+			)
+		).resolves.toMatchObject({ updated: true });
+
+		const after = await trackingAttachments(withAttachments);
+		expect(after).toHaveLength(5);
+	});
+
+	it('rejeita id desconhecido sem alterar os anexos', async () => {
+		const before = await trackingAttachments(withAttachments);
+		const detail = internalDetail(withAttachments);
+
+		await expect(
+			updateRequesterRequestWithFilesMock(
+				withAttachments,
+				requesterPayload(detail, ['id-inexistente'])
+			)
+		).rejects.toMatchObject({ status: 400 });
+
+		expect(await trackingAttachments(withAttachments)).toEqual(before);
 	});
 });
