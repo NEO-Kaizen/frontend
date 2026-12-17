@@ -1,5 +1,6 @@
 import type { QueueFilterQuery, QueueSortField, QueueSortOrder } from '$lib/types/queue';
 import type { RequestPriority, RequestStatus } from '$lib/types/request';
+import { parseMonitoring } from './queue-monitoring';
 
 export const ALL_FILTER = 'all';
 export const UNASSIGNED_FILTER = 'unassigned';
@@ -91,6 +92,12 @@ export function parseQueueFilterQuery(params: URLSearchParams): QueueFilterQuery
 		query.sortOrder = sortOrder as QueueSortOrder;
 	}
 
+	const monitoring = parseMonitoring(params.get('monitoring'));
+
+	if (monitoring) {
+		query.monitoring = monitoring;
+	}
+
 	return query;
 }
 
@@ -105,4 +112,5 @@ export function appendQueueFilterParams(params: URLSearchParams, filters: QueueF
 	if (filters.department) params.set('department', filters.department);
 	if (filters.sortBy) params.set('sortBy', filters.sortBy);
 	if (filters.sortOrder) params.set('sortOrder', filters.sortOrder);
+	if (filters.monitoring) params.set('monitoring', filters.monitoring);
 }

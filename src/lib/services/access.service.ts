@@ -8,7 +8,7 @@ import {
 	SLA_POLICY_ACCESS_KEYS,
 	type PermissionKey
 } from '$lib/types/permission';
-import { canAccessResponsible, has, hasAny } from '$lib/utils/permission-checks';
+import { can, canAccessResponsible, has, hasAny } from '$lib/utils/permission-checks';
 
 export { can, has, hasAny } from '$lib/utils/permission-checks';
 
@@ -72,6 +72,19 @@ export function isAllowedReturnTo(value: string): boolean {
 	} catch {
 		return false;
 	}
+}
+
+/**
+ * Borda do monitoramento RF01.
+ *
+ * O contrato atual só expõe `queue:read`; a restrição de Perfil do backend
+ * (Analista/Visualizador, sem Administrador) não é representável aqui sem uma
+ * permissão dedicada. Não usar `profile.name` como atalho: a arquitetura
+ * homolog autoriza por Permissões e Custódia. Enquanto a permissão RF01 não
+ * existir, a API e o WebSocket continuam sendo a autoridade do recorte.
+ */
+export function canMonitorSlaQueue(user: SessionUser | null): boolean {
+	return can('queue:read', 'assigned', user);
 }
 
 function appendReturnTo(destination: string, returnTo?: string | null): string {

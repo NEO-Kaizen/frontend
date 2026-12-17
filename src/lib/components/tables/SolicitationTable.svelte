@@ -10,6 +10,8 @@
 	import { resolveApiAssetUrl } from '$lib/utils/api-assets';
 	import { getInitials } from '$lib/utils/user';
 	import type { PaginatedResponse, RequestSummary } from '$lib/types/request';
+	import type { QueueMonitoring } from '$lib/types/queue';
+	import { formatDuration, slaStateLabel, slaVisualState } from '$lib/utils/queue-monitoring';
 	import type { Result } from '$lib/types/result';
 	import { resolve } from '$app/paths';
 	import { page as appPage } from '$app/state';
@@ -23,11 +25,15 @@
 
 	type Props = {
 		page: number;
-		result: Result<PaginatedResponse<RequestSummary>> | null;
+		result: Result<
+			PaginatedResponse<RequestSummary & { monitoring?: QueueMonitoring | null }>
+		> | null;
 		isFetching: boolean;
 		detailRoute?: DetailRoute;
 		emptyTitle?: string;
 		emptyMessage?: string;
+		/** Sinais de SLA da RF01; perfis sem monitoramento recebem a fila comum. */
+		showMonitoring?: boolean;
 		onretry?: () => void;
 		onpagechange: (page: number) => void;
 		// Coluna opcional "Ações" (RF09: Baixar anexos) — usada em /acompanhar,
@@ -42,6 +48,7 @@
 		detailRoute = '/(public)/acompanhar/[protocolo]',
 		emptyTitle = 'Nenhuma solicitação encontrada',
 		emptyMessage,
+		showMonitoring = true,
 		onretry,
 		onpagechange,
 		rowActions
@@ -78,6 +85,8 @@
 	}
 
 	const results = $derived(result?.ok ? result.data.data : []);
+	// A RF01 só exibe sinais na fila interna; a regra de retry é a da homolog.
+	const internalQueue = $derived(detailRoute === '/(admin)/fila/[protocolo]');
 	const canRetry = $derived(result?.ok === false && result.error.retryable === true);
 	const totalPages = $derived(result?.ok ? result.data.totalPages : 0);
 	const totalItems = $derived(result?.ok ? result.data.total : 0);
@@ -208,6 +217,50 @@
 									<span class="processo">{request.processName}</span>
 									<span class="protocolo">#{request.protocol}</span>
 								</a>
+
+								{#if internalQueue && showMonitoring && request.monitoring}
+									{@const signal = request.monitoring}
+									{@const estado = slaVisualState(signal)}
+									<details class="sla-monitoring">
+										<summary>
+											<span class="sla-monitoring__state" data-state={estado}
+												>{slaStateLabel(signal)}</span
+											>{#if signal.isStopped === true}<span class="sla-monitoring__stopped">
+													· Parada</span
+												>{/if}
+										</summary>
+										<dl class="sla-monitoring__facts">
+											<dt>Ordem de entrada</dt>
+											<dd>
+												{Number.isSafeInteger(signal.entryOrder) && signal.entryOrder > 0
+													? signal.entryOrder
+													: '—'}
+											</dd>
+											<dt>Idade</dt>
+											<dd>{formatDuration(signal.ageMilliseconds)}</dd>
+											<dt>Sem movimentação</dt>
+											<dd>{formatDuration(signal.idleMilliseconds)}</dd>
+										</dl>
+										{#if signal.isSlaOverdue === null}
+											<div class="sla-monitoring__reasons">
+												<p class="sla-monitoring__reasons-title">Motivo da indeterminação</p>
+												{#if signal.slaReasons?.length}
+													<ul>
+														{#each signal.slaReasons as reason (reason.code + (reason.stage ?? '') + (reason.policyVersion ?? ''))}
+															<li>{reason.label}</li>
+														{/each}
+													</ul>
+												{:else}
+													<p>Motivo não disponível.</p>
+												{/if}
+											</div>
+										{/if}
+									</details>
+								{:else if internalQueue && showMonitoring && request.monitoring === null}
+									<div class="sla-monitoring sla-monitoring--empty">
+										Monitoramento não aplicável
+									</div>
+								{/if}
 							</td>
 
 							<td>
@@ -427,6 +480,74 @@
 		font-weight: 700;
 		white-space: normal;
 		line-height: 1.3;
+	}
+
+	.sla-monitoring {
+		margin-top: var(--spacing-xs);
+		font: var(--paragrafo);
+		font-size: 12px;
+		color: var(--text-color-secondary);
+	}
+
+	.sla-monitoring summary {
+		cursor: pointer;
+		font-weight: 600;
+	}
+
+	.sla-monitoring__state[data-state='ok'] {
+		color: var(--status-success);
+	}
+
+	.sla-monitoring__state[data-state='overdue'] {
+		color: var(--status-error);
+	}
+
+	.sla-monitoring__state[data-state='limit'] {
+		color: var(--status-attention);
+	}
+
+	.sla-monitoring__state[data-state='unknown'] {
+		color: var(--status-neutral);
+	}
+
+	.sla-monitoring__stopped {
+		color: var(--status-warning);
+	}
+
+	.sla-monitoring__facts {
+		display: grid;
+		grid-template-columns: max-content 1fr;
+		gap: 2px var(--spacing-sm);
+		margin: var(--spacing-xs) 0 0;
+	}
+
+	.sla-monitoring__facts dt {
+		font-weight: 600;
+	}
+
+	.sla-monitoring__facts dd {
+		margin: 0;
+	}
+
+	.sla-monitoring__reasons {
+		margin-top: var(--spacing-xs);
+	}
+
+	.sla-monitoring__reasons p {
+		margin: 0;
+	}
+
+	.sla-monitoring__reasons-title {
+		font-weight: 600;
+	}
+
+	.sla-monitoring__reasons ul {
+		margin: 2px 0 0;
+		padding-left: 1.1rem;
+	}
+
+	.sla-monitoring--empty {
+		color: var(--status-neutral);
 	}
 
 	.data-text {

@@ -5,6 +5,7 @@
 	import Icon from './Icon.svelte';
 	import Input from './Input.svelte';
 	import type { QueueFiltersState, QueueSortField, QueueSortOrder } from '$lib/types/queue';
+	import { monitoringOptions } from '$lib/utils/queue-monitoring';
 	import { MAX_SEARCH_LENGTH } from '$lib/utils/queue-filters';
 
 	const SEARCH_DEBOUNCE_MS = 300;
@@ -18,6 +19,8 @@
 		status: string;
 		priority: string;
 		assignee: string;
+		monitoring?: string;
+		showMonitoring?: boolean;
 		department: string;
 		dateFrom: string;
 		dateTo: string;
@@ -40,6 +43,8 @@
 		status,
 		priority,
 		assignee,
+		monitoring = 'all',
+		showMonitoring = false,
 		department,
 		dateFrom,
 		dateTo,
@@ -102,6 +107,7 @@
 			status,
 			priority,
 			assignee,
+			monitoring,
 			department,
 			dateFrom,
 			dateTo,
@@ -241,8 +247,21 @@
 					onchange={(next) => emitChange({ sortOrder: next as QueueSortOrder })}
 				/>
 			</div>
-		</div>
 
+			{#if showMonitoring}
+				<div class="filter-item">
+					<FilterSelect
+						icon="filterList"
+						label="Monitoramento"
+						ariaLabel="Filtrar por monitoramento"
+						value={monitoring}
+						options={monitoringOptions}
+						clearValue="all"
+						onchange={(next) => emitChange({ monitoring: next })}
+					/>
+				</div>
+			{/if}
+		</div>
 		<div class="clear-action">
 			<Button variant="outline-neutral" onclick={clearFilters}>
 				<Icon iconName="close" iconSize="md" />
