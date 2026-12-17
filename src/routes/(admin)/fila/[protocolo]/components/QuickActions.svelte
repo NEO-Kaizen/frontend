@@ -74,7 +74,7 @@
 		{ key: 'changeStatus', label: 'Alterar Status', hint: 'Registra alteração', icon: 'pending' },
 		{
 			key: 'sla',
-			label: 'Prazo de SLA',
+			label: 'Prazo de Atendimento',
 			hint: 'Pausar, retomar ou ver histórico',
 			icon: 'schedule'
 		},

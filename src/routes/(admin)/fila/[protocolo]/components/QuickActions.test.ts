@@ -17,7 +17,7 @@ if (!Element.prototype.animate) {
 const solicitation = mockInternalRequestDetails[0];
 
 describe('QuickActions', () => {
-	it('abre o modal de Prazo de SLA pela ação rápida', async () => {
+	it('abre o modal de Prazo de Atendimento pela ação rápida', async () => {
 		const onAction = vi.fn();
 
 		render(QuickActions, {
@@ -28,7 +28,7 @@ describe('QuickActions', () => {
 		});
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Abrir ações rápidas' }));
-		const slaAction = await screen.findByRole('button', { name: /Prazo de SLA/ });
+		const slaAction = await screen.findByRole('button', { name: /Prazo de Atendimento/ });
 
 		expect(slaAction).toBeInTheDocument();
 

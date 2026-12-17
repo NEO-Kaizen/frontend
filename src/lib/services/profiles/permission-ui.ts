@@ -41,7 +41,7 @@ export const PERMISSION_UI: Record<PermissionKey, PermissionUiEntry> = {
 	},
 	'request:sla_pause': {
 		label: 'Pausar e retomar SLA',
-		description: 'Pausar e retomar o prazo de SLA de solicitações sob sua custódia.'
+		description: 'Pausar e retomar o prazo de atendimento de solicitações sob sua custódia.'
 	},
 	'queue:read': {
 		label: 'Consultar a fila',

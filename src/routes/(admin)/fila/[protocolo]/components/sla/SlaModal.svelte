@@ -41,7 +41,7 @@
 	type Step = 'state' | 'pause' | 'resume';
 
 	const MODAL_TITLES: Record<Step, string> = {
-		state: 'Prazo de SLA',
+		state: 'Prazo de Atendimento',
 		pause: 'Pausar SLA',
 		resume: 'Retomar SLA'
 	};

@@ -154,7 +154,9 @@ describe('SlaModal', () => {
 
 			renderModal();
 
-			expect(await screen.findByRole('heading', { name: 'Prazo de SLA' })).toBeInTheDocument();
+			expect(
+				await screen.findByRole('heading', { name: 'Prazo de Atendimento' })
+			).toBeInTheDocument();
 			expect(await screen.findByText('Sem acesso ao SLA.')).toBeInTheDocument();
 		}
 	);
@@ -165,7 +167,7 @@ describe('SlaModal', () => {
 
 		renderModal({ assigneeId: '2' });
 
-		await screen.findByRole('heading', { name: 'Prazo de SLA' });
+		await screen.findByRole('heading', { name: 'Prazo de Atendimento' });
 		expect(screen.queryByRole('button', { name: 'Pausar SLA' })).not.toBeInTheDocument();
 		expect(screen.queryByRole('button', { name: 'Retomar SLA' })).not.toBeInTheDocument();
 	});
@@ -202,7 +204,9 @@ describe('SlaModal', () => {
 
 		await fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
 
-		expect(await screen.findByRole('heading', { name: 'Prazo de SLA' })).toBeInTheDocument();
+		expect(
+			await screen.findByRole('heading', { name: 'Prazo de Atendimento' })
+		).toBeInTheDocument();
 		expect(screen.getByRole('button', { name: 'Pausar SLA' })).toBeInTheDocument();
 		expect(onclose).not.toHaveBeenCalled();
 	});
@@ -216,7 +220,9 @@ describe('SlaModal', () => {
 
 		await fireEvent.keyDown(window, { key: 'Escape' });
 
-		expect(await screen.findByRole('heading', { name: 'Prazo de SLA' })).toBeInTheDocument();
+		expect(
+			await screen.findByRole('heading', { name: 'Prazo de Atendimento' })
+		).toBeInTheDocument();
 		expect(onclose).not.toHaveBeenCalled();
 	});
 
@@ -255,7 +261,7 @@ describe('SlaModal', () => {
 		});
 
 		await screen.findByRole('button', { name: 'Retomar SLA' });
-		expect(screen.getByRole('heading', { name: 'Prazo de SLA' })).toBeInTheDocument();
+		expect(screen.getByRole('heading', { name: 'Prazo de Atendimento' })).toBeInTheDocument();
 		expect(screen.getByText('45 min')).toBeInTheDocument();
 		expect(mocks.toastAdd).toHaveBeenCalledWith('SLA pausado com sucesso.', 'success');
 	});
@@ -312,7 +318,7 @@ describe('SlaModal', () => {
 		await fireEvent.click(within(dialog).getByRole('button', { name: 'Confirmar pausa' }));
 
 		await screen.findByRole('button', { name: 'Retomar SLA' });
-		expect(screen.getByRole('heading', { name: 'Prazo de SLA' })).toBeInTheDocument();
+		expect(screen.getByRole('heading', { name: 'Prazo de Atendimento' })).toBeInTheDocument();
 		await waitFor(() => expect(mocks.getSlaState).toHaveBeenCalledTimes(2));
 		expect(mocks.toastAdd).toHaveBeenCalledWith(
 			'O SLA desta solicitação já está pausado.',
@@ -340,7 +346,7 @@ describe('SlaModal', () => {
 		await fireEvent.click(within(dialog).getByRole('button', { name: 'Confirmar retomada' }));
 
 		await screen.findByRole('button', { name: 'Pausar SLA' });
-		expect(screen.getByRole('heading', { name: 'Prazo de SLA' })).toBeInTheDocument();
+		expect(screen.getByRole('heading', { name: 'Prazo de Atendimento' })).toBeInTheDocument();
 		await waitFor(() => expect(mocks.getSlaState).toHaveBeenCalledTimes(2));
 		expect(mocks.toastAdd).toHaveBeenCalledWith(
 			'O SLA desta solicitação não está pausado.',
