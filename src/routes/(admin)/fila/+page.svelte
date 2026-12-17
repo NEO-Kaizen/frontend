@@ -11,9 +11,12 @@
 	import Button from '$lib/components/Button.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import { exportQueueCsv } from '$lib/services/report.service';
-	import { has } from '$lib/services/access.service';
+	import { canExportInternalPdf, has } from '$lib/services/access.service';
 	import { notifyError } from '$lib/utils/feedback';
 	import { triggerBlobDownload } from '$lib/utils/download-file';
+	import { startDownload } from '$lib/utils/download';
+	import { exportInternalRequestPdf } from '$lib/services/request-pdf.service';
+	import { SvelteSet } from 'svelte/reactivity';
 	import {
 		ALL_FILTER,
 		DEFAULT_SORT_BY,
@@ -41,6 +44,8 @@
 	let isExporting = $state(false);
 
 	const canExport = $derived(has('queue:export', data.user));
+	const canExportPdf = $derived(canExportInternalPdf(data.user));
+	const exportingProtocols = new SvelteSet<string>();
 	const hasExportableRows = $derived(data.result.ok && data.result.data.total > 0);
 
 	const queuePath = resolve('/(admin)/fila');
@@ -310,6 +315,25 @@
 
 		triggerBlobDownload(result.data.blob, result.data.filename);
 	}
+
+	async function handleExportPdf(protocol: string): Promise<void> {
+		if (!canExportPdf || isFetching || exportingProtocols.has(protocol)) return;
+
+		exportingProtocols.add(protocol);
+
+		try {
+			const result = await exportInternalRequestPdf(protocol);
+
+			if (!result.ok) {
+				notifyError(result.error.message);
+				return;
+			}
+
+			startDownload(result.data.blob, result.data.filename);
+		} finally {
+			exportingProtocols.delete(protocol);
+		}
+	}
 </script>
 
 <svelte:head>
@@ -380,6 +404,9 @@
 		page={data.page}
 		result={data.result}
 		{isFetching}
+		{canExportPdf}
+		{exportingProtocols}
+		onExportPdf={handleExportPdf}
 		detailRoute="/(admin)/fila/[protocolo]"
 		emptyMessage="Ajuste a busca ou os filtros e tente novamente."
 		onretry={() => void retryQueue()}
