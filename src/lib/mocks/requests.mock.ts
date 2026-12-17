@@ -1,7 +1,13 @@
 import { ApiError } from '$lib/types/result';
-import { computePrioritizationResult, getSavedPrioritizationNotes } from './prioritization.mock';
+import { can, has } from '$lib/utils/permission-checks';
+import { listProfilesMock } from './profiles.mock';
+import {
+	computePrioritizationResult,
+	getSavedPrioritizationJustification,
+	getSavedPrioritizationNotes
+} from './prioritization.mock';
 import { mockUsers } from './users.mock';
-import { getMeMock } from './auth.mock';
+import { getMeMock, getMockSessionUser } from './auth.mock';
 import { getMockStatuses } from './portal-config.mock';
 import { displayStatusName } from '$lib/utils/status';
 import type { PortalStatus } from '$lib/types/portal-config';
@@ -9,7 +15,9 @@ import type {
 	QueueAssignee,
 	QueueMetricsResponse,
 	QueueQuery,
-	QueueResponse
+	QueueResponse,
+	QueueSortField,
+	QueueSortOrder
 } from '$lib/types/queue';
 import type {
 	CreateRequestPayload,
@@ -18,9 +26,12 @@ import type {
 	ListRequestsQuery,
 	PaginatedResponse,
 	RequestDetail,
+	RequestPriority,
 	RequestStatus,
 	RequestSummary,
 	UpdateInternalRequestPayload,
+	UpdateRequesterRequestPayload,
+	RequesterUpdateResponse,
 	UpdateStatusRequest,
 	UpdateStatusResponse
 } from '$lib/types/request';
@@ -50,10 +61,20 @@ export async function getQueueMetricsMock(): Promise<QueueMetricsResponse> {
 }
 
 // Fixtures — dados fictícios do domínio de solicitações, consumidos apenas pelos mocks.
-export type MockRequest = RequestSummary & {
+export type MockRequest = Omit<RequestSummary, 'requesterAvatarUrl' | 'mappingAssignee'> & {
 	corporateEmail: string;
+	requesterUserId?: string;
+	closureRef?: string;
 	assigneeId: string | null;
+	// Opcionais: fixtures sem eles exercem "Não atribuído" e as iniciais.
+	mappingAssignee?: string | null;
+	requesterAvatarUrl?: string | null;
 };
+
+// Foto fictícia embutida (SVG) para o fixture com avatar: o data: URI é aceito
+// por resolveApiAssetUrl e renderiza sem depender de arquivo no backend.
+const MOCK_AVATAR_URL =
+	'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="38" height="38"%3E%3Crect width="38" height="38" rx="19" fill="%23E6E0D4"/%3E%3Ccircle cx="19" cy="14" r="6" fill="%23A08C6B"/%3E%3Cpath d="M8 33a11 11 0 0 1 22 0" fill="%23A08C6B"/%3E%3C/svg%3E';
 
 export const MOCK_ASSIGNEES = {
 	fernandoAlves: '650e8400-e29b-41d4-a716-446655440001',
@@ -106,6 +127,8 @@ export const mockRequests: MockRequest[] = [
 		createdAt: '2026-08-20T08:15:00.000Z',
 		demandTitle: 'Automatização de relatórios',
 		processName: 'Automatização de relatórios',
+		// Cenário com Designado do mapeamento: o detalhe do chevron mostra o nome.
+		mappingAssignee: 'Renata Carvalho',
 		priority: 'Alta',
 		status: 'Aguardando mapeamento',
 		assigneeId: MOCK_ASSIGNEES.lucasGomes,
@@ -194,7 +217,9 @@ export const mockRequests: MockRequest[] = [
 		status: 'Em homologação',
 		assigneeId: MOCK_ASSIGNEES.gabrielSoares,
 		assignee: 'Gabriel Soares',
-		requesterName: 'Fernanda Lima'
+		requesterName: 'Fernanda Lima',
+		// Cenário com foto de perfil (conta vinculada): a tabela exibe a imagem.
+		requesterAvatarUrl: MOCK_AVATAR_URL
 	},
 	{
 		protocol: 'MAAT-1Q9Z-5RKC',
@@ -465,6 +490,13 @@ export const mockRequestDetails: RequestDetail[] = [
 
 // Limites espelhados do contrato — o mock simula a validação do backend.
 const MAX_FILES = 5;
+const REQUESTER_ATTACHMENT_REMOVAL_ERROR =
+	'Um ou mais anexos não podem ser removidos desta solicitação.';
+
+/** ID determinístico dos anexos da solicitação nas projeções do mock. */
+export function mockRequesterAttachmentId(protocol: string, index: number): string {
+	return `mock-attachment-${protocol}-${index + 1}`;
+}
 const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10MB
 const ALLOWED_MIME_TYPES = [
 	'application/pdf',
@@ -510,6 +542,7 @@ function registerCreatedRequest(protocol: string, payload: CreateRequestPayload)
 	mockRequests.unshift({
 		protocol,
 		corporateEmail: requester.corporateEmail,
+		requesterUserId: getMockSessionUser()?.id,
 		createdAt: now,
 		processName: payload.demand.processName,
 		priority: null,
@@ -540,7 +573,7 @@ function registerCreatedRequest(protocol: string, payload: CreateRequestPayload)
 		protocol,
 		status: 'Solicitação enviada',
 		priority: null,
-		prioritization: { score: null, maxScore: 50, label: null, notes: {} },
+		prioritization: { score: null, maxScore: 50, label: null, notes: {}, justification: '' },
 		assignee: null,
 		mappingAssignee: null,
 		assigneeDeadline: null,
@@ -599,7 +632,11 @@ function toRequestSummary(request: MockRequest): RequestSummary {
 		priority: request.priority,
 		status: request.status,
 		assignee: request.assignee,
-		requesterName: request.requesterName
+		requesterName: request.requesterName,
+		// Fixtures sem designado ou foto exibem "Não atribuído" e as iniciais,
+		// como uma solicitação sem designação/conta no backend.
+		mappingAssignee: request.mappingAssignee ?? null,
+		requesterAvatarUrl: request.requesterAvatarUrl ?? null
 	};
 }
 
@@ -670,6 +707,76 @@ function normalizeSearch(text: string): string {
 		.trim();
 }
 
+// Departamento fictício por e-mail do solicitante, sem alterar os fixtures existentes.
+const MOCK_REQUEST_DEPARTMENTS: Record<string, string> = {
+	'maria.oliveira@maat.com.br': 'Departamento Pessoal',
+	'ana.souza@maat.com.br': 'Atendimento',
+	'joao.santos@maat.com.br': 'Dados e Relatórios',
+	'pedro.rocha@maat.com.br': 'Contratos',
+	'carlos.mendes@maat.com.br': 'Operações',
+	'fernanda.lima@maat.com.br': 'Financeiro',
+	'rafael.costa@maat.com.br': 'Comercial',
+	'juliana.alves@maat.com.br': 'Recursos Humanos',
+	'bruno.martins@maat.com.br': 'Jurídico'
+};
+
+const PRIORITY_RANK: Record<RequestPriority, number> = {
+	Baixa: 1,
+	Média: 2,
+	Alta: 3,
+	Crítica: 4
+};
+
+function getRequestDepartment(request: MockRequest): string | null {
+	return MOCK_REQUEST_DEPARTMENTS[request.corporateEmail.toLowerCase().trim()] ?? null;
+}
+
+// Lista global de departamentos: não segue filtros nem paginação.
+function getQueueDepartments(): string[] {
+	return Array.from(
+		new Set(
+			mockRequests
+				.map(getRequestDepartment)
+				.filter((department): department is string => department !== null)
+		)
+	).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+}
+
+function compareQueueRequests(sortBy: QueueSortField, sortOrder: QueueSortOrder) {
+	const direction = sortOrder === 'asc' ? 1 : -1;
+
+	return (a: MockRequest, b: MockRequest): number => {
+		let result: number;
+
+		switch (sortBy) {
+			case 'priority':
+				if (a.priority === null && b.priority === null) {
+					result = 0;
+				} else if (a.priority === null) {
+					// Nulos sempre ao final, independentemente da direção.
+					return 1;
+				} else if (b.priority === null) {
+					return -1;
+				} else {
+					result = PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority];
+				}
+				break;
+			case 'status':
+				result = a.status.localeCompare(b.status);
+				break;
+			case 'protocol':
+				result = a.protocol.localeCompare(b.protocol);
+				break;
+			default:
+				result = a.createdAt.localeCompare(b.createdAt);
+				break;
+		}
+
+		// Empate sempre por protocolo ascendente.
+		return result !== 0 ? result * direction : a.protocol.localeCompare(b.protocol);
+	};
+}
+
 export function listQueueRequestsMock(query: QueueQuery): Promise<QueueResponse> {
 	let requests = [...mockRequests];
 
@@ -678,13 +785,15 @@ export function listQueueRequestsMock(query: QueueQuery): Promise<QueueResponse>
 
 		requests = requests.filter((request) => {
 			const protocol = normalizeSearch(request.protocol);
-			const demandTitle = normalizeSearch(request.demandTitle ?? request.processName);
+			const demandTitle = normalizeSearch(request.demandTitle ?? '');
+			const processName = normalizeSearch(request.processName);
 			const requester = normalizeSearch(request.requesterName);
 			const email = normalizeSearch(request.corporateEmail);
 
 			return (
 				protocol.includes(term) ||
 				demandTitle.includes(term) ||
+				processName.includes(term) ||
 				requester.includes(term) ||
 				email.includes(term)
 			);
@@ -711,10 +820,27 @@ export function listQueueRequestsMock(query: QueueQuery): Promise<QueueResponse>
 		});
 	}
 
-	// Ordenação determinística: mais recentes primeiro, protocolo como desempate.
-	requests.sort(
-		(a, b) => b.createdAt.localeCompare(a.createdAt) || a.protocol.localeCompare(b.protocol)
-	);
+	if (query.department) {
+		const department = query.department.trim().toLowerCase();
+
+		requests = requests.filter(
+			(request) => getRequestDepartment(request)?.toLowerCase() === department
+		);
+	}
+
+	const createdFrom = query.createdFrom;
+
+	if (createdFrom) {
+		requests = requests.filter((request) => request.createdAt.slice(0, 10) >= createdFrom);
+	}
+
+	const createdTo = query.createdTo;
+
+	if (createdTo) {
+		requests = requests.filter((request) => request.createdAt.slice(0, 10) <= createdTo);
+	}
+
+	requests.sort(compareQueueRequests(query.sortBy ?? 'createdAt', query.sortOrder ?? 'desc'));
 
 	const pageSize = query.pageSize ?? 10;
 	const total = requests.length;
@@ -738,7 +864,8 @@ export function listQueueRequestsMock(query: QueueQuery): Promise<QueueResponse>
 		pageSize,
 		total,
 		totalPages,
-		assignees: getQueueAssignees()
+		assignees: getQueueAssignees(),
+		departments: getQueueDepartments()
 	});
 }
 
@@ -762,6 +889,7 @@ export function getRequestByProtocolMock(protocol: string): Promise<RequestDetai
 const TRIAGE_SESSION_PREFIX = 'maat:triage:';
 const STATUS_SESSION_PREFIX = 'maat:status:';
 const MAX_PUBLIC_MESSAGE_LENGTH = 4000;
+const historicalTriageProtocols = new Set<string>();
 
 interface StatusOverlay {
 	status: RequestStatus;
@@ -915,6 +1043,16 @@ function findInternalDetail(protocol: string): InternalRequestDetail | undefined
 	);
 }
 
+function markHistoricalTriage(protocol: string): void {
+	historicalTriageProtocols.add(protocol.trim().toLowerCase());
+}
+
+export function hasHistoricalTriage(protocol: string): boolean {
+	const normalized = protocol.trim().toLowerCase();
+	if (findInternalDetail(protocol)?.triage) markHistoricalTriage(protocol);
+	return historicalTriageProtocols.has(normalized);
+}
+
 function findQueueItem(protocol: string): MockRequest | undefined {
 	const normalized = protocol.trim().toLowerCase();
 	return mockRequests.find((request) => request.protocol.toLowerCase().trim() === normalized);
@@ -953,7 +1091,10 @@ function syncStatusProjections(
 	}
 
 	const queueItem = findQueueItem(protocol);
-	if (queueItem) queueItem.status = statusName;
+	if (queueItem) {
+		if (queueItem.status !== statusName) delete queueItem.closureRef;
+		queueItem.status = statusName;
+	}
 }
 
 function applyTriageProjection(
@@ -965,6 +1106,7 @@ function applyTriageProjection(
 	const internal = findInternalDetail(protocol);
 	if (!internal) return;
 
+	markHistoricalTriage(protocol);
 	internal.triage = structuredClone(triage);
 	if (triage.changeCategory === 'Sim' && triage.newCategory) {
 		internal.demand.category = triage.newCategory;
@@ -1083,7 +1225,9 @@ export const mockInternalRequestDetails: InternalRequestDetail[] = [
 				areas_impactadas: 4,
 				alinhamento_estrategico: 5,
 				complexidade_estimada: 3
-			}
+			},
+			justification:
+				'A prioridade sugerida é Alta (38 de 50). Os critérios que mais contribuíram foram Impacto operacional (nota 5), Alinhamento estratégico (nota 5) e Urgência (nota 5).'
 		},
 		assignee: {
 			id: MOCK_ASSIGNEES.fernandoAlves,
@@ -1180,7 +1324,7 @@ export const mockInternalRequestDetails: InternalRequestDetail[] = [
 		protocol: 'MAAT-8K3P-9X2M',
 		status: 'Concluído',
 		priority: null,
-		prioritization: { score: null, maxScore: 50, label: null, notes: {} },
+		prioritization: { score: null, maxScore: 50, label: null, notes: {}, justification: '' },
 		assignee: {
 			id: MOCK_ASSIGNEES.fernandoAlves,
 			name: 'Fernando Alves',
@@ -1242,7 +1386,7 @@ export const mockInternalRequestDetails: InternalRequestDetail[] = [
 		protocol: 'MAAT-7C4F-1NXR',
 		status: 'Pendente de informações',
 		priority: null,
-		prioritization: { score: null, maxScore: 50, label: null, notes: {} },
+		prioritization: { score: null, maxScore: 50, label: null, notes: {}, justification: '' },
 		assignee: {
 			id: MOCK_ASSIGNEES.carlosMendes,
 			name: 'Carlos Mendes',
@@ -1314,7 +1458,7 @@ export const mockInternalRequestDetails: InternalRequestDetail[] = [
 		protocol: 'MAAT-9R3D-7KWF',
 		status: 'Aguardando mapeamento',
 		priority: 'Alta',
-		prioritization: { score: null, maxScore: 50, label: null, notes: {} },
+		prioritization: { score: null, maxScore: 50, label: null, notes: {}, justification: '' },
 		assignee: {
 			id: MOCK_ASSIGNEES.lucasGomes,
 			name: 'Lucas Gomes',
@@ -1390,7 +1534,7 @@ export const mockInternalRequestDetails: InternalRequestDetail[] = [
 		protocol: 'MAAT-3V8K-6JPN',
 		status: 'Priorizado',
 		priority: 'Média',
-		prioritization: { score: null, maxScore: 50, label: null, notes: {} },
+		prioritization: { score: null, maxScore: 50, label: null, notes: {}, justification: '' },
 		assignee: {
 			id: MOCK_ASSIGNEES.anaSouza,
 			name: 'Ana Souza',
@@ -1457,26 +1601,217 @@ export const mockInternalRequestDetails: InternalRequestDetail[] = [
 		lastExternalUpdateAt: '2026-08-31T16:45:00.000Z',
 		internalObservations: null,
 		triage: null
+	},
+	{
+		// Fixture interna da RF29 (cenário RN09): Elegível na fila e no detalhe
+		// público, agora acessível também no detalhe interno para exercitar a
+		// designação de mapeamento → Aguardando mapeamento.
+		protocol: 'MAAT-6H3P-8VXM',
+		status: 'Elegível',
+		priority: 'Alta',
+		prioritization: { score: null, maxScore: 50, label: null, notes: {}, justification: '' },
+		assignee: {
+			id: MOCK_ASSIGNEES.anaSouza,
+			name: 'Ana Souza',
+			email: 'ana.souza@maat.com.br'
+		},
+		mappingAssignee: null,
+		assigneeDeadline: null,
+		correctionAlert: null,
+		requester: {
+			fullName: 'Juliana Alves',
+			corporateEmail: 'juliana.alves@maat.com.br',
+			area: 'Operações',
+			department: 'Atendimento ao cliente',
+			manager: 'Ana Souza',
+			additionalContact: 'Ramal 4210'
+		},
+		demand: {
+			title: 'Melhoria no processo de atendimento',
+			requestType: 'Melhoria de processo',
+			category: 'Melhoria de processo',
+			processName: 'Melhoria no processo de atendimento',
+			description:
+				'Redesenhar o fluxo de atendimento ao cliente para reduzir retrabalho entre as áreas.',
+			justification: 'Reduzir retrabalho e tempo de resposta no atendimento ao cliente.',
+			problem: 'O fluxo atual tem etapas duplicadas e respostas lentas ao solicitante.',
+			expectedResult: 'Fluxo enxuto, com tempos de resposta previsíveis e rastreáveis.'
+		},
+		operational: {
+			processDescription: 'Atendimento multicanal com triagem manual e repasses entre áreas.',
+			processSteps:
+				'1. Recebimento da demanda\n2. Triagem manual\n3. Repasse entre áreas\n4. Resposta ao solicitante',
+			systemsUsed: 'CRM interno, planilhas de acompanhamento',
+			executionFrequency: 'Diária',
+			volumetry: '120',
+			peopleInvolved: 6,
+			averageExecutionTime: '30 minutos',
+			monthlyEffortHours: 40,
+			hasManualControls: 'Controle manual de prazos em planilha compartilhada.',
+			mainRisks: 'Demandas represadas e comunicação inconsistente com o solicitante.',
+			clientImpact: 'Alto',
+			operationalImpact: 'Alto',
+			desiredDeadline: '2026-10-10',
+			perceivedCriticality: 'Alta'
+		},
+		complementary: {
+			hasProcessDocumentation: 'Fluxo atual documentado na base de conhecimento.',
+			hasSimilarSolution: false,
+			dependsOnOtherAreas: 'Suporte',
+			handlesRestrictedInfo: 'Não'
+		},
+		schedulePreferences: [],
+		mappingDate: '2026-09-08',
+		meeting: {
+			scheduledFor: '2026-09-10T09:00:00.000Z',
+			link: 'https://meet.maat.com.br/melhoria-atendimento'
+		},
+		attachments: [],
+		openedAt: '2026-08-30T08:40:00.000Z',
+		lastUpdate: '2026-09-02T14:20:00.000Z',
+		internalObservations: null,
+		triage: null
 	}
 ];
 
+// Fixtures exclusivas da RF02: vínculo direto com o usuário fictício 4
+// (Solicitante). Não inferir titularidade pelo e-mail nem alterar fixtures legados.
+for (const [protocol, status] of [
+	['MAAT-RF2A-AAA2', 'Concluído'],
+	['MAAT-RF2A-AAA3', 'Cancelado']
+] as const) {
+	const sourceProtocol = 'MAAT-6N2W-8VBM';
+	const summary = mockRequests.find((item) => item.protocol === sourceProtocol);
+	const detail = mockRequestDetails.find((item) => item.protocol === sourceProtocol);
+	const internal = mockInternalRequestDetails.find((item) => item.protocol === sourceProtocol);
+	if (!summary || !detail || !internal) throw new Error('Fixture RF02 de origem ausente.');
+	if (internal.triage) markHistoricalTriage(protocol);
+	const title = `RF02 — solicitação ${status.toLowerCase()}`;
+	mockRequests.push({
+		...structuredClone(summary),
+		protocol,
+		status,
+		requesterUserId: '4',
+		demandTitle: title,
+		requesterName: 'Carlos Mendes',
+		corporateEmail: 'solicitante@maat.com.br'
+	});
+	mockRequestDetails.push({
+		...structuredClone(detail),
+		protocol,
+		status,
+		demandTitle: title,
+		conclusion: null,
+		lastTechnicalMessage: `Solicitação ${status.toLowerCase()}.`
+	});
+	mockInternalRequestDetails.push({
+		...structuredClone(internal),
+		protocol,
+		status,
+		demand: { ...internal.demand, title },
+		triage: null,
+		lastTechnicalMessage: `Solicitação ${status.toLowerCase()}.`,
+		requester: {
+			...internal.requester,
+			fullName: 'Carlos Mendes',
+			corporateEmail: 'solicitante@maat.com.br'
+		}
+	});
+}
+
+// Referência do encerramento no mesmo store das demais projeções.
+export function getMockClosureRef(protocol: string, userId: string): string | undefined {
+	const item = findQueueItem(protocol);
+	const detail = findInternalDetail(protocol);
+	if (!item || !detail || item.requesterUserId !== userId) return undefined;
+	if (detail.status !== 'Concluído' && detail.status !== 'Cancelado') return undefined;
+	return (item.closureRef ??= crypto.randomUUID());
+}
+
+// Mock em memória: as projeções do mesmo runtime compartilham a transição.
+// A persistência, a auditoria e a concorrência reais são verificadas no backend.
+export function reopenOwnedRequestMock(protocol: string, userId: string, closureRef: string): void {
+	const statuses = getMockStatuses();
+	const detail = hydrateRequestMock(protocol, statuses);
+	const item = findQueueItem(protocol);
+	if (!detail || !item || item.requesterUserId !== userId) {
+		throw new ApiError(404, 'Solicitação não encontrada.');
+	}
+	const current = getMockClosureRef(protocol, userId);
+	if (!current || current !== closureRef.toLowerCase()) {
+		throw new ApiError(
+			409,
+			'Encerramento inelegível ou confirmação obsoleta.',
+			'rf02_closure_conflict'
+		);
+	}
+	const now = new Date().toISOString();
+	clearStatusOverlay(protocol);
+	if (hasSessionStorage()) {
+		try {
+			sessionStorage.removeItem(triageSessionKey(protocol));
+		} catch {
+			// O mock permanece utilizável sem armazenamento de sessão.
+		}
+	}
+	syncStatusProjections(
+		protocol,
+		'Solicitação enviada',
+		statuses,
+		now,
+		true,
+		'Solicitação reaberta pelo titular.'
+	);
+	delete item.closureRef;
+	item.assigneeId = null;
+	item.assignee = null;
+	item.priority = null;
+	detail.assignee = null;
+	detail.mappingAssignee = null;
+	detail.mappingAssigneeId = null;
+	detail.assigneeDeadline = null;
+	detail.priority = null;
+	detail.prioritization = { score: null, maxScore: 50, label: null, notes: {}, justification: '' };
+	detail.triage = null;
+	detail.mappingDate = null;
+	detail.meeting = null;
+	detail.correctionAlert = null;
+	const publicDetail = findPublicDetail(protocol);
+	if (publicDetail) {
+		publicDetail.assigneeName = null;
+		publicDetail.mappingDate = null;
+		publicDetail.meeting = null;
+		publicDetail.estimatedCompletion = null;
+		publicDetail.conclusion = null;
+		publicDetail.nextStep = 'Aguarde a triagem da solicitação.';
+	}
+}
+
+// Priorização efetiva do mock: notas salvas pela calculadora na sessão têm
+// precedência sobre o score da fixture (mesma resolução do detalhe interno).
+function resolveMockPrioritization(protocol: string, detail: InternalRequestDetail) {
+	const savedNotes = getSavedPrioritizationNotes(protocol);
+	const hasEvaluation = Object.keys(savedNotes).length > 0;
+	const computed = hasEvaluation ? computePrioritizationResult(savedNotes) : null;
+
+	const savedJustification = getSavedPrioritizationJustification(protocol);
+
+	return {
+		score: computed ? computed.score : detail.prioritization.score,
+		maxScore: 50 as const,
+		label: computed ? computed.classification : detail.prioritization.label,
+		notes: hasEvaluation ? savedNotes : detail.prioritization.notes,
+		justification: hasEvaluation ? savedJustification : detail.prioritization.justification
+	};
+}
+
 export function getInternalRequestMock(protocol: string): Promise<InternalRequestDetail> {
-	const normalized = protocol.toLowerCase().trim();
 	const detail = hydrateRequestMock(protocol);
 	if (!detail) {
 		return Promise.reject(new ApiError(404, 'Solicitação não encontrada.'));
 	}
 
-	const savedNotes = getSavedPrioritizationNotes(normalized);
-	const hasEvaluation = Object.keys(savedNotes).length > 0;
-	const computed = hasEvaluation ? computePrioritizationResult(savedNotes) : null;
-
-	const prioritization = {
-		score: computed ? computed.score : detail.prioritization.score,
-		maxScore: 50 as const,
-		label: computed ? computed.classification : detail.prioritization.label,
-		notes: hasEvaluation ? savedNotes : detail.prioritization.notes
-	};
+	const prioritization = resolveMockPrioritization(protocol, detail);
 
 	return delay(MOCK_LATENCY_MS).then(() => structuredClone({ ...detail, prioritization }));
 }
@@ -1500,6 +1835,146 @@ export function updateInternalRequestMock(
 	return delay(MOCK_LATENCY_MS).then(() => structuredClone(detail));
 }
 
+// Comparação estrutural simples: ignora a ordem das chaves e campos ausentes
+// com valor `undefined` (equivalentes no payload opcional).
+function isSameBlockValue(current: unknown, next: unknown): boolean {
+	if (current === next) return true;
+	if (typeof current !== 'object' || current === null) return false;
+	if (typeof next !== 'object' || next === null) return false;
+
+	if (Array.isArray(current) || Array.isArray(next)) {
+		if (!Array.isArray(current) || !Array.isArray(next)) return false;
+		return (
+			current.length === next.length &&
+			current.every((item, index) => isSameBlockValue(item, next[index]))
+		);
+	}
+
+	const currentEntries = Object.entries(current as Record<string, unknown>).filter(
+		([, value]) => value !== undefined
+	);
+	const nextEntries = Object.entries(next as Record<string, unknown>).filter(
+		([, value]) => value !== undefined
+	);
+	if (currentEntries.length !== nextEntries.length) return false;
+
+	return currentEntries.every(([key, value]) =>
+		isSameBlockValue(value, (next as Record<string, unknown>)[key])
+	);
+}
+
+export function updateRequesterRequestMock(
+	protocol: string,
+	payload: UpdateRequesterRequestPayload
+): Promise<RequesterUpdateResponse> {
+	const normalized = protocol.toLowerCase().trim();
+	const detail = mockInternalRequestDetails.find(
+		(d) => d.protocol.toLowerCase().trim() === normalized
+	);
+	if (!detail) {
+		return Promise.reject(new ApiError(404, 'Solicitação não encontrada.'));
+	}
+
+	const currentRequester = {
+		area: detail.requester.area,
+		department: detail.requester.department,
+		manager: detail.requester.manager,
+		additionalContact: detail.requester.additionalContact
+	};
+	const nextRequester = {
+		area: payload.requester.area,
+		department: payload.requester.department,
+		manager: payload.requester.manager,
+		additionalContact: payload.requester.additionalContact
+	};
+
+	const unchanged =
+		isSameBlockValue(currentRequester, nextRequester) &&
+		isSameBlockValue(detail.demand, payload.demand) &&
+		isSameBlockValue(detail.operational, payload.operational) &&
+		isSameBlockValue(detail.complementary, payload.complementary);
+	if (unchanged) {
+		return Promise.resolve({ protocol: detail.protocol, updated: false });
+	}
+
+	detail.requester = {
+		...structuredClone(detail.requester),
+		...structuredClone(payload.requester)
+	};
+	detail.demand = structuredClone(payload.demand);
+	detail.operational = structuredClone(payload.operational);
+	detail.complementary = payload.complementary ? structuredClone(payload.complementary) : undefined;
+	detail.lastUpdate = new Date().toISOString();
+
+	return Promise.resolve({ protocol: detail.protocol, updated: true });
+}
+
+export function updateRequesterRequestWithFilesMock(
+	protocol: string,
+	payload: UpdateRequesterRequestPayload,
+	files: File[] = []
+): Promise<RequesterUpdateResponse> {
+	const normalized = protocol.toLowerCase().trim();
+	const detail = mockInternalRequestDetails.find(
+		(d) => d.protocol.toLowerCase().trim() === normalized
+	);
+	if (!detail) return updateRequesterRequestMock(protocol, payload);
+
+	const validationError = validateAttachments(files);
+	if (validationError) return Promise.reject(new ApiError(400, validationError));
+
+	const removeAttachmentIds = [...new Set(payload.removeAttachmentIds ?? [])];
+	const currentAttachmentIds = detail.attachments.map((_, index) =>
+		mockRequesterAttachmentId(detail.protocol, index)
+	);
+	const removedIndexes = new Set<number>();
+	for (const attachmentId of removeAttachmentIds) {
+		const index = currentAttachmentIds.indexOf(attachmentId);
+		if (index === -1) {
+			return Promise.reject(new ApiError(400, REQUESTER_ATTACHMENT_REMOVAL_ERROR));
+		}
+		removedIndexes.add(index);
+	}
+
+	if (
+		(removedIndexes.size > 0 || files.length > 0) &&
+		detail.attachments.length - removedIndexes.size + files.length > MAX_FILES
+	) {
+		return Promise.reject(new ApiError(400, `Máximo de ${MAX_FILES} anexos por solicitação.`));
+	}
+
+	const nextPreferences = payload.schedulePreferences;
+	const scheduleChanged =
+		nextPreferences !== undefined &&
+		!isSameBlockValue([...(detail.schedulePreferences ?? [])].sort(), [...nextPreferences].sort());
+
+	return updateRequesterRequestMock(protocol, payload).then((response) => {
+		if (scheduleChanged && nextPreferences !== undefined) {
+			detail.schedulePreferences = [...nextPreferences];
+		}
+		if (removedIndexes.size > 0) {
+			detail.attachments = detail.attachments.filter((_, index) => !removedIndexes.has(index));
+		}
+		if (files.length > 0) {
+			detail.attachments.push(
+				...files.map((file) => ({
+					fileName: file.name,
+					mimeType: file.type,
+					sizeBytes: file.size,
+					downloadUrl: null,
+					canDownload: false
+				}))
+			);
+		}
+
+		const updated =
+			response.updated || scheduleChanged || removedIndexes.size > 0 || files.length > 0;
+		if (updated && !response.updated) detail.lastUpdate = new Date().toISOString();
+
+		return { protocol: detail.protocol, updated };
+	});
+}
+
 export async function createTriageMock(
 	protocol: string,
 	payload: CreateTriagePayload
@@ -1512,9 +1987,10 @@ export async function createTriageMock(
 
 	const statuses = getMockStatuses();
 	const detail = hydrateRequestMock(protocol, statuses) ?? found;
-	const hasCustody = detail.assignee?.id != null && detail.assignee.id === me.id;
-	if (me.role !== 'Administrador' && (me.role !== 'Analista' || !hasCustody)) {
-		throw new ApiError(403, 'Ação restrita ao Administrador ou ao responsável pela demanda.');
+	const canWriteAny = can('triage:write', 'all', me);
+	const canWriteAssigned = can('triage:write', 'assigned', me) && detail.assignee?.id === me.id;
+	if (!canWriteAny && !canWriteAssigned) {
+		throw new ApiError(403, 'Você não tem permissão para registrar a triagem desta solicitação.');
 	}
 
 	const exitStatus = payload.exitStatus;
@@ -1549,6 +2025,26 @@ export async function createTriageMock(
 		}
 	} else if (lastTechnicalMessage.length > 0) {
 		throw new ApiError(422, 'Status de saída interno não aceita retorno ao solicitante.');
+	}
+
+	// RF29 (mock): não aderente ao escopo não pode ter saída Elegível — mesmo
+	// 422 `fields.exitStatus` do backend, resolvido pelo nome no catálogo.
+	if (payload.adherentToScope === 'Não' && target.name === 'Elegível') {
+		throw new ApiError(422, 'Validação falhou', 'validation_error', {
+			exitStatus: 'Solicitação não aderente ao escopo não pode ter saída Elegível.'
+		});
+	}
+
+	// RF29 (mock): sem priorização vigente, a triagem não é gravada (409).
+	// Resolve as notas salvas na sessão, como o detalhe interno — a fixture
+	// pode ter score null mesmo com a priorização salva pela calculadora.
+	const prioritization = resolveMockPrioritization(protocol, detail);
+	if (prioritization.score === null || prioritization.score === undefined) {
+		throw new ApiError(
+			409,
+			'Conclua a priorização antes de finalizar a triagem.',
+			'request_triage_conflict'
+		);
 	}
 
 	const triage: TriageAssessment = {
@@ -1592,6 +2088,12 @@ export function getTriageMock(protocol: string): Promise<TriageAssessment | null
 	return delay(MOCK_LATENCY_MS).then(() => (current ? structuredClone(current) : null));
 }
 
+function isTriageAssignee(profileId: string): boolean {
+	return (
+		listProfilesMock().find((profile) => profile.id === profileId)?.isAssignableTriage === true
+	);
+}
+
 export async function assignAnalystMock(
 	protocol: string,
 	analystId: string,
@@ -1619,15 +2121,9 @@ export async function assignAnalystMock(
 		}
 	}
 
-	const analyst = (
-		mockUsers as unknown as Array<{
-			id: string;
-			fullName: string;
-			email: string;
-			profile: string;
-			isActive: boolean;
-		}>
-	).find((u) => u.id === analystId && u.profile === 'Analista');
+	const analyst = mockUsers.find(
+		(user) => user.id === analystId && isTriageAssignee(user.profile.id)
+	);
 
 	if (!analyst) {
 		return Promise.reject(new ApiError(404, 'Analista não encontrado.'));
@@ -1649,12 +2145,19 @@ export async function assignAnalystMock(
 		detail.assignee = null;
 		detail.assigneeDeadline = assigneeDeadline && assigneeDeadline !== '' ? assigneeDeadline : null;
 
+		// RF29/RN09 (mock): designar o mapeamento em solicitação Elegível
+		// avança automaticamente para Aguardando mapeamento (idempotente).
+		if (detail.status === 'Elegível') {
+			detail.status = 'Aguardando mapeamento';
+		}
+
 		// A fila representa o responsável pela Triagem — sem triagem, fica sem responsável.
 		const queueItem = mockRequests.find((r) => r.protocol.toLowerCase().trim() === normalized);
 
 		if (queueItem) {
 			queueItem.assigneeId = null;
 			queueItem.assignee = null;
+			queueItem.status = detail.status;
 		}
 	} else {
 		// Exclusividade: responsável pela Triagem anula o do Mapeamento.
@@ -1701,24 +2204,20 @@ export async function updateRequestStatusMock(
 		throw new ApiError(422, 'Status já é o atual.');
 	}
 
-	const hasCustody =
-		(detail.assignee?.id != null && detail.assignee.id === me.id) ||
-		(detail.mappingAssignee?.id != null && detail.mappingAssignee.id === me.id) ||
-		(detail.mappingAssigneeId != null && detail.mappingAssigneeId === me.id);
-	if (me.role !== 'Administrador') {
-		if (me.role !== 'Analista' || !hasCustody) {
-			throw new ApiError(403, 'Ação restrita ao Administrador ou ao responsável pela demanda.');
-		}
+	const canChangeAny = can('request:status_change', 'all', me);
+	const hasCustody = detail.assignee?.id === me.id;
+	const canChangeAssigned = can('request:status_change', 'assigned', me) && hasCustody;
+	if (!canChangeAny && !canChangeAssigned) {
+		throw new ApiError(403, 'Você não tem permissão para alterar o status desta solicitação.');
+	}
+	if (!has('request:status_override', me)) {
 		if (current?.isTerminal) {
-			throw new ApiError(
-				403,
-				'Solicitação terminal — alteração de status restrita ao Administrador.'
-			);
+			throw new ApiError(403, 'Não é possível alterar o status de uma solicitação finalizada.');
 		}
 		const isFree =
 			!target.isRestricted && (target.triageMode === 'free' || target.mappingMode === 'free');
 		if (!isFree) {
-			throw new ApiError(403, 'Status alvo não permitido para o seu perfil.');
+			throw new ApiError(403, 'Este status não está disponível para sua permissão.');
 		}
 	}
 

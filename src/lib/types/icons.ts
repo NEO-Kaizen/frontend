@@ -18,6 +18,7 @@ export const iconDictionary = {
 	logout: 'logout',
 	menu: 'menu',
 	notifications: 'notifications',
+	chat: 'chat',
 	help: 'help',
 	settings: 'settings',
 	filter: 'filter_alt',
@@ -30,6 +31,7 @@ export const iconDictionary = {
 	sort: 'sort',
 	expandMore: 'arrow_drop_down',
 	expandLess: 'arrow_drop_up',
+	chevronDown: 'keyboard_arrow_down',
 	userList: 'manage_accounts',
 	doNotDisturb: 'do_not_disturb_on',
 	block: 'block',
@@ -53,6 +55,7 @@ export const iconDictionary = {
 	pending: 'pending',
 	palette: 'palette',
 	calculate: 'calculate',
+	suggestion: 'lightbulb',
 	link: 'link',
 	info: 'info',
 	warning: 'warning',
@@ -75,6 +78,7 @@ export const iconDictionary = {
 	content_copy: 'content_copy',
 	assignment: 'assignment_ind',
 	stacks: 'stacks',
+	schedule: 'schedule',
 	panelClose: 'left_panel_close',
 	panelOpen: 'left_panel_open'
 } as const;

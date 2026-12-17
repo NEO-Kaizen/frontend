@@ -5,6 +5,8 @@ import type {
 	PublicVerifyPayload,
 	PublicVerifyResult,
 	RequesterIdentity,
+	ReopenRequestPayload,
+	ReopenRequestResponse,
 	RequesterRequestDetails,
 	TrackingDetailsResponse
 } from '$lib/types/requester-tracking';
@@ -13,6 +15,18 @@ const REQUESTS_PATH = '/requests';
 
 function trackingPath(protocol: string, suffix = ''): string {
 	return `${REQUESTS_PATH}/${encodeURIComponent(protocol)}${suffix}`;
+}
+
+function mapTrackingResponse(response: TrackingDetailsResponse): TrackingDetailsResponse {
+	if (response.mode !== 'authenticated') return response;
+
+	return {
+		...response,
+		details: {
+			...response.details,
+			canEdit: response.details.canEdit === true
+		}
+	};
 }
 
 // POST /requests/:protocol/public/verify — validação nome + protocolo + e-mail
@@ -64,10 +78,41 @@ export async function getSessionTracking(
 		return getSessionTrackingMock(protocol);
 	}
 
-	return apiClient<TrackingDetailsResponse>(trackingPath(protocol, '/tracking'), {}, fetchImpl);
+	const response = await apiClient<TrackingDetailsResponse>(
+		trackingPath(protocol, '/tracking'),
+		{},
+		fetchImpl
+	);
+	return mapTrackingResponse(response);
+}
+
+export function cancelRequest(
+	protocol: string,
+	justification: string,
+	cancelCycleRef?: string
+): Promise<{ status: 'Cancelado' }> {
+	return apiClient(trackingPath(protocol, '/cancel'), {
+		method: 'POST',
+		body: JSON.stringify({ justification, cancelCycleRef })
+	});
 }
 
 export type TrackingDetails = PublicRequestDetails | RequesterRequestDetails;
+
+export async function reopenRequest(
+	protocol: string,
+	payload: ReopenRequestPayload
+): Promise<ReopenRequestResponse> {
+	if (import.meta.env.DEV && MOCK_DOMAINS && MOCK_DOMAINS.request) {
+		const { reopenRequestMock } = await import('$lib/mocks/requester-tracking.mock');
+		return reopenRequestMock(protocol, payload);
+	}
+
+	return apiClient<ReopenRequestResponse>(trackingPath(protocol, '/reopen'), {
+		method: 'POST',
+		body: JSON.stringify(payload)
+	});
+}
 
 export function isAuthenticatedDetails(
 	response: TrackingDetailsResponse

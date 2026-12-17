@@ -8,7 +8,7 @@
 	import Input from '$lib/components/Input.svelte';
 	import Modal from '$lib/components/Modal.svelte';
 	import Textarea from '$lib/components/Textarea.svelte';
-	import { canEditSolicitation } from '$lib/services/access.service';
+	import { can } from '$lib/services/access.service';
 	import { getInternalRequest } from '$lib/services/request.service';
 	import { createTriage, getTriage } from '$lib/services/triage.service';
 	import {
@@ -18,6 +18,7 @@
 	} from '$lib/services/triage-draft.service';
 	import { triageExitOptions } from '$lib/utils/status';
 	import { YES_NO_OPTIONS } from '$lib/types/request';
+	import { MAX_PRELIMINARY_COMPLEXITY_LENGTH } from '$lib/types/triage';
 	import type { InternalRequestDetail } from '$lib/types/request';
 	import type { TriageAssessment } from '$lib/types/triage';
 	import {
@@ -53,8 +54,11 @@
 		categories: portalCategories
 	});
 
+	const user = $derived(page.data.user);
 	const canEditTriage = $derived(
-		canEditSolicitation(solicitation.assignee?.id, page.data.user ?? null)
+		can('triage:write', 'all', user) ||
+			(can('triage:write', 'assigned', user) &&
+				Boolean(user && solicitation.assignee?.id === user.id))
 	);
 
 	// Triagem vigente via `GET /triage` (lazy, ao montar a aba — contrato §2):
@@ -66,8 +70,9 @@
 	let activeLoadId = 0;
 	const isLoading = $derived(!triageLoaded && loadError === null);
 	const isFinalized = $derived(triageLoaded && serverTriage !== null && !isCreatingNew);
-	// Somente leitura quando a triagem está finalizada ou quando o perfil não
-	// pode editar (ex.: Gestor). Enquanto carrega, o formulário fica bloqueado.
+	// Somente leitura quando a triagem está finalizada ou quando a sessão não
+	// tem `triage:write` com custódia sobre a solicitação. Enquanto carrega, o
+	// formulário fica bloqueado.
 	const isReadonly = $derived(triageLoaded && (!canEditTriage || isFinalized));
 
 	function applyDraftPrecedence(protocol: string, fetched: TriageAssessment | null) {
@@ -139,7 +144,7 @@
 	// salvo por cima da triagem finalizada e depois relido pelo
 	// `applyDraftPrecedence`, deixando o formulário em somente leitura em branco.
 	$effect(() => {
-		// Perfis sem permissão de edição (ex.: Gestor) não persistem rascunho.
+		// Sessões sem `triage:write` com custódia sobre a solicitação não persistem rascunho.
 		if (!triageLoaded || !canEditTriage) return;
 
 		const snapshot = $state.snapshot(draft);
@@ -153,6 +158,7 @@
 
 		saveDraftToSession(solicitation.protocol, snapshot);
 	});
+
 	let errors = $state<Record<string, string>>({});
 	const exitStatusIsPublic = $derived(
 		draft.exitStatus === ''
@@ -192,6 +198,8 @@
 			delete errors['adherentJustification'];
 			delete errors['preliminaryComplexity'];
 			delete errors['perceivedRisks'];
+			// RF29: a regra não-aderente + saída Elegível depende dos dois campos.
+			delete errors['exitStatus'];
 		}
 		if (path === 'changeCategory') {
 			delete errors['newCategory'];
@@ -332,6 +340,20 @@
 			if (refreshed.ok) {
 				onTriageSuccess?.(refreshed.data);
 			}
+		} else if (result.error.code === 'request_triage_conflict') {
+			// RF29: priorização vigente é pré-condição da conclusão (o gate local
+			// olha só o score em memória; ciclo vencido só o servidor detecta).
+			// Reusa o gate de priorização e preserva o rascunho.
+			errors = { ...errors, prioritization: result.error.message };
+			toastState.add(result.error.message, 'error');
+			showConfirm = false;
+			tick().then(() => focusFirstInvalid());
+		} else if (result.error.fields?.['exitStatus']) {
+			// RF29: 422 por campo — erro exibido na saída, não só toast genérico.
+			errors = { ...errors, exitStatus: result.error.fields['exitStatus'] };
+			toastState.add('Revise os campos destacados antes de finalizar.', 'error');
+			showConfirm = false;
+			tick().then(() => focusFirstInvalid());
 		} else {
 			toastState.add(result.error.message, 'error');
 			showConfirm = false;
@@ -434,7 +456,7 @@
 				label="Complexidade Preliminar"
 				placeholder="Descreva a complexidade preliminar"
 				bind:value={draft.preliminaryComplexity}
-				maxlength={4000}
+				maxlength={MAX_PRELIMINARY_COMPLEXITY_LENGTH}
 				rows={4}
 				disabled={isFormDisabled}
 				error={errors['preliminaryComplexity'] ?? ''}

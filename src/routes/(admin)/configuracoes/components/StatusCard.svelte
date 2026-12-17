@@ -11,6 +11,7 @@
 	import { DEFAULT_NEW_STATUS_PAUSED, DEFAULT_PORTAL_CONFIG } from '$lib/config/portal-defaults';
 	import { isPortalConfigLoadBlocked } from '$lib/config/portal-config-load';
 	import { saveStatuses } from '$lib/config/portal-config.service';
+	import { has } from '$lib/services/access.service';
 	import { SectionState } from '$lib/states/section.svelte';
 	import {
 		STATUS_TONES,
@@ -38,6 +39,8 @@
 	);
 
 	const loadFailed = $derived(isPortalConfigLoadBlocked(page.data));
+	const canEdit = $derived(has('status:manage', page.data.user));
+	const readOnly = $derived(loadFailed || !canEdit);
 
 	const prefersReducedMotion =
 		typeof window !== 'undefined' &&
@@ -84,7 +87,7 @@
 	}
 
 	async function handleSave() {
-		if (loadFailed) return;
+		if (readOnly) return;
 		notifySectionSave(await section.save());
 	}
 
@@ -97,6 +100,8 @@
 				isPublic: false,
 				isTerminal: false,
 				isPaused: DEFAULT_NEW_STATUS_PAUSED,
+				// Status novo nasce elegível no banco (default da coluna).
+				isDuplicateCorpusEligible: true,
 				triageMode: 'none',
 				mappingMode: 'none',
 				isRestricted: false,
@@ -244,6 +249,28 @@
 	const CORE_PAUSE_LOCKED_HINT =
 		'Status vital: a pausa é definida pelo sistema e não pode ser alterada.';
 
+	// O 16 (Concluído) precisa continuar no corpus e o 17 (Cancelado) fora
+	// dele; o backend recusa a alteração com 409.
+	const DUPLICATE_ELIGIBILITY_LOCKED_STATUS_IDS = new Set([16, 17]);
+	const DUPLICATE_ELIGIBILITY_HINT =
+		'Quando ligado, o Status alimenta o corpus do Alerta de duplicidade. Status 16 permanece ligado e 17 desligado; os demais podem ser alternados.';
+	const DUPLICATE_ELIGIBILITY_LOCKED_HINT =
+		'Status de núcleo: Concluído permanece no corpus e Cancelado fora dele; esta elegibilidade não pode ser alterada.';
+
+	function canToggleDuplicateEligibility(status: PortalStatus): boolean {
+		return !DUPLICATE_ELIGIBILITY_LOCKED_STATUS_IDS.has(status.id);
+	}
+
+	function toggleDuplicateEligibility(status: PortalStatus) {
+		if (!canToggleDuplicateEligibility(status)) {
+			notifyError('Status de núcleo: Concluído permanece no corpus e Cancelado fora dele.');
+			return;
+		}
+		updateStatus(status.id, {
+			isDuplicateCorpusEligible: !status.isDuplicateCorpusEligible
+		});
+	}
+
 	const TONE_LABELS: Record<StatusTone, string> = {
 		error: 'Erro',
 		success: 'Sucesso',
@@ -262,7 +289,7 @@
 	}
 
 	function openCellEditor(status: PortalStatus, field: EditableStatusField) {
-		if (section.saving || loadFailed) return;
+		if (section.saving || readOnly) return;
 		if (field === 'name' && !canEditName(status)) {
 			notifyError('Status vital não pode ser renomeado.');
 			return;
@@ -345,6 +372,7 @@
 			restorable={section.restorable}
 			{invalid}
 			{loadFailed}
+			readOnly={!canEdit}
 			onSave={handleSave}
 			onCancel={() => section.reset()}
 			onRestoreDefaults={() => section.restoreDefaults()}
@@ -388,7 +416,7 @@
 		<Button
 			variant="secondary"
 			disabled={section.saving ||
-				loadFailed ||
+				readOnly ||
 				section.draft.statuses.length >= MAX_STATUSES ||
 				hasPendingStatus}
 			onclick={handleAdd}
@@ -480,6 +508,12 @@
 							<InfoTip label="Sobre a coluna Pausa" text={PAUSE_HINT} />
 						</span>
 					</th>
+					<th scope="col" class="col-duplicates">
+						<span class="th-with-tip">
+							Duplicidade
+							<InfoTip label="Sobre a coluna Duplicidade" text={DUPLICATE_ELIGIBILITY_HINT} />
+						</span>
+					</th>
 					<th scope="col" class="col-mode">Triagem</th>
 					<th scope="col" class="col-mode">Mapeamento</th>
 					<th scope="col" class="col-restricted">Restrito</th>
@@ -528,7 +562,7 @@
 										type="button"
 										class="cell-button name-button"
 										aria-label="Editar nome de {status.name}"
-										disabled={section.saving || loadFailed || !canEditName(status)}
+										disabled={section.saving || readOnly || !canEditName(status)}
 										onclick={() => openCellEditor(status, 'name')}
 									>
 										<span class="cell-text">{status.name}</span>
@@ -543,7 +577,7 @@
 								class:on={status.isPublic}
 								aria-pressed={status.isPublic}
 								aria-label="Visível público de {status.name}"
-								disabled={section.saving || loadFailed}
+								disabled={section.saving || readOnly}
 								onclick={(event) => {
 									popToggle(event);
 									updateStatus(status.id, { isPublic: !status.isPublic });
@@ -559,7 +593,7 @@
 								class:on={status.isTerminal}
 								aria-pressed={status.isTerminal}
 								aria-label="Terminal de {status.name}"
-								disabled={section.saving || loadFailed}
+								disabled={section.saving || readOnly}
 								onclick={(event) => {
 									popToggle(event);
 									updateStatus(status.id, { isTerminal: !status.isTerminal });
@@ -594,6 +628,30 @@
 								{/if}
 							</span>
 						</td>
+						<td class="col-duplicates">
+							<span class="paused-field">
+								<button
+									type="button"
+									class="tipo-pill"
+									class:on={status.isDuplicateCorpusEligible}
+									aria-pressed={status.isDuplicateCorpusEligible}
+									aria-label="Duplicidade de {status.name}"
+									disabled={section.saving || readOnly || !canToggleDuplicateEligibility(status)}
+									onclick={(event) => {
+										popToggle(event);
+										toggleDuplicateEligibility(status);
+									}}
+								>
+									{status.isDuplicateCorpusEligible ? 'Sim' : 'Não'}
+								</button>
+								{#if !canToggleDuplicateEligibility(status)}
+									<InfoTip
+										label="Por que a duplicidade de {status.name} não pode ser alterada"
+										text={DUPLICATE_ELIGIBILITY_LOCKED_HINT}
+									/>
+								{/if}
+							</span>
+						</td>
 						<td class="col-mode">
 							<BadgeSelect
 								value={status.triageMode}
@@ -604,7 +662,7 @@
 								variant="mode"
 								ariaLabel={`Triagem de ${status.name}`}
 								disabled={section.saving ||
-									loadFailed ||
+									readOnly ||
 									(status.isRestricted && status.triageMode === 'none')}
 								onChange={(v) => commitCellSelect(status, 'triageMode', v)}
 							/>
@@ -619,7 +677,7 @@
 								variant="mode"
 								ariaLabel={`Mapeamento de ${status.name}`}
 								disabled={section.saving ||
-									loadFailed ||
+									readOnly ||
 									(status.isRestricted && status.mappingMode === 'none')}
 								onChange={(v) => commitCellSelect(status, 'mappingMode', v)}
 							/>
@@ -631,7 +689,7 @@
 								class:on={status.isRestricted}
 								aria-pressed={status.isRestricted}
 								aria-label="Restrito de {status.name}"
-								disabled={section.saving || loadFailed}
+								disabled={section.saving || readOnly}
 								onclick={(event) => {
 									popToggle(event);
 									if (!status.isRestricted) {
@@ -658,7 +716,7 @@
 								}))}
 								variant="tone"
 								ariaLabel={`Tom visual de ${status.name}`}
-								disabled={section.saving || loadFailed}
+								disabled={section.saving || readOnly}
 								onChange={(v) => commitCellSelect(status, 'tone', v as StatusTone)}
 							/>
 						</td>
@@ -672,7 +730,7 @@
 										? 'Vital não inativa'
 										: 'Inativar status'
 									: 'Ativar status'}
-								disabled={section.saving || loadFailed || !canToggleInactive(status)}
+								disabled={section.saving || readOnly || !canToggleInactive(status)}
 								onclick={() => toggleActive(status)}
 							>
 								<Icon iconName={status.isActive ? 'block' : 'check'} iconSize="sm" />
@@ -845,7 +903,7 @@
 	}
 	table {
 		width: 100%;
-		min-width: 960px;
+		min-width: 1060px;
 		border-collapse: collapse;
 		table-layout: fixed;
 	}
@@ -882,6 +940,10 @@
 	}
 	.col-paused {
 		width: 105px;
+		text-align: center;
+	}
+	.col-duplicates {
+		width: 100px;
 		text-align: center;
 	}
 	.paused-field {

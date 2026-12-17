@@ -8,7 +8,9 @@
 
 	interface Props {
 		protocol: string;
+		getPreliminaryComplexity?: () => string | undefined;
 		initialNotes?: CriterionNotes;
+		initialJustification?: string;
 		existingResult?: PrioritizationResult | null;
 		isOpen: boolean;
 		isMinimized: boolean;
@@ -18,12 +20,14 @@
 		onClose: () => void;
 		onMinimize: () => void;
 		onPositionChange?: (pos: { x: number; y: number }) => void;
-		onSave?: (result: PrioritizationResult, notes: CriterionNotes) => void;
+		onSave?: (result: PrioritizationResult, notes: CriterionNotes, justification: string) => void;
 	}
 
 	let {
 		protocol,
+		getPreliminaryComplexity,
 		initialNotes = {},
+		initialJustification = '',
 		existingResult = null,
 		isOpen,
 		isMinimized,
@@ -241,7 +245,9 @@
 				{#key protocol}
 					<PrioritizationCalculator
 						{protocol}
+						{getPreliminaryComplexity}
 						{initialNotes}
+						{initialJustification}
 						{existingResult}
 						floating={true}
 						onsave={onSave}

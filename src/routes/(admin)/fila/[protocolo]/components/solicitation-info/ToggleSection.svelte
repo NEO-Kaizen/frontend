@@ -1,6 +1,10 @@
 <script lang="ts">
 	import Icon from '$lib/components/Icon.svelte';
 	import type { Snippet } from 'svelte';
+	import {
+		CONVERSATION_OPEN_SECTION_EVENT,
+		type ConversationOpenSectionDetail
+	} from '$lib/utils/conversation-navigation';
 
 	interface Props {
 		title: string;
@@ -20,9 +24,21 @@
 	function toggle() {
 		isOpen = !isOpen;
 	}
+
+	// Referências `#` da Conversa abrem a seção antes de rolar até ela. O
+	// evento evita acoplar o painel da Conversa à árvore de ToggleSections.
+	$effect(() => {
+		const handler = (event: Event) => {
+			const detail = (event as CustomEvent<ConversationOpenSectionDetail>).detail;
+			if (detail?.id === id) isOpen = true;
+		};
+
+		window.addEventListener(CONVERSATION_OPEN_SECTION_EVENT, handler);
+		return () => window.removeEventListener(CONVERSATION_OPEN_SECTION_EVENT, handler);
+	});
 </script>
 
-<div class="toggle-section" class:open={isOpen}>
+<div class="toggle-section" {id} class:open={isOpen}>
 	<button
 		class="toggle-trigger"
 		id={triggerId}

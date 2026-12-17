@@ -149,7 +149,7 @@
 	}
 </script>
 
-<div class="item-block" data-status={item.status}>
+<div class="item-block" data-status={item.status} data-pendency-item-id={item.id}>
 	{#if item.type === 'field_edit' && item.field}
 		<div class="item-head">
 			<span class="field-label">{item.field.fieldLabel}</span>

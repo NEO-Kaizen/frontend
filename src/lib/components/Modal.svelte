@@ -9,10 +9,12 @@
 		title: string;
 		onclose: () => void;
 		size?: 'sm' | 'lg' | 'default' | 'large';
+		describedBy?: string;
+		trapFocus?: boolean;
 		children: Snippet;
 	}
 
-	let { title, onclose, children, size = 'sm' }: Props = $props();
+	let { title, onclose, children, size = 'sm', describedBy, trapFocus = false }: Props = $props();
 	const resolvedSize = $derived(size === 'large' ? 'lg' : size === 'default' ? 'sm' : size);
 
 	const uid = $props.id();
@@ -25,22 +27,70 @@
 		typeof window.matchMedia === 'function' &&
 		window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+	const FOCUSABLE_SELECTOR =
+		'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+	function getFocusableElements(): HTMLElement[] {
+		if (!shellElement) return [];
+		return Array.from(shellElement.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
+			(element) => element.getClientRects().length > 0
+		);
+	}
+
 	function handleKeydown(event: KeyboardEvent) {
 		if (event.key === 'Escape') {
+			event.preventDefault();
 			onclose();
+			return;
+		}
+
+		if (!trapFocus || event.key !== 'Tab') return;
+
+		const focusable = getFocusableElements();
+		if (focusable.length === 0) {
+			event.preventDefault();
+			shellElement?.focus();
+			return;
+		}
+
+		const first = focusable[0];
+		const last = focusable[focusable.length - 1];
+		const active = document.activeElement;
+
+		if (!shellElement?.contains(active) || active === shellElement) {
+			event.preventDefault();
+			(event.shiftKey ? last : first).focus();
+			return;
+		}
+
+		if (event.shiftKey && active === first) {
+			event.preventDefault();
+			last.focus();
+		} else if (!event.shiftKey && active === last) {
+			event.preventDefault();
+			first.focus();
 		}
 	}
 
 	onMount(() => {
 		previouslyFocused = document.activeElement as HTMLElement;
-		shellElement?.focus();
+		const initialFocus = shellElement?.querySelector<HTMLElement>('[data-autofocus]');
+		(initialFocus ?? shellElement)?.focus();
 	});
 
 	$effect(() => {
 		document.body.style.overflow = 'hidden';
 		return () => {
 			document.body.style.overflow = '';
-			previouslyFocused?.focus();
+			// Só restaura o foco anterior se ele não tiver sido movido
+			// intencionalmente para fora do modal (ex.: foco no primeiro
+			// campo inválido após 409/422 da triagem, aplicado enquanto o
+			// outro da transição ainda roda). Foco dentro do shell ou no
+			// body = fechamento comum → restaura como antes.
+			const active = document.activeElement;
+			const movedOutside =
+				active !== null && active !== document.body && !shellElement?.contains(active);
+			if (!movedOutside) previouslyFocused?.focus();
 		};
 	});
 </script>
@@ -64,6 +114,7 @@
 		aria-modal="true"
 		tabindex="-1"
 		aria-labelledby={`modal-title-${uid}`}
+		aria-describedby={describedBy}
 		onclick={(event) => event.stopPropagation()}
 		in:fly={{
 			y: prefersReducedMotion ? 0 : 12,
@@ -100,7 +151,7 @@
 		align-items: center;
 		justify-content: center;
 		padding: var(--spacing-md);
-		background-color: rgba(15, 26, 42, 0.55);
+		background-color: var(--overlay-backdrop);
 	}
 
 	.modal-shell {

@@ -1,10 +1,13 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
+	import { goto, invalidate } from '$app/navigation';
 	import { navigating, page } from '$app/state';
 	import { SvelteURLSearchParams } from 'svelte/reactivity';
 	import { resolve } from '$app/paths';
 	import SolicitationTable from '$lib/components/tables/SolicitationTable.svelte';
+	import { notifyError } from '$lib/utils/feedback';
 	import ProtocolSearchCard from './components/ProtocolSearchCard.svelte';
+	import RequestRowActions from '$lib/components/RequestRowActions.svelte';
+	import type { RequestSummary } from '$lib/types/request';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -12,8 +15,28 @@
 	const searchedEmail = $derived(data.email);
 	const isOwnerView = $derived(Boolean((data as { isOwnerView?: boolean }).isOwnerView));
 
-	// Navegação pendente para a própria rota: estado de carregamento da tabela.
-	const isFetching = $derived(navigating.to?.route?.id === page.route.id);
+	// `invalidate` não popula `navigating`; o estado local cobre o retry.
+	let isRetrying = $state(false);
+	const isFetching = $derived(navigating.to?.route?.id === page.route.id || isRetrying);
+	const emptyMessage = $derived(
+		isOwnerView
+			? 'Você ainda não possui solicitações registradas.'
+			: 'Confira o e-mail informado e tente novamente.'
+	);
+
+	async function retryRequests() {
+		if (isRetrying) return;
+
+		isRetrying = true;
+
+		try {
+			await invalidate('app:requests');
+		} catch {
+			notifyError('Não foi possível recarregar as solicitações. Tente novamente.');
+		} finally {
+			isRetrying = false;
+		}
+	}
 
 	function goToPage(pagina: number) {
 		const searchParams = new SvelteURLSearchParams();
@@ -35,7 +58,7 @@
 			keepFocus: true,
 			invalidateAll: true,
 			replaceState: true
-		});
+		}).catch(() => notifyError('Não foi possível carregar a página. Tente novamente.'));
 	}
 </script>
 
@@ -52,7 +75,18 @@
 	<ProtocolSearchCard {isOwnerView} />
 
 	<div style="margin-top: var(--spacing-xl);">
-		<SolicitationTable page={data.page} result={data.result} {isFetching} onpagechange={goToPage} />
+		<SolicitationTable
+			page={data.page}
+			result={data.result}
+			{isFetching}
+			{emptyMessage}
+			onretry={() => void retryRequests()}
+			onpagechange={goToPage}
+		>
+			{#snippet rowActions(request: RequestSummary)}
+				<RequestRowActions protocol={request.protocol} />
+			{/snippet}
+		</SolicitationTable>
 	</div>
 </main>
 

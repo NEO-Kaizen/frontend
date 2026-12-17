@@ -1,6 +1,6 @@
 import type { Handle, HandleFetch } from '@sveltejs/kit';
 import { env as privateEnv } from '$env/dynamic/private';
-import { env } from '$env/dynamic/public';
+import { env as publicEnv } from '$env/dynamic/public';
 import { getMe } from '$lib/services/auth.service';
 import { loadPortalConfig } from '$lib/config/portal-config.service';
 
@@ -21,57 +21,62 @@ export const handle: Handle = async ({ event, resolve }) => {
 };
 
 // O fetch do load encaminha cookie apenas para o mesmo host ou subdomínio do app.
-// Em topologias de domínios irmãos, completamos a lacuna.
-//
-// Quando a API pública usa a mesma origem do app, uma chamada com o `fetch` do evento
-// é atendida internamente pelo SvelteKit e reentra no `handle` — o que vira recursão
-// (heap esgotado na primeira requisição). Por isso ela é reescrita para a URL interna,
-// que sempre sai para a rede. Sem a URL interna, falhamos explicitamente em vez de
-// entrar em loop.
+// Em topologias de domínios irmãos (app.x.com → api.x.com), completamos a lacuna.
 export const handleFetch: HandleFetch = ({ event, request, fetch }) => {
-	const publicApiUrl = env.PUBLIC_API_URL ? new URL(env.PUBLIC_API_URL) : null;
+	const publicApiUrl = publicEnv.PUBLIC_API_URL ? new URL(publicEnv.PUBLIC_API_URL) : null;
+
 	const internalApiUrl = privateEnv.API_INTERNAL_URL ? new URL(privateEnv.API_INTERNAL_URL) : null;
+
 	const target = new URL(request.url);
 
-	if (!publicApiUrl) return fetch(request);
+	// Reescrita SSR: quando a API pública usa path com prefixo
+	// (ex.: /server03/api), o servidor troca pelo destino interno
+	// (ex.: http://127.0.0.1:3000) antes do fetch, preservando sufixo e query.
+	if (publicApiUrl) {
+		const publicApiPath = publicApiUrl.pathname.replace(/\/$/, '');
 
-	const publicApiPath = publicApiUrl.pathname.replace(/\/$/, '');
-	const isPublicApiRequest =
-		target.origin === publicApiUrl.origin &&
-		(target.pathname === publicApiPath || target.pathname.startsWith(`${publicApiPath}/`));
+		const isPublicApiRequest =
+			target.origin === publicApiUrl.origin &&
+			(target.pathname === publicApiPath || target.pathname.startsWith(`${publicApiPath}/`));
 
-	if (isPublicApiRequest && internalApiUrl) {
-		const suffix = target.pathname.slice(publicApiPath.length);
-		const internalPath = internalApiUrl.pathname.replace(/\/$/, '');
-		const internalTarget = new URL(internalApiUrl);
+		if (isPublicApiRequest && internalApiUrl) {
+			const suffix = target.pathname.slice(publicApiPath.length);
+			const internalPath = internalApiUrl.pathname.replace(/\/$/, '');
 
-		internalTarget.pathname = `${internalPath}${suffix}`;
-		internalTarget.search = target.search;
-		request = new Request(internalTarget, request);
+			const internalTarget = new URL(internalApiUrl);
+			internalTarget.pathname = `${internalPath}${suffix}`;
+			internalTarget.search = target.search;
 
-		const cookie = event.request.headers.get('cookie');
+			request = new Request(internalTarget, request);
 
-		if (cookie && !request.headers.has('cookie')) {
-			request.headers.set('cookie', cookie);
+			const cookie = event.request.headers.get('cookie');
+
+			if (cookie && !request.headers.has('cookie')) {
+				request.headers.set('cookie', cookie);
+			}
+
+			return fetch(request);
 		}
 
-		return fetch(request);
-	}
+		// Evita uma recursão silenciosa quando a API pública usa a mesma
+		// origem do frontend, mas a URL interna não foi configurada.
+		if (isPublicApiRequest && target.origin === event.url.origin) {
+			throw new Error(
+				'API_INTERNAL_URL precisa estar definida quando a API pública usa a mesma origem do frontend.'
+			);
+		}
 
-	if (isPublicApiRequest && target.origin === event.url.origin) {
-		throw new Error(
-			'API_INTERNAL_URL precisa estar definida quando a API pública usa a mesma origem do app.'
-		);
-	}
+		// Em topologias de domínios irmãos, encaminha o cookie manualmente
+		// quando o SvelteKit não faria isso automaticamente.
+		if (target.origin === publicApiUrl.origin) {
+			const appHost = event.url.hostname;
+			const apiHost = target.hostname;
+			const kitForwards = apiHost === appHost || apiHost.endsWith(`.${appHost}`);
 
-	if (target.origin === publicApiUrl.origin) {
-		const appHost = event.url.hostname;
-		const apiHost = target.hostname;
-		const kitForwards = apiHost === appHost || apiHost.endsWith(`.${appHost}`);
-
-		if (!kitForwards) {
-			const cookie = event.request.headers.get('cookie');
-			if (cookie) request.headers.set('cookie', cookie);
+			if (!kitForwards) {
+				const cookie = event.request.headers.get('cookie');
+				if (cookie) request.headers.set('cookie', cookie);
+			}
 		}
 	}
 

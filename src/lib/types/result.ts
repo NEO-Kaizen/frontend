@@ -5,15 +5,27 @@
 export class ApiError extends Error {
 	status: number;
 	code?: string;
+	fields?: Record<string, string>;
 
-	constructor(status: number, message: string, code?: string) {
+	constructor(status: number, message: string, code?: string, fields?: Record<string, string>) {
 		super(message);
 		this.name = 'ApiError';
 		this.status = status;
 		this.code = code;
+		this.fields = fields;
 	}
 }
 
 // Retorno padrão dos services — exceções nunca estouram para a UI.
 export type Result<T> =
-	{ ok: true; data: T } | { ok: false; error: { status?: number; message: string } };
+	| { ok: true; data: T }
+	| {
+			ok: false;
+			error: {
+				status?: number;
+				code?: string;
+				fields?: Record<string, string>;
+				retryable?: boolean;
+				message: string;
+			};
+	  };

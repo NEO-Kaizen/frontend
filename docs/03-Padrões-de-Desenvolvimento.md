@@ -134,7 +134,6 @@ Exemplos:
 
 - AppShell
 - AppSidebar
-- AppTopBar
 - PageContainer
 
 ---
@@ -157,6 +156,17 @@ Evitar nomes genéricos como:
 
 Sempre que possível, utilizar nomes que representem exatamente o conteúdo recebido.
 
+### 7.4.1 Textos de apoio e tooltips
+
+Campos de formulário podem orientar o preenchimento com dois recursos informativos, ambos não bloqueantes:
+
+- `support`: texto de apoio/exemplo exibido abaixo do campo (ex.: formato esperado).
+- `info`: conteúdo do tooltip (ícone "i") ao lado do rótulo, para campos de interpretação ambígua.
+
+Esses recursos estão disponíveis em `Input`, `Textarea` e `Select`, e o texto é ligado ao campo por `aria-describedby` (combinado com a mensagem de erro quando existir). O conteúdo padrão dos formulários de solicitação fica centralizado em `src/lib/constants/solicitation-help.ts`, para facilitar a futura migração ao `PortalConfig` e a edição pelo administrador.
+
+Critério de aplicação: os textos cobrem os campos obrigatórios e os de formato/interpretação ambígua (e-mail, categoria, prazos, volumetria). Campos opcionais simples podem ficar sem ajuda para não poluir o formulário; o texto de apoio usa o token `--text-support`, com contraste AA nos temas claro e escuro.
+
 ---
 
 ## 7.5 Estados
@@ -174,9 +184,9 @@ Toda interação deve possuir retorno visual para o usuário.
 
 ---
 
-## 7.6 Navegação por perfil
+## 7.6 Navegação por permissões
 
-A navegação (`AppSidebar`) varia conforme o perfil do usuário.
+A navegação (`AppSidebar`) varia conforme as permissões do usuário.
 
 Evite criar uma barra lateral completamente diferente para cada perfil.
 
@@ -261,6 +271,7 @@ Antes de abrir um Pull Request, execute:
 npm run format
 npm run lint
 npm run check
+npm test
 ```
 
 Todos os arquivos devem estar formatados e sem erros de lint.

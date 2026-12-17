@@ -1,5 +1,6 @@
 import { apiClient } from './client';
 import { MOCK_DOMAINS } from '$lib/mocks';
+import { appendQueueFilterParams } from '$lib/utils/queue-filters';
 
 import type { QueueMetricsResponse, QueueQuery, QueueResponse } from '$lib/types/queue';
 import type {
@@ -10,7 +11,9 @@ import type {
 	RequestDetail,
 	RequestSummary,
 	InternalRequestDetail,
-	UpdateInternalRequestPayload
+	UpdateInternalRequestPayload,
+	UpdateRequesterRequestPayload,
+	RequesterUpdateResponse
 } from '$lib/types/request';
 
 const REQUESTS_PATH = '/requests';
@@ -80,13 +83,7 @@ export async function listQueueRequests(
 	if (query.page !== undefined) params.set('page', String(query.page));
 	if (query.pageSize !== undefined) params.set('pageSize', String(query.pageSize));
 
-	if (query.search) params.set('search', query.search);
-	if (query.status) params.set('status', query.status);
-	if (query.priority !== undefined) params.set('priority', query.priority);
-
-	if (query.assigneeId !== undefined) {
-		params.set('assigneeId', String(query.assigneeId));
-	}
+	appendQueueFilterParams(params, query);
 
 	const qs = params.toString();
 	const path = qs ? `${QUEUE_PATH}?${qs}` : QUEUE_PATH;
@@ -150,6 +147,39 @@ export async function updateInternalRequest(
 		{
 			method: 'PATCH',
 			body: JSON.stringify(payload)
+		},
+		fetchImpl
+	);
+}
+
+// PATCH /requests/:protocol — edição feita pelo próprio solicitante.
+export async function updateRequesterRequest(
+	protocol: string,
+	payload: UpdateRequesterRequestPayload,
+	fetchImpl?: typeof fetch,
+	files: File[] = []
+): Promise<RequesterUpdateResponse> {
+	if (import.meta.env.DEV && MOCK_DOMAINS && MOCK_DOMAINS.request) {
+		const { updateRequesterRequestWithFilesMock } = await import('$lib/mocks/requests.mock');
+		return updateRequesterRequestWithFilesMock(protocol, payload, files);
+	}
+
+	const encoded = encodeURIComponent(protocol);
+	let body: string | FormData = JSON.stringify(payload);
+	if (files.length > 0) {
+		const formData = new FormData();
+		formData.append('payload', JSON.stringify(payload));
+		for (const file of files) {
+			formData.append('attachments', file);
+		}
+		body = formData;
+	}
+
+	return apiClient<RequesterUpdateResponse>(
+		`${REQUESTS_PATH}/${encoded}`,
+		{
+			method: 'PATCH',
+			body
 		},
 		fetchImpl
 	);

@@ -1,5 +1,6 @@
 import {
 	createEmptyTriageAssessment,
+	MAX_PRELIMINARY_COMPLEXITY_LENGTH,
 	type CreateTriagePayload,
 	type TriageAssessment
 } from '$lib/types/triage';
@@ -120,8 +121,16 @@ export function validateTriageDraft(
 		errors['exitStatus'] =
 			'Status de saída deve ser um status ativo com triageMode conclusion_only e isRestricted=false.';
 	} else {
-		exitIsPublic =
-			context.statuses.find((status) => status.id === Number(draft.exitStatus))?.isPublic === true;
+		const selectedExitStatus = context.statuses.find(
+			(status) => status.id === Number(draft.exitStatus)
+		);
+		exitIsPublic = selectedExitStatus?.isPublic === true;
+		// RF29: não aderente ao escopo não pode ter saída Elegível (mesma
+		// mensagem do backend). Resolvido pelo nome no catálogo — a saída é
+		// um Status não-core e pode ser renomeado; nunca por id fixo.
+		if (draft.adherentToScope === 'Não' && selectedExitStatus?.name === 'Elegível') {
+			errors['exitStatus'] = 'Solicitação não aderente ao escopo não pode ter saída Elegível.';
+		}
 	}
 
 	if (!isRequired(draft.result)) {
@@ -144,8 +153,9 @@ export function validateTriageDraft(
 	if (trim(draft.adherentJustification).length > 1000) {
 		errors['adherentJustification'] = 'Limite de 1000 caracteres excedido.';
 	}
-	if (trim(draft.preliminaryComplexity).length > 4000) {
-		errors['preliminaryComplexity'] = 'Limite de 4000 caracteres excedido.';
+	if (trim(draft.preliminaryComplexity).length > MAX_PRELIMINARY_COMPLEXITY_LENGTH) {
+		errors['preliminaryComplexity'] =
+			`Limite de ${MAX_PRELIMINARY_COMPLEXITY_LENGTH} caracteres excedido.`;
 	}
 	if (trim(draft.perceivedRisks).length > 4000) {
 		errors['perceivedRisks'] = 'Limite de 4000 caracteres excedido.';
@@ -184,12 +194,14 @@ export function validateTriageField(
 			'adherentToScope',
 			'adherentJustification',
 			'preliminaryComplexity',
-			'perceivedRisks'
+			'perceivedRisks',
+			// RF29: não-aderente + Elegível depende de exitStatus.
+			'exitStatus'
 		],
 		adherentJustification: ['adherentJustification', 'adherentToScope'],
 		changeCategory: ['changeCategory', 'newCategory'],
 		newCategory: ['newCategory', 'changeCategory'],
-		exitStatus: ['exitStatus', 'lastTechnicalMessage'],
+		exitStatus: ['exitStatus', 'lastTechnicalMessage', 'adherentToScope'],
 		lastTechnicalMessage: ['lastTechnicalMessage', 'exitStatus'],
 		result: ['result'],
 		conclusionJustification: ['conclusionJustification'],

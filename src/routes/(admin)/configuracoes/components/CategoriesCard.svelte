@@ -2,10 +2,12 @@
 	import { page } from '$app/state';
 	import Button from '$lib/components/Button.svelte';
 	import Icon from '$lib/components/Icon.svelte';
+	import InfoTip from '$lib/components/InfoTip.svelte';
 	import ToggleButton from '$lib/components/ToggleButton.svelte';
 	import { DEFAULT_PORTAL_CONFIG } from '$lib/config/portal-defaults';
 	import { isPortalConfigLoadBlocked } from '$lib/config/portal-config-load';
 	import { saveCategories } from '$lib/config/portal-config.service';
+	import { has } from '$lib/services/access.service';
 	import { SectionState } from '$lib/states/section.svelte';
 	import type { CategoriesSection, PortalCategory } from '$lib/types/portal-config';
 	import { nextId, removeById, replaceById } from '$lib/utils/lists';
@@ -31,6 +33,8 @@
 	// Leitura autoritativa falhou: o draft pode ser o fallback local — bloqueia
 	// edição e salvamento até a revalidação.
 	const loadFailed = $derived(isPortalConfigLoadBlocked(page.data));
+	const canEdit = $derived(has('category:manage', page.data.user));
+	const readOnly = $derived(loadFailed || !canEdit);
 
 	// Erro global da lista (Card 5) — nome vazio, duplicado, nenhuma ativa ou
 	// limite de itens. Sem erro, fica null e o campo não bloqueia o salvamento.
@@ -87,20 +91,27 @@
 	}
 
 	async function handleSave() {
-		if (loadFailed) return;
+		if (readOnly) return;
 		notifySectionSave(await section.save());
 	}
 
 	function addCategory() {
 		setCategories([
-			{ id: nextId(section.draft.categories), name: '', description: '', isActive: true },
+			{
+				id: nextId(section.draft.categories),
+				name: '',
+				description: '',
+				isActive: true,
+				// Categoria nova nasce fora do corpus de duplicidade (regra #212).
+				isPubliclyListable: false
+			},
 			...section.draft.categories
 		]);
 	}
 
 	function updateCategory(
 		id: number,
-		patch: Partial<Pick<PortalCategory, 'name' | 'description' | 'isActive'>>
+		patch: Partial<Pick<PortalCategory, 'name' | 'description' | 'isActive' | 'isPubliclyListable'>>
 	) {
 		setCategories(replaceById<PortalCategory>(section.draft.categories, id, patch));
 	}
@@ -154,7 +165,7 @@
 	}
 
 	function openCellEditor(category: PortalCategory, field: EditableCategoryField) {
-		if (section.saving || loadFailed) return;
+		if (section.saving || readOnly) return;
 		editingCell = { id: category.id, field };
 		nameError = false;
 		descriptionError = false;
@@ -268,6 +279,7 @@
 			restorable={section.restorable}
 			{invalid}
 			{loadFailed}
+			readOnly={!canEdit}
 			onSave={handleSave}
 			onCancel={() => section.reset()}
 			onRestoreDefaults={() => section.restoreDefaults()}
@@ -279,7 +291,7 @@
 			<Button
 				variant="secondary"
 				disabled={section.saving ||
-					loadFailed ||
+					readOnly ||
 					section.draft.categories.length >= MAX_CATEGORIES ||
 					hasPendingCategory}
 				onclick={handleAdd}
@@ -308,6 +320,15 @@
 						<th scope="col" class="col-name">Nome da categoria</th>
 						<th scope="col" class="col-description">Descrição</th>
 						<th scope="col" class="col-status">Status</th>
+						<th scope="col" class="col-duplicates">
+							<span class="th-with-tip">
+								Duplicidade
+								<InfoTip
+									label="Sobre a coluna Duplicidade"
+									text="Quando incluída, as Solicitações desta Categoria podem aparecer no Alerta de duplicidade. Categoria nova começa fora do corpus."
+								/>
+							</span>
+						</th>
 					</tr>
 				</thead>
 				<tbody>
@@ -338,7 +359,7 @@
 										title="Arraste para reordenar (ou use as setas para cima/baixo)"
 										aria-label="Reordenar categoria"
 										draggable={!section.saving &&
-											!loadFailed &&
+											!readOnly &&
 											!(editingCell && editingCell.id === category.id)}
 										ondragstart={(event) => handleDragStart(event, category.id)}
 										ondragend={handleDragEnd}
@@ -376,7 +397,7 @@
 											type="button"
 											class="cell-button name-button"
 											aria-label="Editar nome de {category.name}"
-											disabled={section.saving || loadFailed}
+											disabled={section.saving || readOnly}
 											onclick={() => openCellEditor(category, 'name')}
 										>
 											<span class="cell-text">{category.name}</span>
@@ -406,7 +427,7 @@
 										type="button"
 										class="cell-button description-button"
 										aria-label="Editar descrição de {category.name}"
-										disabled={section.saving || loadFailed}
+										disabled={section.saving || readOnly}
 										onclick={() => openCellEditor(category, 'description')}
 									>
 										<span class="cell-text">{category.description || '—'}</span>
@@ -425,10 +446,32 @@
 									aria-pressed={category.isActive}
 									aria-label={category.isActive ? 'Inativar categoria' : 'Ativar categoria'}
 									title={category.isActive ? 'Inativar categoria' : 'Ativar categoria'}
-									disabled={section.saving || loadFailed || !canToggleInactive(category)}
+									disabled={section.saving || readOnly || !canToggleInactive(category)}
 									onclick={() => toggleActive(category)}
 								>
 									{category.isActive ? 'Ativa' : 'Inativa'}
+								</button>
+							</td>
+							<td class="col-duplicates">
+								<button
+									type="button"
+									class="badge badge-toggle {category.isPubliclyListable
+										? 'badge-active'
+										: 'badge-inactive'}"
+									aria-pressed={category.isPubliclyListable}
+									aria-label={category.isPubliclyListable
+										? `Remover ${category.name} do corpus de duplicidade`
+										: `Incluir ${category.name} no corpus de duplicidade`}
+									title={category.isPubliclyListable
+										? 'Remover do corpus de duplicidade'
+										: 'Incluir no corpus de duplicidade'}
+									disabled={section.saving || readOnly}
+									onclick={() =>
+										updateCategory(category.id, {
+											isPubliclyListable: !category.isPubliclyListable
+										})}
+								>
+									{category.isPubliclyListable ? 'No corpus' : 'Fora'}
 								</button>
 							</td>
 						</tr>
@@ -511,12 +554,12 @@
 	}
 
 	.col-name {
-		width: 32%;
+		width: 28%;
 	}
 
 	.col-description {
 		position: relative;
-		width: 52%;
+		width: 40%;
 		max-width: 0;
 		overflow: visible;
 		text-align: center;
@@ -550,8 +593,19 @@
 	}
 
 	.col-status {
-		width: 16%;
+		width: 14%;
 		text-align: center;
+	}
+
+	.col-duplicates {
+		width: 18%;
+		text-align: center;
+	}
+
+	.th-with-tip {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--spacing-xs);
 	}
 
 	.name-field {

@@ -18,16 +18,15 @@
 	import type { CriterionNotes, PrioritizationResult } from '$lib/types/prioritization';
 	import { SvelteMap } from 'svelte/reactivity';
 	import { buildFieldLookup } from '$lib/pendency/field-catalog';
-	import {
-		canAssignAnalyst,
-		canCalculatePriority,
-		canChangeStatusRole
-	} from '$lib/services/access.service';
+	import { can, has } from '$lib/services/access.service';
+	import { resolvePreliminaryComplexity } from '$lib/services/triage-draft.service';
+	import { canAccessCurrentResponsible, canAccessResponsible } from '$lib/utils/permission-checks';
 	import FieldPendencyModal from './pendency/FieldPendencyModal.svelte';
 	import PendencyRequestModal from './pendency/PendencyRequestModal.svelte';
 	import AssignAction from './AssignAction.svelte';
 	import FloatingPrioritizationPanel from './prioritization/FloatingPrioritizationPanel.svelte';
 	import QuickActions from './QuickActions.svelte';
+	import SlaModal from './sla/SlaModal.svelte';
 	import SpecTabs from './SpecTabs.svelte';
 	import StatusChangeModal from './status/StatusChangeModal.svelte';
 
@@ -42,6 +41,7 @@
 		solicitation: InternalRequestDetail;
 		internalNotes: InternalNotesResponse | null;
 		internalNotesError: string | null;
+		internalNotesRetryable: boolean;
 		pendencies: ListPendenciesResponse | null;
 		pendenciesError: string | null;
 		onSaveSuccess?: (updated: InternalRequestDetail) => void;
@@ -49,19 +49,25 @@
 		onTriageSuccess?: (updated: InternalRequestDetail) => void;
 		onPrioritizationSuccess?: (updated: InternalRequestDetail) => void;
 		onStatusChangeSuccess?: (update: StatusChangeUpdate) => void;
+		onMappingSuccess?: () => void;
+		/** Incrementado após mudança de Status, triagem ou mapeamento. */
+		statusTimeRefreshKey?: number;
 	}
 
 	let {
 		solicitation,
 		internalNotes,
 		internalNotesError,
+		internalNotesRetryable,
 		pendencies,
 		pendenciesError,
 		onSaveSuccess,
 		onSaveError,
 		onTriageSuccess,
 		onPrioritizationSuccess,
-		onStatusChangeSuccess
+		onStatusChangeSuccess,
+		onMappingSuccess,
+		statusTimeRefreshKey = 0
 	}: Props = $props();
 
 	const currentUser = $derived(page.data.user);
@@ -283,35 +289,64 @@
 		priorityBadgeTheme(solicitation.prioritization.label, isPriorityCalculated)
 	);
 
-	const canAssign = $derived(canAssignAnalyst(currentUser ?? null));
+	const assigneeId = $derived(solicitation.assignee?.id ?? null);
+	const mappingAssigneeId = $derived(solicitation.mappingAssignee?.id ?? null);
 
-	const canCalculate = $derived(
-		canCalculatePriority(currentUser ?? null, solicitation.assignee?.id ?? null)
+	const canAssignBase = $derived(
+		canAccessCurrentResponsible('request:assign', currentUser, assigneeId, mappingAssigneeId)
+	);
+	const canReadAssigneeDirectory = $derived(has('assignee_directory:read', currentUser));
+	const canAssign = $derived(canAssignBase && canReadAssigneeDirectory);
+	const assignUnavailableReason = $derived(
+		canAssignBase && !canReadAssigneeDirectory
+			? 'Seu perfil pode atribuir, mas não possui acesso ao diretório de responsáveis.'
+			: null
+	);
+	const assignDisabledHints = $derived<Readonly<Record<string, string>>>(
+		assignUnavailableReason ? { assignResponsible: assignUnavailableReason } : {}
 	);
 
-	// "Alterar Status" (`PATCH /requests/:protocol/status` §3.3): Administrador
-	// (bypass) ou Analista com custódia. Os alvos vêm do PortalConfig (admin:
-	// qualquer ativo; analista: apenas free).
+	const canCalculate = $derived(
+		can('prioritization:write', 'all', currentUser) ||
+			(can('prioritization:write', 'assigned', currentUser) &&
+				Boolean(currentUser && solicitation.assignee?.id === currentUser.id))
+	);
+
+	// "Alterar Status" (`PATCH /requests/:protocol/status` §3.3):
+	// `request:status_override` (global) libera alvos restritos/fora do modo;
+	// `request:status_change` continua decidindo a custódia da solicitação.
+	// Os alvos vêm do PortalConfig.
 	const portalStatuses = $derived(page.data.portalConfig.statuses ?? []);
 	const currentStatusId = $derived(
 		portalStatuses.find((status) => status.name === solicitation.status)?.id ?? null
 	);
-	const statusChangeMode = $derived(
-		canChangeStatusRole(
-			currentUser ?? null,
-			solicitation.assignee?.id,
-			solicitation.mappingAssignee?.id ?? solicitation.mappingAssigneeId
-		)
+	const currentStatusIsTerminal = $derived(
+		portalStatuses.find((status) => status.id === currentStatusId)?.isTerminal ?? false
 	);
+	const canOverrideStatus = $derived(has('request:status_override', currentUser));
+	const statusChangeMode = $derived.by<'all' | 'assigned' | null>(() => {
+		if (can('request:status_change', 'all', currentUser)) return 'all';
+		if (
+			canAccessCurrentResponsible(
+				'request:status_change',
+				currentUser,
+				assigneeId,
+				mappingAssigneeId
+			)
+		) {
+			return 'assigned';
+		}
+		return null;
+	});
 	const statusChangeOptions = $derived(
-		statusChangeMode ? statusChangeTargets(statusChangeMode, portalStatuses, currentStatusId) : []
+		statusChangeMode ? statusChangeTargets(portalStatuses, currentStatusId, canOverrideStatus) : []
 	);
 	const canChangeStatus = $derived(statusChangeOptions.length > 0);
 
 	const hiddenQuickActionKeys = $derived.by(() => {
 		const hidden: string[] = [];
 
-		if (!canAssign) {
+		if (!canAssignBase) {
 			hidden.push('assignResponsible');
 		}
 
@@ -321,6 +356,12 @@
 
 		if (!canChangeStatus) {
 			hidden.push('changeStatus');
+		}
+
+		// Pendências continuam exclusivas da triagem; o designado do
+		// mapeamento não deve abrir um modal que o backend vai recusar.
+		if (!canAccessResponsible('pending_item:read', currentUser, assigneeId)) {
+			hidden.push('informPending');
 		}
 
 		return hidden;
@@ -341,8 +382,18 @@
 	let isCalculatorMinimized = $state(false);
 	let calculatorPos = $state<{ x: number; y: number } | null>(null);
 
+	// Lida no clique de "Sugerir prioridade": o rascunho de sessão da Triagem
+	// prevalece sobre o detalhe salvo, sem estado espelhado nem $effect.
+	function getPreliminaryComplexity(): string {
+		return resolvePreliminaryComplexity(
+			solicitation.protocol,
+			solicitation.triage?.preliminaryComplexity
+		);
+	}
+
 	let isAssignModalOpen = $state(false);
 	let statusModalProtocol = $state<string | null>(null);
+	let showSlaModal = $state(false);
 
 	function handleOpenCalculator() {
 		if (!canCalculate) {
@@ -367,14 +418,19 @@
 		calculatorPos = pos;
 	}
 
-	function handleCalculatorSave(result: PrioritizationResult, notes: CriterionNotes) {
+	function handleCalculatorSave(
+		result: PrioritizationResult,
+		notes: CriterionNotes,
+		justification: string
+	) {
 		solicitation = {
 			...solicitation,
 			prioritization: {
 				score: result.score,
 				maxScore: 50 as const,
 				label: result.level,
-				notes: { ...notes }
+				notes: { ...notes },
+				justification
 			}
 		};
 
@@ -414,12 +470,14 @@
 			}
 
 			statusModalProtocol = solicitation.protocol;
+		} else if (key === 'sla') {
+			showSlaModal = true;
 		}
 	}
 </script>
 
 {#snippet headerSnippet()}
-	<div class="header-row">
+	<div class="header-row" id="internal-request-summary">
 		<div class="header-left">
 			<div class="header-meta">
 				<span
@@ -431,10 +489,6 @@
 					{solicitation.status.toUpperCase()}
 				</span>
 				<span class="protocol">{solicitation.protocol}</span>
-				<span class="notification-skeleton" aria-label="Notificações pendentes">
-					<Icon iconName="info" iconSize="sm" />
-					<span class="notification-text">0 notificações</span>
-				</span>
 			</div>
 			<h1 class="solicitation-title">{solicitation.demand.title}</h1>
 			<div class="responsible-field" aria-label="Responsável da solicitação">
@@ -501,6 +555,7 @@
 		{solicitation}
 		{internalNotes}
 		{internalNotesError}
+		{internalNotesRetryable}
 		{pendencies}
 		{pendenciesError}
 		{onSaveSuccess}
@@ -516,6 +571,8 @@
 		onPendencySave={handlePendencySaveRequest}
 		onPendencyCancel={handlePendencyCancelRequest}
 		onRequestFieldChange={enterPendencyMode}
+		{onMappingSuccess}
+		{statusTimeRefreshKey}
 	/>
 
 	<QuickActions
@@ -525,6 +582,7 @@
 		onRequestChange={enterPendencyMode}
 		isRequestChangeBlocked={isPendencyBlocked}
 		hiddenActionKeys={hiddenQuickActionKeys}
+		disabledActionHints={assignDisabledHints}
 		hasExistingPriority={isPriorityCalculated}
 		existingPriorityDisplay={isPriorityCalculated
 			? `${displayScore}/${maxScore} — ${priorityLabel}`
@@ -534,7 +592,9 @@
 
 	<FloatingPrioritizationPanel
 		protocol={solicitation.protocol}
+		{getPreliminaryComplexity}
 		initialNotes={solicitation.prioritization.notes}
+		initialJustification={solicitation.prioritization.justification}
 		existingResult={existingPriorityResult}
 		isOpen={isCalculatorOpen && canCalculate}
 		isMinimized={isCalculatorMinimized}
@@ -548,6 +608,17 @@
 		onPositionChange={handleCalculatorPositionChange}
 		onSave={handleCalculatorSave}
 	/>
+
+	{#if showSlaModal}
+		<SlaModal
+			protocol={solicitation.protocol}
+			{assigneeId}
+			{mappingAssigneeId}
+			isTerminal={currentStatusIsTerminal}
+			refreshKey={statusTimeRefreshKey}
+			onclose={() => (showSlaModal = false)}
+		/>
+	{/if}
 
 	{#if isAssignModalOpen && canAssign}
 		<AssignAction
@@ -663,24 +734,6 @@
 		font-size: 13px;
 		font-weight: 500;
 		color: var(--gray);
-	}
-
-	.notification-skeleton {
-		display: inline-flex;
-		align-items: center;
-		gap: 4px;
-		padding: 3px 8px;
-		border-radius: var(--radius-md);
-		background: var(--background-color);
-		border: 1px solid var(--white-gray);
-		font-family: var(--font-inter);
-		font-size: 11px;
-		font-weight: 500;
-		color: var(--gray);
-	}
-
-	.notification-text {
-		white-space: nowrap;
 	}
 
 	.solicitation-title {
