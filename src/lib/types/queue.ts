@@ -22,6 +22,26 @@ export interface QueueMetricsResponse {
 export type PriorityFilter = RequestPriority | 'nenhum';
 
 export type MonitoringFilter = 'stopped' | 'overdue' | 'attention' | 'indeterminate';
+
+/** Classificação publicada pelo Motor de SLA; o frontend nunca a recalcula. */
+export type SlaClassification = 'em-curso' | 'no-limite' | 'violado' | 'cumprido';
+
+export type SlaReasonCode =
+	| 'sem-avaliacao'
+	| 'sem-prioridade'
+	| 'aguardando-publicacao'
+	| 'politica-inaplicavel'
+	| 'configuracao-incompleta'
+	| 'historico-insuficiente'
+	| 'informacao-insuficiente'
+	| 'nao-classificado';
+
+export interface SlaReason {
+	code: SlaReasonCode;
+	label: string;
+	stage?: string;
+	policyVersion?: string;
+}
 export type QueueSortField = 'createdAt' | 'priority' | 'status' | 'protocol';
 export type QueueSortOrder = 'asc' | 'desc';
 
@@ -46,6 +66,8 @@ export type QueueQuery = PaginationQuery & QueueFilterQuery;
 export interface QueueMonitoring {
 	isStopped: boolean;
 	isSlaOverdue: boolean | null;
+	slaClassification?: SlaClassification | null;
+	slaReasons?: SlaReason[] | null;
 	requiresAttention: boolean;
 	entryOrder: number;
 	lastActivityAt: string;

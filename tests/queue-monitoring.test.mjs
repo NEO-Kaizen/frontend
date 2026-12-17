@@ -3,9 +3,12 @@ import assert from 'node:assert/strict';
 import { createServer } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import {
+	hasSlaMonitoring,
 	monitoringMetrics,
 	parseMonitoring,
 	slaLabel,
+	slaStateLabel,
+	slaVisualState,
 	formatDuration
 } from '../src/lib/utils/queue-monitoring.ts';
 
@@ -110,7 +113,25 @@ test('sem inferir atraso ou somar contadores', () => {
 	);
 	assert.equal(slaLabel(false), 'SLA sem atraso');
 	assert.equal(slaLabel(true), 'SLA em atraso');
+	assert.equal(slaLabel(null), 'SLA indeterminado');
 	assert.equal(formatDuration(-1), '—');
+	assert.equal(hasSlaMonitoring({ overdueRequests: 10 }), false);
+	assert.equal(
+		hasSlaMonitoring({
+			overdueRequests: 10,
+			stoppedRequests: 1,
+			slaOverdueRequests: 0,
+			slaIndeterminateRequests: 2,
+			attentionRequests: 1
+		}),
+		true
+	);
+	assert.equal(
+		slaStateLabel({ isSlaOverdue: false, slaClassification: 'no-limite' }),
+		'SLA no limite'
+	);
+	assert.equal(slaVisualState({ isSlaOverdue: false, slaClassification: 'no-limite' }), 'limit');
+	assert.equal(slaVisualState({ isSlaOverdue: null }), 'unknown');
 });
 
 const analystUser = user('Analista', queueGrant('assigned'));
@@ -130,7 +151,17 @@ function queueHtml(monitoring, metrics = {}, result, filter = 'all', user = anal
 	const data = {
 		user,
 		portalConfig: { statuses: [] },
-		metricsResult: { ok: true, data: { overdueRequests: 9, ...metrics } },
+		metricsResult: {
+			ok: true,
+			data: {
+				overdueRequests: 9,
+				stoppedRequests: 0,
+				slaOverdueRequests: 0,
+				slaIndeterminateRequests: 0,
+				attentionRequests: 0,
+				...metrics
+			}
+		},
 		page: 1,
 		monitoring: filter,
 		result: result ?? {
@@ -158,12 +189,15 @@ test('fila apresenta atenção, parada e SLA indeterminado com tempos recebidos'
 		'Atrasados',
 		'SLA indeterminado',
 		'Parada',
-		'Requer atenção',
+		'Motivo da indeterminação',
+		'Motivo não disponível.',
 		'1 h 0 min',
 		'1 min',
-		'Ordem de entrada: 7'
+		'Ordem de entrada'
 	])
 		assert.ok(html.includes(label), label);
+	assert.match(html, /Ordem de entrada[\s\S]{0,120}7/);
+	assert.doesNotMatch(html, /Requer atenção/);
 	assert.doesNotMatch(html, /SLA sem atraso/);
 });
 test('Visualizador recebe os indicadores RF01 sob custódia all', () => {
@@ -182,12 +216,14 @@ test('Visualizador recebe os indicadores RF01 sob custódia all', () => {
 		user('Visualizador', queueGrant('all'))
 	);
 
-	for (const label of ['Filtrar por monitoramento', 'SLA em atraso', 'Requer atenção'])
+	for (const label of ['Filtrar por monitoramento', 'SLA em atraso'])
 		assert.match(html, new RegExp(label), label);
+	assert.doesNotMatch(html, /Requer atenção/);
 });
 
-test('impedimento: Administrador com dados RF01 os exibiria sem permissão dedicada', () => {
-	// Caracteriza a limitação do contrato: a borda não distingue o Perfil.
+test('capacidade ausente impede o monitoramento mesmo com queue:read', () => {
+	// A resposta comum da fila (sem os campos RF01) é a borda explícita do
+	// backend; não se usa nome de Perfil no frontend.
 	const html = queueHtml(
 		{
 			isStopped: true,
@@ -197,20 +233,77 @@ test('impedimento: Administrador com dados RF01 os exibiria sem permissão dedic
 			ageMilliseconds: 3600000,
 			idleMilliseconds: 60000
 		},
-		{ attentionRequests: 1 },
+		{
+			stoppedRequests: undefined,
+			slaOverdueRequests: undefined,
+			slaIndeterminateRequests: undefined,
+			attentionRequests: undefined
+		},
 		undefined,
 		'all',
 		adminUser
 	);
 
-	assert.match(html, /Filtrar por monitoramento/);
-	assert.match(html, /SLA indeterminado/);
+	assert.doesNotMatch(html, /Filtrar por monitoramento/);
+	assert.doesNotMatch(html, /SLA indeterminado/);
+});
+
+test('coexistência de parada e atraso mantém os dois significados', () => {
+	const html = queueHtml({
+		isStopped: true,
+		isSlaOverdue: true,
+		slaClassification: 'violado',
+		requiresAttention: true,
+		entryOrder: 2,
+		ageMilliseconds: 3600000,
+		idleMilliseconds: 60000
+	});
+
+	assert.match(html, /SLA em atraso/);
+	assert.match(html, /Parada/);
+	assert.doesNotMatch(html, /Requer atenção/);
+});
+
+test('no-limite e múltiplos motivos são apresentados', () => {
+	const html = queueHtml({
+		isStopped: false,
+		isSlaOverdue: null,
+		slaClassification: 'no-limite',
+		slaReasons: [
+			{ code: 'politica-inaplicavel', label: 'Não há política de SLA aplicável a este ciclo.' },
+			{
+				code: 'configuracao-incompleta',
+				label: 'Configuração de SLA incompleta para a etapa atual.'
+			}
+		],
+		requiresAttention: false,
+		entryOrder: 3,
+		ageMilliseconds: 3600000,
+		idleMilliseconds: 60000
+	});
+
+	assert.match(html, /SLA no limite/);
+	assert.match(html, /data-state="limit"/);
+	assert.doesNotMatch(html, /data-state="overdue"/);
+	assert.match(html, /Não há política de SLA aplicável/);
+	assert.match(html, /Configuração de SLA incompleta/);
 });
 
 test('Administrador com a resposta comum da fila não recebe indicadores RF01', () => {
 	// O backend não devolve monitoramento ao Administrador; a página preserva
 	// a fila comum. O recorte de Perfil não é reproduzido no frontend (impedimento).
-	const html = queueHtml(undefined, {}, undefined, 'all', adminUser);
+	const html = queueHtml(
+		undefined,
+		{
+			stoppedRequests: undefined,
+			slaOverdueRequests: undefined,
+			slaIndeterminateRequests: undefined,
+			attentionRequests: undefined
+		},
+		undefined,
+		'all',
+		adminUser
+	);
 
 	assert.match(html, /MAAT-8K3P-9X2M/);
 	for (const label of [
@@ -223,7 +316,15 @@ test('Administrador com a resposta comum da fila não recebe indicadores RF01', 
 });
 
 test('ausência de monitoramento, encerramento e erro de custódia', () => {
-	assert.doesNotMatch(queueHtml(undefined), /Filtrar por monitoramento|SLA sem atraso/);
+	assert.doesNotMatch(
+		queueHtml(undefined, {
+			stoppedRequests: undefined,
+			slaOverdueRequests: undefined,
+			slaIndeterminateRequests: undefined,
+			attentionRequests: undefined
+		}),
+		/Filtrar por monitoramento|SLA sem atraso/
+	);
 	assert.match(queueHtml(null), /Monitoramento não aplicável/);
 	const html = queueHtml(
 		undefined,

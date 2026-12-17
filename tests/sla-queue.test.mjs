@@ -433,6 +433,43 @@ test('encerra em 4403 (acesso revogado) sem agendar reconexão', () => {
 	);
 });
 
+test('limita falhas persistentes sem abertura e retoma em evento legítimo', () => {
+	const env = setup();
+	env.client.start();
+
+	for (let n = 0; n < 5; n += 1) {
+		env.transport().closeFromServer(1006);
+		if (n < 4) env.scheduler.runNext();
+	}
+
+	assert.equal(env.client.snapshot().status, 'stopped');
+	assert.match(env.client.snapshot().error, /Não foi possível conectar/);
+	assert.equal(
+		env.scheduler.tasks.some((task) => !task.cancelled),
+		false
+	);
+
+	const antes = env.transports.length;
+	env.client.wake();
+	assert.equal(env.transports.length, antes + 1);
+	env.transport().open();
+	assert.equal(env.client.snapshot().status, 'open');
+});
+
+test('interrupção transitória após abertura não conta para o limite', () => {
+	const env = setup();
+	env.client.start();
+	env.transport().open();
+
+	for (let n = 0; n < 7; n += 1) {
+		env.transport().closeFromServer(1006);
+		env.scheduler.runNext();
+		env.transport().open();
+	}
+
+	assert.equal(env.client.snapshot().status, 'open');
+});
+
 test('compartilha uma única conexão entre consumidores', () => {
 	resetSlaQueueClient();
 	const transports = [];
@@ -455,6 +492,44 @@ test('compartilha uma única conexão entre consumidores', () => {
 	assert.equal(transports[0].closed, false);
 	second.release();
 	assert.equal(transports[0].closed, true);
+});
+
+test('restaura a releitura do consumidor anterior ao liberar o mais recente', async () => {
+	resetSlaQueueClient();
+	const transports = [];
+	const applies = [];
+	const base = {
+		url: 'ws://api.test/ws/sla-queue',
+		transportFactory: () => {
+			const transport = createFakeTransport();
+			transports.push(transport);
+			return transport;
+		},
+		schedule: () => () => {},
+		canApply: () => true
+	};
+	const first = acquireSlaQueueClient({
+		...base,
+		apply: async () => {
+			applies.push('first');
+			return true;
+		}
+	});
+	const second = acquireSlaQueueClient({
+		...base,
+		apply: async () => {
+			applies.push('second');
+			return true;
+		}
+	});
+
+	second.release();
+	transports[0].open();
+	transports[0].message(windowFrame(RECEIPT_A, ['P1'], pending(['P1'])));
+	await flush();
+
+	assert.deepEqual(applies, ['first']);
+	first.release();
 });
 
 test('proteção estrutural distingue campo, diálogo e navegação', () => {

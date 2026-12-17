@@ -14,7 +14,7 @@
 		type SlaQueueSnapshot
 	} from '$lib/services/sla-queue.service';
 	import { isInteractionProtected } from '$lib/utils/interaction-protection';
-	import { monitoringMetrics } from '$lib/utils/queue-monitoring';
+	import { hasSlaMonitoring, monitoringMetrics } from '$lib/utils/queue-monitoring';
 	import MetricsSummary from '$lib/components/MetricsSummary.svelte';
 	import QueueFilters from '$lib/components/QueueFilters.svelte';
 	import SolicitationTable from '$lib/components/tables/SolicitationTable.svelte';
@@ -67,13 +67,16 @@
 
 	// O contrato atual só expõe `queue:read`; o recorte de Perfil é aplicado
 	// pelo backend. Ver a ressalva registrada em access.service.
-	const canMonitorSla = $derived(canMonitorSlaQueue(data.user ?? null));
+	const canMonitorSla = $derived(
+		canMonitorSlaQueue(data.user ?? null) &&
+			data.metricsResult.ok &&
+			hasSlaMonitoring(data.metricsResult.data)
+	);
 	const monitoringCards = $derived(
 		canMonitorSla && data.metricsResult.ok ? monitoringMetrics(data.metricsResult.data) : []
 	);
 
 	const queuePath = resolve('/(admin)/fila');
-	let refreshControl: QueueRefresh;
 
 	// Filtros com estado local: o select responde na hora, sem esperar a
 	// navegação (a URL só muda após o load resolver). A URL continua sendo a
@@ -292,7 +295,11 @@
 		});
 		slaClient = session.client;
 
-		const handleFocusOut = () => setTimeout(() => slaClient?.evaluate(), 0);
+		let focusOutTimer: ReturnType<typeof setTimeout> | undefined;
+		const handleFocusOut = () => {
+			if (focusOutTimer) clearTimeout(focusOutTimer);
+			focusOutTimer = setTimeout(() => slaClient?.evaluate(), 0);
+		};
 		const handleFocusIn = () => slaClient?.evaluate();
 		const handleVisibility = () => {
 			if (document.visibilityState === 'visible') slaClient?.wake();
@@ -305,6 +312,7 @@
 		window.addEventListener('online', handleOnline);
 
 		return () => {
+			if (focusOutTimer) clearTimeout(focusOutTimer);
 			document.removeEventListener('focusin', handleFocusIn);
 			document.removeEventListener('focusout', handleFocusOut);
 			document.removeEventListener('visibilitychange', handleVisibility);
@@ -456,8 +464,7 @@
 		</div>
 
 		<QueueRefresh
-			bind:this={refreshControl}
-			busy={navigatingQueue}
+			busy={navigatingQueue || isRetrying}
 			pendingCount={canMonitorSla ? slaPendingCount : 0}
 			isApplying={canMonitorSla && slaApplying}
 			isProtected={canMonitorSla && (slaSnapshot?.isProtected ?? false)}
@@ -482,6 +489,12 @@
 
 	{#if data.metricsResult.ok}
 		<MetricsSummary {metrics} />
+		{#if canMonitorSla && monitoringCards.length > 0}
+			<section class="queue-monitoring" aria-labelledby="queue-monitoring-title">
+				<h2 id="queue-monitoring-title">Monitoramento de SLA</h2>
+				<MetricsSummary metrics={monitoringCards} />
+			</section>
+		{/if}
 	{:else}
 		<div class="metrics-state metrics-state--error" role="alert">
 			<p>{data.metricsResult.error.message}</p>
@@ -544,6 +557,17 @@
 		gap: var(--spacing-lg);
 	}
 
+	.queue-monitoring {
+		margin-top: var(--spacing-md);
+	}
+
+	.queue-monitoring h2 {
+		margin: 0 0 var(--spacing-sm);
+		font: var(--label);
+		text-transform: uppercase;
+		color: var(--text-color-secondary);
+	}
+
 	.queue-page__header {
 		display: flex;
 		align-items: flex-start;
@@ -588,6 +612,17 @@
 	}
 
 	@media (max-width: 640px) {
+		.queue-monitoring {
+			margin-top: var(--spacing-md);
+		}
+
+		.queue-monitoring h2 {
+			margin: 0 0 var(--spacing-sm);
+			font: var(--label);
+			text-transform: uppercase;
+			color: var(--text-color-secondary);
+		}
+
 		.queue-page__header {
 			flex-direction: column;
 		}

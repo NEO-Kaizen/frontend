@@ -11,7 +11,7 @@
 	import { getInitials } from '$lib/utils/user';
 	import type { PaginatedResponse, RequestSummary } from '$lib/types/request';
 	import type { QueueMonitoring } from '$lib/types/queue';
-	import { formatDuration, slaLabel } from '$lib/utils/queue-monitoring';
+	import { formatDuration, slaStateLabel, slaVisualState } from '$lib/utils/queue-monitoring';
 	import type { Result } from '$lib/types/result';
 	import { resolve } from '$app/paths';
 	import { page as appPage } from '$app/state';
@@ -220,21 +220,46 @@
 
 								{#if internalQueue && showMonitoring && request.monitoring}
 									{@const signal = request.monitoring}
+									{@const estado = slaVisualState(signal)}
 									<details class="sla-monitoring">
-										<summary
-											>{slaLabel(signal.isSlaOverdue)}{signal.isStopped === true
-												? ' · Parada'
-												: ''}{signal.requiresAttention === true ? ' · Requer atenção' : ''}</summary
-										>
-										Ordem de entrada: {Number.isSafeInteger(signal.entryOrder) &&
-										signal.entryOrder > 0
-											? signal.entryOrder
-											: '—'}<br />
-										Idade: {formatDuration(signal.ageMilliseconds)}<br />
-										Sem movimentação: {formatDuration(signal.idleMilliseconds)}
+										<summary>
+											<span class="sla-monitoring__state" data-state={estado}
+												>{slaStateLabel(signal)}</span
+											>{#if signal.isStopped === true}<span class="sla-monitoring__stopped">
+													· Parada</span
+												>{/if}
+										</summary>
+										<dl class="sla-monitoring__facts">
+											<dt>Ordem de entrada</dt>
+											<dd>
+												{Number.isSafeInteger(signal.entryOrder) && signal.entryOrder > 0
+													? signal.entryOrder
+													: '—'}
+											</dd>
+											<dt>Idade</dt>
+											<dd>{formatDuration(signal.ageMilliseconds)}</dd>
+											<dt>Sem movimentação</dt>
+											<dd>{formatDuration(signal.idleMilliseconds)}</dd>
+										</dl>
+										{#if signal.isSlaOverdue === null}
+											<div class="sla-monitoring__reasons">
+												<p class="sla-monitoring__reasons-title">Motivo da indeterminação</p>
+												{#if signal.slaReasons?.length}
+													<ul>
+														{#each signal.slaReasons as reason (reason.code + (reason.stage ?? '') + (reason.policyVersion ?? ''))}
+															<li>{reason.label}</li>
+														{/each}
+													</ul>
+												{:else}
+													<p>Motivo não disponível.</p>
+												{/if}
+											</div>
+										{/if}
 									</details>
 								{:else if internalQueue && showMonitoring && request.monitoring === null}
-									<div class="sla-monitoring">Monitoramento não aplicável</div>
+									<div class="sla-monitoring sla-monitoring--empty">
+										Monitoramento não aplicável
+									</div>
 								{/if}
 							</td>
 
@@ -467,6 +492,62 @@
 	.sla-monitoring summary {
 		cursor: pointer;
 		font-weight: 600;
+	}
+
+	.sla-monitoring__state[data-state='ok'] {
+		color: var(--status-success);
+	}
+
+	.sla-monitoring__state[data-state='overdue'] {
+		color: var(--status-error);
+	}
+
+	.sla-monitoring__state[data-state='limit'] {
+		color: var(--status-attention);
+	}
+
+	.sla-monitoring__state[data-state='unknown'] {
+		color: var(--status-neutral);
+	}
+
+	.sla-monitoring__stopped {
+		color: var(--status-warning);
+	}
+
+	.sla-monitoring__facts {
+		display: grid;
+		grid-template-columns: max-content 1fr;
+		gap: 2px var(--spacing-sm);
+		margin: var(--spacing-xs) 0 0;
+	}
+
+	.sla-monitoring__facts dt {
+		font-weight: 600;
+	}
+
+	.sla-monitoring__facts dd {
+		margin: 0;
+	}
+
+	.sla-monitoring__reasons {
+		margin-top: var(--spacing-xs);
+	}
+
+	.sla-monitoring__reasons p {
+		margin: 0;
+	}
+
+	.sla-monitoring__reasons-title {
+		font-weight: 600;
+	}
+
+	.sla-monitoring__reasons ul {
+		margin: 2px 0 0;
+		padding-left: 1.1rem;
+	}
+
+	.sla-monitoring--empty {
+		color: var(--status-neutral);
 	}
 
 	.data-text {

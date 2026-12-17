@@ -17,6 +17,7 @@ const RECEIPT_PATTERN = /^[a-f0-9]{64}$/;
 const BASE_RECONNECT_DELAY_MS = 1_000;
 const MAX_RECONNECT_DELAY_MS = 30_000;
 const RECONNECT_JITTER_MS = 250;
+const MAX_CONSECUTIVE_FAILURES = 5;
 const WS_CLOSE_SESSION_REVOKED = 4401;
 const WS_CLOSE_ACCESS_REVOKED = 4403;
 const IMPACTS: readonly SlaQueueImpact[] = ['composicao', 'ordenacao', 'filtragem'];
@@ -247,6 +248,15 @@ export function createSlaQueueClient(options: SlaQueueClientOptions): SlaQueueCl
 	let running = false;
 	let attempt = 0;
 	let generation = 0;
+	/**
+	 * Falhas consecutivas sem nenhuma conexão aberta. Interrupção transitória
+	 * (o socket chegou a abrir) zera o contador. Ao atingir o limite, o cliente
+	 * para e só tenta de novo por evento legítimo: visibilidade, retorno da
+	 * rede, foco ou ação explícita. O código 1006, isoladamente, não prova
+	 * recusa de autorização e não é classificado como impedimento permanente.
+	 */
+	let failedConnections = 0;
+	let retryAfterLimit = false;
 
 	let serverPending: SlaQueuePendingSummary = EMPTY_PENDING;
 	const windows = new Map<string, TrackedWindow>();
@@ -393,9 +403,13 @@ export function createSlaQueueClient(options: SlaQueueClientOptions): SlaQueueCl
 		const currentGeneration = ++generation;
 		const next = factory(options.url, SLA_QUEUE_PROTOCOL);
 		transport = next;
+		let opened = false;
 
 		next.onOpen(() => {
 			if (currentGeneration !== generation) return;
+			opened = true;
+			failedConnections = 0;
+			retryAfterLimit = false;
 			attempt = 0;
 			status = 'open';
 			error = null;
@@ -426,10 +440,22 @@ export function createSlaQueueClient(options: SlaQueueClientOptions): SlaQueueCl
 			if (code === WS_CLOSE_SESSION_REVOKED || code === WS_CLOSE_ACCESS_REVOKED) {
 				running = false;
 				status = 'stopped';
+				retryAfterLimit = false;
 				error =
 					code === WS_CLOSE_SESSION_REVOKED
 						? 'Sessão encerrada. Entre novamente para continuar.'
 						: 'Acesso à fila revogado. Verifique suas permissões.';
+				publish();
+				return;
+			}
+
+			failedConnections = opened ? 0 : failedConnections + 1;
+			if (failedConnections >= MAX_CONSECUTIVE_FAILURES) {
+				running = false;
+				status = 'stopped';
+				retryAfterLimit = true;
+				error =
+					'Não foi possível conectar ao monitoramento de SLA. Verifique sua sessão ou tente novamente.';
 				publish();
 				return;
 			}
@@ -533,11 +559,15 @@ export function createSlaQueueClient(options: SlaQueueClientOptions): SlaQueueCl
 		start() {
 			if (running) return;
 			running = true;
+			failedConnections = 0;
+			retryAfterLimit = false;
 			connect();
 		},
 		stop() {
 			if (!running && status === 'stopped') return;
 			running = false;
+			failedConnections = 0;
+			retryAfterLimit = false;
 			generation += 1;
 			cancelReconnect?.();
 			cancelReconnect = null;
@@ -551,7 +581,17 @@ export function createSlaQueueClient(options: SlaQueueClientOptions): SlaQueueCl
 			publish();
 		},
 		wake() {
-			if (!running) return;
+			if (!running) {
+				// Evento legítimo (visibilidade, rede, foco ou ação explícita)
+				// reabre a tentativa após o limite; não há timer criando ciclos.
+				if (!retryAfterLimit) return;
+				retryAfterLimit = false;
+				failedConnections = 0;
+				attempt = 0;
+				running = true;
+				connect();
+				return;
+			}
 			if (transport && status === 'open') {
 				send({ v: 1, tipo: 'retomada' });
 				return;
@@ -588,16 +628,31 @@ export function createSlaQueueClient(options: SlaQueueClientOptions): SlaQueueCl
 	};
 }
 
+interface Consumer {
+	apply: SlaQueueClientOptions['apply'];
+	canApply: () => boolean;
+}
+
 interface SharedClient {
 	client: SlaQueueClient;
-	consumers: number;
+	consumers: Map<symbol, Consumer>;
+	/** Ordem de aquisição; o consumidor mais recente dirige a releitura. */
+	order: symbol[];
 }
 
 let sharedClient: SharedClient | null = null;
 
+function activate(shared: SharedClient): void {
+	const token = shared.order.at(-1);
+	const consumer = token === undefined ? undefined : shared.consumers.get(token);
+	if (!consumer) return;
+	shared.client.configure({ apply: consumer.apply, canApply: consumer.canApply });
+}
+
 /**
- * Uma conexão por aba, compartilhada por consumidores. A última liberação
- * encerra o socket; a próxima aquisição recria o cliente.
+ * Uma conexão por aba, compartilhada por consumidores. Cada consumidor mantém
+ * sua própria releitura; ao liberar o mais recente, o anterior volta a dirigir
+ * o cliente. A última liberação encerra o socket.
  */
 export function acquireSlaQueueClient(options: SlaQueueClientOptions): {
 	client: SlaQueueClient;
@@ -606,17 +661,23 @@ export function acquireSlaQueueClient(options: SlaQueueClientOptions): {
 	if (!sharedClient) {
 		sharedClient = {
 			client: createSlaQueueClient({ ...options, onSnapshot: undefined }),
-			consumers: 0
+			consumers: new Map(),
+			order: []
 		};
-	} else {
-		sharedClient.client.configure(options);
 	}
 
 	const shared = sharedClient;
+	const token = Symbol('sla-queue-consumer');
+	shared.consumers.set(token, {
+		apply: options.apply,
+		canApply: options.canApply ?? (() => true)
+	});
+	shared.order.push(token);
+	activate(shared);
+
 	const unsubscribe = options.onSnapshot
 		? shared.client.subscribe(options.onSnapshot)
 		: () => undefined;
-	shared.consumers += 1;
 	shared.client.start();
 	let released = false;
 
@@ -626,10 +687,13 @@ export function acquireSlaQueueClient(options: SlaQueueClientOptions): {
 			if (released) return;
 			released = true;
 			unsubscribe();
-			shared.consumers -= 1;
-			if (shared.consumers === 0) {
+			shared.consumers.delete(token);
+			shared.order = shared.order.filter((candidate) => candidate !== token);
+			if (shared.consumers.size === 0) {
 				shared.client.dispose();
 				if (sharedClient === shared) sharedClient = null;
+			} else {
+				activate(shared);
 			}
 		}
 	};
