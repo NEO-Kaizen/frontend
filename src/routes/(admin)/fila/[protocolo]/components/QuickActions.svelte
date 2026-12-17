@@ -2,6 +2,7 @@
 	import Icon from '$lib/components/Icon.svelte';
 	import { can } from '$lib/services/access.service';
 	import type { SessionUser } from '$lib/types/auth';
+	import type { IconName } from '$lib/types/icons';
 	import type { InternalRequestDetail } from '$lib/types/request';
 	import { fly } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
@@ -47,7 +48,7 @@
 		key: string;
 		label: string;
 		hint: string;
-		icon: 'send' | 'group' | 'calculate' | 'pending' | 'info';
+		icon: IconName;
 		disabled?: boolean;
 	};
 
@@ -71,6 +72,12 @@
 			icon: 'calculate'
 		},
 		{ key: 'changeStatus', label: 'Alterar Status', hint: 'Registra alteração', icon: 'pending' },
+		{
+			key: 'sla',
+			label: 'Prazo de SLA',
+			hint: 'Pausar, retomar ou ver histórico',
+			icon: 'schedule'
+		},
 		{
 			key: 'informPending',
 			label: 'Informar Pendência',
