@@ -241,18 +241,7 @@ test.beforeAll(async () => {
 			return;
 		}
 
-		if (url.pathname === '/reports/sla/requests') {
-			reportRequests.push(url);
-			const page = Number(url.searchParams.get('page'));
-			const items = Array.from({ length: page === 1 ? 10 : 2 }, (_, index) => {
-				const position = (page - 1) * 10 + index + 1;
-				return oldest(`MAAT-E2E-${String(position).padStart(4, '0')}`, (20 - position) * DAY);
-			});
-			sendJson(response, 200, { items, page, pageSize: 10, total: 12, totalPages: 2 });
-			return;
-		}
-
-		const isFile = url.pathname === '/reports/sla.csv' || url.pathname === '/reports/sla.xlsx';
+		const isFile = url.pathname === '/reports/sla.csv';
 		if (url.pathname === '/reports/sla' || isFile) {
 			reportRequests.push(url);
 
@@ -274,14 +263,17 @@ test.beforeAll(async () => {
 			}
 
 			if (isFile) {
-				const extension = url.pathname.split('.').at(-1);
+				// Mesmo formato do backend: BOM, `;`, campos entre aspas e vírgula decimal.
 				response.writeHead(200, {
 					...corsHeaders,
-					'Content-Type': 'application/octet-stream',
-					'Content-Disposition': `attachment; filename="relatorio-sla-2026-12-05.${extension}"`,
+					'Content-Type': 'text/csv; charset=utf-8',
+					'Content-Disposition': 'attachment; filename="relatorio-sla-2026-12-05.csv"',
 					'Cache-Control': 'private, no-store'
 				});
-				response.end('﻿Tipo;Linha;Modo;Concluídas\r\nEtapa;Mapeamento;;6\r\n');
+				response.end(
+					'\uFEFF"Tipo";"Etapa / Status";"Concluídas";"Tempo médio (h)"\r\n' +
+						'"Etapa";"Mapeamento";"6";"72,0"\r\n'
+				);
 				return;
 			}
 
@@ -423,9 +415,12 @@ test.describe('RF15 — Relatório de SLA e gargalos', () => {
 		await expect(accumulationTable(page)).toBeVisible();
 	});
 
-	test('o número em andamento abre a lista completa paginada', async ({ page }) => {
-		await openReport(page, 'gestor', '?categoryId=1&from=2026-01-01');
+	test('o número em andamento abre as mais antigas da linha, sem nova chamada', async ({
+		page
+	}) => {
+		await openReport(page, 'gestor');
 		await waitForHydration(page);
+		const requestsBefore = reportRequests.length;
 
 		const mappingRow = accumulationTable(page).getByRole('row', { name: /^Mapeamento/ });
 		await mappingRow
@@ -433,30 +428,28 @@ test.describe('RF15 — Relatório de SLA e gargalos', () => {
 			.click();
 
 		const dialog = page.getByRole('dialog', { name: 'Em andamento: Mapeamento' });
-		await expect(dialog).toContainText('12 solicitações');
-		await expect(dialog.getByRole('link')).toHaveCount(10);
-		await dialog.getByRole('button', { name: 'Próxima página' }).click();
-		await expect(dialog.getByRole('link')).toHaveCount(2);
-
-		const listRequest = reportRequests.find((url) => url.pathname === '/reports/sla/requests');
-		expect(listRequest?.search).toBe('?stageId=3&categoryId=1&page=1&pageSize=10');
+		await expect(dialog).toContainText('Mostrando as 4 mais antigas de 8 em andamento.');
+		await expect(dialog.getByRole('link')).toHaveCount(4);
+		await expect(dialog.getByRole('link', { name: 'MAAT-E2E-0001' })).toHaveAttribute(
+			'href',
+			'/fila/MAAT-E2E-0001'
+		);
+		expect(reportRequests).toHaveLength(requestsBefore);
 
 		await page.keyboard.press('Escape');
 		await expect(dialog).toHaveCount(0);
 	});
 
-	test('a lista completa abre nos Status sem etapa, sem link para quem não vê a fila', async ({
-		page
-	}) => {
+	test('a janela abre nos Status sem etapa, sem link para quem não vê a fila', async ({ page }) => {
 		await openReport(page, 'visualizador');
 		await waitForHydration(page);
 
 		await page.getByRole('button', { name: /em andamento em Pausada/ }).click();
 
 		const dialog = page.getByRole('dialog', { name: 'Em andamento: Pausada' });
-		await expect(dialog).toContainText('MAAT-E2E-0001');
+		await expect(dialog).toContainText('MAAT-E2E-0040');
+		await expect(dialog).toContainText('Mostrando a mais antiga de 4 em andamento.');
 		await expect(dialog.getByRole('link')).toHaveCount(0);
-		expect(reportRequests.at(-1)?.searchParams.get('statusId')).toBe('4');
 	});
 
 	for (const [format, option] of [
@@ -477,7 +470,8 @@ test.describe('RF15 — Relatório de SLA e gargalos', () => {
 			const download = await downloadPromise;
 
 			expect(download.suggestedFilename()).toBe(`relatorio-sla-2026-12-05.${format}`);
-			const fileRequest = reportRequests.find((url) => url.pathname === `/reports/sla.${format}`);
+			// Os dois formatos saem do CSV do backend; o XLSX é montado no navegador.
+			const fileRequest = reportRequests.find((url) => url.pathname === '/reports/sla.csv');
 			expect(fileRequest?.searchParams.get('categoryId')).toBe('2');
 			await expect(dialog).toHaveCount(0);
 		});
