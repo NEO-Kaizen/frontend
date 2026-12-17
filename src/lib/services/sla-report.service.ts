@@ -1,4 +1,4 @@
-import { getSlaReport, getSlaReportFile, getSlaReportRequests } from '$lib/api/sla-report.api';
+import { getSlaReport, getSlaReportCsv } from '$lib/api/sla-report.api';
 import type { FileDownload } from '$lib/types/attachment';
 import { ApiError, type Result } from '$lib/types/result';
 import {
@@ -10,14 +10,15 @@ import {
 	type SlaReportFilters,
 	type SlaReportOldestRequest,
 	type SlaReportQuery,
-	type SlaReportRequestsPage,
-	type SlaReportRequestsQuery,
 	type SlaReportResponse,
 	type SlaReportStageRow,
 	type SlaReportStatusRow,
 	type SlaReportTimeStats
 } from '$lib/types/sla-report';
+import { parseCsv } from '$lib/utils/csv';
+import { readBlobAsText } from '$lib/utils/download';
 import { isDuration, isIsoDate, isRecord } from '$lib/utils/validations';
+import { buildXlsx, type SpreadsheetCell } from '$lib/utils/xlsx';
 
 // RF15 — Relatório de SLA e gargalos (Fase A). O payload é validado antes de
 // chegar à UI: resposta fora do contrato vira erro, nunca números exibidos
@@ -48,37 +49,53 @@ export async function loadSlaReport(
 	}
 }
 
-export async function loadSlaReportRequests(
-	query: SlaReportRequestsQuery
-): Promise<Result<SlaReportRequestsPage>> {
-	try {
-		const data = await getSlaReportRequests(query);
-
-		if (!isRequestsPage(data)) {
-			return { ok: false, error: { message: INVALID_PAYLOAD_MESSAGE } };
-		}
-
-		return { ok: true, data };
-	} catch (error) {
-		return {
-			ok: false,
-			error: toError(error, 'Não foi possível carregar a lista de solicitações.')
-		};
-	}
-}
-
+// O backend só gera o CSV. O XLSX é o mesmo conteúdo convertido no navegador,
+// então os dois arquivos sempre trazem as mesmas linhas e colunas.
 export async function exportSlaReport(
 	query: SlaReportQuery,
 	format: SlaReportFileFormat
 ): Promise<Result<FileDownload>> {
+	let csv: FileDownload;
 	try {
-		return { ok: true, data: await getSlaReportFile(query, format) };
+		csv = await getSlaReportCsv(query);
 	} catch (error) {
 		return {
 			ok: false,
 			error: toError(error, 'Não foi possível exportar o relatório de SLA.')
 		};
 	}
+
+	if (format === 'csv') return { ok: true, data: csv };
+
+	try {
+		return { ok: true, data: await convertCsvToXlsx(csv) };
+	} catch {
+		return { ok: false, error: { message: 'Não foi possível gerar o arquivo XLSX.' } };
+	}
+}
+
+// ---- CSV → XLSX ----
+
+const XLSX_SHEET_NAME = 'Relatório de SLA';
+// Números do CSV do backend: inteiros ou com vírgula decimal ("12,5").
+const NUMERIC_CELL = /^-?\d+(,\d+)?$/;
+// O backend põe `'` antes de textos que começam com = + - @ para o Excel não
+// ler como fórmula. No XLSX o texto já não vira fórmula, então a marca sai.
+const FORMULA_GUARD = /^'(?=\s*[=+\-@])/;
+
+async function convertCsvToXlsx(csv: FileDownload): Promise<FileDownload> {
+	const rows = parseCsv(await readBlobAsText(csv.blob)).map((row) => row.map(toSpreadsheetCell));
+
+	return {
+		blob: buildXlsx(rows, XLSX_SHEET_NAME),
+		filename: csv.filename.replace(/\.csv$/i, '') + '.xlsx'
+	};
+}
+
+function toSpreadsheetCell(value: string): SpreadsheetCell {
+	if (value === '') return null;
+	if (NUMERIC_CELL.test(value)) return Number(value.replace(',', '.'));
+	return value.replace(FORMULA_GUARD, '');
 }
 
 // ---- Erros ----
@@ -162,20 +179,6 @@ function isOldestRequest(value: unknown): value is SlaReportOldestRequest {
 		typeof value.statusName === 'string' &&
 		isIsoDate(value.enteredAt) &&
 		isDuration(value.ageMs)
-	);
-}
-
-function isRequestsPage(value: unknown): value is SlaReportRequestsPage {
-	return (
-		isRecord(value) &&
-		Array.isArray(value.items) &&
-		value.items.every(isOldestRequest) &&
-		isUnique(value.items.map((item) => item.protocol)) &&
-		isPositiveId(value.page) &&
-		isPositiveId(value.pageSize) &&
-		isCount(value.total) &&
-		isCount(value.totalPages) &&
-		value.items.length <= Math.min(value.total, value.pageSize)
 	);
 }
 

@@ -8,7 +8,7 @@
 	import { has } from '$lib/services/access.service';
 	import { getSlaStageLabel } from '$lib/constants/sla-report';
 	import { exportSlaReport } from '$lib/services/sla-report.service';
-	import type { SlaReportFileFormat, SlaReportRowRef } from '$lib/types/sla-report';
+	import type { SlaReportCurrent, SlaReportFileFormat } from '$lib/types/sla-report';
 	import { triggerBlobDownload } from '$lib/utils/download-file';
 	import AccumulationTable from './components/AccumulationTable.svelte';
 	import ActiveFilters from './components/ActiveFilters.svelte';
@@ -45,8 +45,8 @@
 			[...report.stages, ...report.nonStageStatuses].every((row) => row.current.count === 0)
 	);
 
-	// Linha com a lista completa aberta no modal.
-	let openedRow = $state.raw<{ ref: SlaReportRowRef; label: string } | null>(null);
+	// Linha com a lista de solicitações aberta na janela.
+	let openedRow = $state.raw<{ label: string; current: SlaReportCurrent } | null>(null);
 
 	// Janela de exportação: o formato é escolhido nela.
 	let isExportOpen = $state(false);
@@ -138,10 +138,7 @@
 					<AccumulationTable
 						stages={report.stages}
 						onShowAll={(stage) =>
-							(openedRow = {
-								ref: { stageId: stage.stageId, nextStageId: stage.nextStageId },
-								label: getSlaStageLabel(stage)
-							})}
+							(openedRow = { label: getSlaStageLabel(stage), current: stage.current })}
 					/>
 				</DashboardPanel>
 
@@ -159,7 +156,7 @@
 					<NonStageStatusTable
 						statuses={report.nonStageStatuses}
 						onShowAll={(status) =>
-							(openedRow = { ref: { statusId: status.statusId }, label: status.statusName })}
+							(openedRow = { label: status.statusName, current: status.current })}
 					/>
 				</DashboardPanel>
 			{/if}
@@ -178,9 +175,8 @@
 
 {#if openedRow}
 	<RequestListModal
-		row={openedRow.ref}
 		rowLabel={openedRow.label}
-		filters={data.filters}
+		current={openedRow.current}
 		{canOpenRequest}
 		onclose={() => (openedRow = null)}
 	/>

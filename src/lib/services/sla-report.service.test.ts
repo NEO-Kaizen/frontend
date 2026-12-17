@@ -1,21 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { getSlaReportMock, getSlaReportRequestsMock } from '$lib/mocks/sla-report.mock';
+import { getSlaReportMock } from '$lib/mocks/sla-report.mock';
 import { ApiError } from '$lib/types/result';
-import type { SlaReportRequestsQuery, SlaReportResponse } from '$lib/types/sla-report';
+import type { SlaReportResponse } from '$lib/types/sla-report';
+import { readBlobAsText } from '$lib/utils/download';
 
 const api = vi.hoisted(() => ({
 	getSlaReport: vi.fn(),
-	getSlaReportFile: vi.fn(),
-	getSlaReportRequests: vi.fn()
+	getSlaReportCsv: vi.fn()
 }));
 
 vi.mock('$lib/api/sla-report.api', () => api);
 
-import {
-	exportSlaReport,
-	loadSlaReport,
-	loadSlaReportRequests
-} from '$lib/services/sla-report.service';
+import { exportSlaReport, loadSlaReport } from '$lib/services/sla-report.service';
 
 async function validReport(): Promise<SlaReportResponse> {
 	return structuredClone(await getSlaReportMock({}));
@@ -255,25 +251,58 @@ describe('relatório de SLA — carregamento', () => {
 });
 
 describe('relatório de SLA — exportação', () => {
+	// CSV no formato do backend: BOM, `;`, tudo entre aspas, vírgula decimal e
+	// `'` antes de texto que começaria uma fórmula.
+	const CSV =
+		'\uFEFF"Tipo";"Etapa / Status";"Concluídas";"Tempo médio (h)"\r\n' +
+		'"Etapa";"Triagem";"3";"12,5"\r\n' +
+		'"Status sem etapa";"\'=Pausada";"0";""\r\n';
+	const csvDownload = () => ({
+		blob: new Blob([CSV], { type: 'text/csv' }),
+		filename: 'relatorio-sla-2026-12-06.csv'
+	});
+
 	beforeEach(() => {
 		vi.clearAllMocks();
 	});
 
-	it('devolve o arquivo baixado', async () => {
-		const download = { blob: new Blob(['a;b']), filename: 'relatorio-sla-2026-12-06.xlsx' };
-		api.getSlaReportFile.mockResolvedValue(download);
+	it('devolve o CSV do backend', async () => {
+		const download = csvDownload();
+		api.getSlaReportCsv.mockResolvedValue(download);
 
-		const result = await exportSlaReport({ categoryId: '1' }, 'xlsx');
+		const result = await exportSlaReport({ categoryId: '1' }, 'csv');
 
-		expect(api.getSlaReportFile).toHaveBeenCalledWith({ categoryId: '1' }, 'xlsx');
+		expect(api.getSlaReportCsv).toHaveBeenCalledWith({ categoryId: '1' });
 		expect(result).toEqual({ ok: true, data: download });
 	});
 
-	it('traduz erros da exportação', async () => {
-		api.getSlaReportFile.mockRejectedValueOnce(new ApiError(500, 'boom'));
-		api.getSlaReportFile.mockRejectedValueOnce(new ApiError(403, 'forbidden'));
+	it('gera o XLSX a partir do mesmo CSV, com números como números', async () => {
+		api.getSlaReportCsv.mockResolvedValue(csvDownload());
 
-		const serverError = await exportSlaReport({}, 'csv');
+		const result = await exportSlaReport({}, 'xlsx');
+
+		expect(result.ok).toBe(true);
+		if (!result.ok) return;
+		expect(result.data.filename).toBe('relatorio-sla-2026-12-06.xlsx');
+		expect(result.data.blob.type).toBe(
+			'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+		);
+
+		// ZIP sem compressão: o XML da aba aparece legível dentro do arquivo.
+		const content = await readBlobAsText(result.data.blob);
+		expect(content).toContain('<c r="C2"><v>3</v></c>');
+		expect(content).toContain('<c r="D2"><v>12.5</v></c>');
+		expect(content).toContain('<t xml:space="preserve">Triagem</t>');
+		expect(content).toContain('<t xml:space="preserve">=Pausada</t>');
+		expect(content).not.toContain('<c r="D3"');
+		expect(content).not.toContain('\uFEFF');
+	});
+
+	it('traduz erros da exportação', async () => {
+		api.getSlaReportCsv.mockRejectedValueOnce(new ApiError(500, 'boom'));
+		api.getSlaReportCsv.mockRejectedValueOnce(new ApiError(403, 'forbidden'));
+
+		const serverError = await exportSlaReport({}, 'xlsx');
 		const forbidden = await exportSlaReport({}, 'csv');
 
 		expect(serverError.ok).toBe(false);
@@ -286,49 +315,5 @@ describe('relatório de SLA — exportação', () => {
 				'Seu perfil não possui permissão para acessar o relatório de SLA.'
 			);
 		}
-	});
-});
-
-describe('relatório de SLA — lista completa de uma linha', () => {
-	const query: SlaReportRequestsQuery = {
-		row: { stageId: 3, nextStageId: null },
-		filters: {},
-		page: 1,
-		pageSize: 10
-	};
-
-	beforeEach(() => {
-		vi.clearAllMocks();
-	});
-
-	it('aceita a página do contrato', async () => {
-		const page = await getSlaReportRequestsMock(query);
-		api.getSlaReportRequests.mockResolvedValue(page);
-
-		const result = await loadSlaReportRequests(query);
-
-		expect(api.getSlaReportRequests).toHaveBeenCalledWith(query);
-		expect(result).toEqual({ ok: true, data: page });
-	});
-
-	it('rejeita protocolos duplicados e total incoerente', async () => {
-		const page = await getSlaReportRequestsMock(query);
-
-		for (const invalid of [
-			{ ...page, items: [page.items[0], page.items[0]] },
-			{ ...page, total: 1 }
-		]) {
-			api.getSlaReportRequests.mockResolvedValue(invalid);
-			expect((await loadSlaReportRequests(query)).ok).toBe(false);
-		}
-	});
-
-	it('usa mensagem própria quando a lista falha', async () => {
-		api.getSlaReportRequests.mockRejectedValue(new ApiError(404, 'not found'));
-
-		expect(await loadSlaReportRequests(query)).toEqual({
-			ok: false,
-			error: { status: 404, message: 'Não foi possível carregar a lista de solicitações.' }
-		});
 	});
 });

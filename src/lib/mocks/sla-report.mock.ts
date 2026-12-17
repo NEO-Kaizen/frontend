@@ -3,12 +3,8 @@ import type { FileDownload } from '$lib/types/attachment';
 import { ApiError } from '$lib/types/result';
 import type {
 	SlaReportCurrent,
-	SlaReportFileFormat,
 	SlaReportFilters,
-	SlaReportOldestRequest,
 	SlaReportQuery,
-	SlaReportRequestsPage,
-	SlaReportRequestsQuery,
 	SlaReportResponse,
 	SlaReportStageRow,
 	SlaReportStatusRow,
@@ -296,76 +292,7 @@ export function getSlaReportMock(query: SlaReportQuery): Promise<SlaReportRespon
 
 // ---- Lista completa de uma linha ----
 
-// Completa a lista até `count` com solicitações mais novas que as de `oldest`.
-function expandRequests(value: SlaReportCurrent, prefix: string): SlaReportOldestRequest[] {
-	const items = [...value.oldest];
-	const last = items.at(-1);
-	if (!last) return items;
-
-	const missing = value.count - items.length;
-	for (let index = 1; index <= missing; index += 1) {
-		const ageMs = Math.round(last.ageMs * (1 - index / (missing + 1)));
-		items.push({
-			...last,
-			protocol: `MAAT-DEMO-${prefix}${String(index).padStart(2, '0')}`,
-			enteredAt: new Date(Date.parse(MOCK_CALCULATED_AT) - ageMs).toISOString(),
-			ageMs
-		});
-	}
-
-	return items;
-}
-
-export async function getSlaReportRequestsMock(
-	query: SlaReportRequestsQuery
-): Promise<SlaReportRequestsPage> {
-	const { row, filters, page, pageSize } = query;
-	const report = buildReport({ categoryId: filters.categoryId, priorityId: filters.priorityId });
-	const match =
-		'statusId' in row
-			? report.nonStageStatuses.find((item) => item.statusId === row.statusId)
-			: report.stages.find(
-					(item) => item.stageId === row.stageId && item.nextStageId === row.nextStageId
-				);
-
-	if (!match) throw new ApiError(422, 'Etapa ou Status inválido.');
-
-	const prefix = 'statusId' in row ? `S${row.statusId}` : `E${row.stageId}${row.nextStageId ?? ''}`;
-	const items = expandRequests(match.current, `${prefix}-`);
-	const totalPages = Math.ceil(items.length / pageSize);
-	const validPage = Math.min(page, Math.max(totalPages, 1));
-	const start = (validPage - 1) * pageSize;
-
-	return {
-		items: items.slice(start, start + pageSize),
-		page: validPage,
-		pageSize,
-		total: items.length,
-		totalPages
-	};
-}
-
 // ---- Exportação ----
-
-// Planilha mínima e fixa: só demonstra o download. O conteúdo real vem do backend.
-const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-const XLSX_SAMPLE_BASE64 =
-	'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';
-
-export async function getSlaReportFileMock(
-	query: SlaReportQuery,
-	format: SlaReportFileFormat
-): Promise<FileDownload> {
-	if (format === 'csv') return getSlaReportCsvMock(query);
-
-	const report = buildReport(query);
-	const bytes = Uint8Array.from(atob(XLSX_SAMPLE_BASE64), (char) => char.charCodeAt(0));
-
-	return {
-		blob: new Blob([bytes], { type: XLSX_MIME }),
-		filename: `relatorio-sla-${report.calculatedAt.slice(0, 10)}.xlsx`
-	};
-}
 
 // BOM UTF-8 para o Excel reconhecer a acentuação, como em `reports.mock.ts`.
 const BOM = String.fromCharCode(0xfeff);

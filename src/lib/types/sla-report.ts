@@ -92,27 +92,8 @@ export interface SlaReportStatusRow {
 	current: SlaReportCurrent;
 }
 
-// Linha do relatório cuja lista completa é pedida: uma etapa ou um Status sem etapa.
-export type SlaReportRowRef =
-	{ stageId: SlaStageId; nextStageId: SlaAssignmentTargetId | null } | { statusId: number };
-
-// Lista completa das solicitações em andamento de uma linha, da mais antiga
-// para a mais nova. Como o acúmulo, ignora o período e respeita os demais filtros.
-export interface SlaReportRequestsQuery {
-	row: SlaReportRowRef;
-	filters: SlaReportQuery;
-	page: number;
-	pageSize: number;
-}
-
-export interface SlaReportRequestsPage {
-	items: SlaReportOldestRequest[];
-	page: number;
-	pageSize: number;
-	total: number;
-	totalPages: number;
-}
-
+// Formatos oferecidos na exportação: o backend gera o CSV e o XLSX é montado
+// no navegador a partir dele.
 export type SlaReportFileFormat = 'csv' | 'xlsx';
 
 export interface SlaReportResponse {
