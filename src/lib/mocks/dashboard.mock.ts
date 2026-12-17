@@ -1,41 +1,61 @@
 import type {
-	DashboardCategoryMetric,
+	DashboardApiResponse,
+	DashboardCategoryParetoMetric,
+	DashboardFlowPoint,
+	DashboardGranularity,
+	DashboardOperationalMetrics,
+	DashboardOverview,
 	DashboardPriorityMetric,
 	DashboardQuery,
-	DashboardResponse,
-	DashboardSituation,
+	DashboardServiceTimes,
+	DashboardSlaMetrics,
 	DashboardStatusMetric
 } from '$lib/types/dashboard';
+import { ApiError } from '$lib/types/result';
 
-interface MockDashboardRequest {
-	openedAt: string;
-	status: Omit<DashboardStatusMetric, 'count'>;
-	priority: DashboardPriorityMetric['label'];
-	category: Omit<DashboardCategoryMetric, 'count'>;
-	isOverdue: boolean;
-	isAssigned: boolean;
-}
+// Mock do contrato dashboard-indicators (frontend-first). Os dados são
+// fictícios e gerados de forma determinística a partir de uma semente; os
+// indicadores são calculados como o backend deve calcular.
 
+// Toggle manual do SLA no mock. O SLA está em desenvolvimento por outro time
+// e, até lá, o backend retorna `sla: null`.
+// - `true`: simula o SLA implementado (bloco SLA, atrasadas e janela de alerta).
+// - `false`: reproduz o backend atual ("SLA não configurado", valores `null`).
+// Altere aqui e recarregue a página com mocks ligados (`MOCKS_ENABLED`).
+const MOCK_IS_SLA_ENABLED = true;
+const MOCK_REQUEST_COUNT = 160;
+const MOCK_HISTORY_DAYS = 210;
+const MOCK_SEED = 20261129;
+
+const MINUTE_MS = 60_000;
+const HOUR_MS = 60 * MINUTE_MS;
+const DAY_MS = 24 * HOUR_MS;
+const SLA_ALERT_WINDOW_MS = 2 * DAY_MS;
+const INACTIVITY_THRESHOLD_MS = 5 * DAY_MS;
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+type MockStatus = Omit<DashboardStatusMetric, 'count'>;
+type PriorityLabel = DashboardPriorityMetric['label'];
+
+// Na ordem do fluxo (equivalente a `statuses.order_number`).
 const statuses = {
-	received: {
-		id: 1,
-		name: 'Solicitação enviada',
-		tone: 'info',
-		closesRequest: false
-	},
+	received: { id: 1, name: 'Solicitação enviada', tone: 'info', closesRequest: false },
 	triage: { id: 3, name: 'Em triagem', tone: 'info', closesRequest: false },
 	mapping: { id: 7, name: 'Em mapeamento', tone: 'info', closesRequest: false },
 	development: { id: 14, name: 'Em desenvolvimento', tone: 'info', closesRequest: false },
 	done: { id: 16, name: 'Concluído', tone: 'success', closesRequest: true },
 	cancelled: { id: 17, name: 'Cancelado', tone: 'neutral', closesRequest: true }
-} as const satisfies Record<string, Omit<DashboardStatusMetric, 'count'>>;
+} as const satisfies Record<string, MockStatus>;
 
-const categories = {
-	automation: { id: 1, name: 'Automação' },
-	improvement: { id: 2, name: 'Melhoria de processo' },
-	dashboard: { id: 4, name: 'Dashboard ou relatório' },
-	data: { id: 5, name: 'Análise de dados' }
-} as const satisfies Record<string, Omit<DashboardCategoryMetric, 'count'>>;
+const STATUS_ORDER: MockStatus[] = Object.values(statuses);
+const FLOW: MockStatus[] = [statuses.triage, statuses.mapping, statuses.development, statuses.done];
+
+const categories = [
+	{ id: 1, name: 'Automação' },
+	{ id: 2, name: 'Melhoria de processo' },
+	{ id: 4, name: 'Dashboard ou relatório' },
+	{ id: 5, name: 'Análise de dados' }
+] as const satisfies ReadonlyArray<{ id: number; name: string }>;
 
 const priorities = [
 	{ id: 1, label: 'Baixa' },
@@ -44,7 +64,9 @@ const priorities = [
 	{ id: 4, label: 'Crítica' }
 ] as const;
 
-const priorityIdByLabel: Record<DashboardPriorityMetric['label'], number | null> = {
+const PRIORITY_LABELS: PriorityLabel[] = ['Crítica', 'Alta', 'Média', 'Baixa', 'Não priorizada'];
+
+const priorityIdByLabel: Record<PriorityLabel, number | null> = {
 	Baixa: 1,
 	Média: 2,
 	Alta: 3,
@@ -52,131 +74,59 @@ const priorityIdByLabel: Record<DashboardPriorityMetric['label'], number | null>
 	'Não priorizada': null
 };
 
-const requests: MockDashboardRequest[] = [
-	{
-		openedAt: '2026-07-03',
-		status: statuses.done,
-		priority: 'Alta',
-		category: categories.automation,
-		isOverdue: false,
-		isAssigned: true
-	},
-	{
-		openedAt: '2026-07-15',
-		status: statuses.cancelled,
-		priority: 'Baixa',
-		category: categories.improvement,
-		isOverdue: false,
-		isAssigned: false
-	},
-	{
-		openedAt: '2026-07-28',
-		status: statuses.development,
-		priority: 'Crítica',
-		category: categories.data,
-		isOverdue: true,
-		isAssigned: true
-	},
-	{
-		openedAt: '2026-08-02',
-		status: statuses.mapping,
-		priority: 'Média',
-		category: categories.dashboard,
-		isOverdue: false,
-		isAssigned: true
-	},
-	{
-		openedAt: '2026-08-08',
-		status: statuses.triage,
-		priority: 'Não priorizada',
-		category: categories.automation,
-		isOverdue: true,
-		isAssigned: false
-	},
-	{
-		openedAt: '2026-08-17',
-		status: statuses.received,
-		priority: 'Não priorizada',
-		category: categories.improvement,
-		isOverdue: false,
-		isAssigned: false
-	},
-	{
-		openedAt: '2026-08-24',
-		status: statuses.development,
-		priority: 'Alta',
-		category: categories.automation,
-		isOverdue: false,
-		isAssigned: true
-	},
-	{
-		openedAt: '2026-09-01',
-		status: statuses.triage,
-		priority: 'Não priorizada',
-		category: categories.data,
-		isOverdue: false,
-		isAssigned: false
-	},
-	{
-		openedAt: '2026-09-05',
-		status: statuses.mapping,
-		priority: 'Alta',
-		category: categories.dashboard,
-		isOverdue: false,
-		isAssigned: true
-	},
-	{
-		openedAt: '2026-09-10',
-		status: statuses.received,
-		priority: 'Não priorizada',
-		category: categories.improvement,
-		isOverdue: false,
-		isAssigned: false
-	}
-];
+// Prazo de SLA por prioridade; solicitações não priorizadas não têm SLA aplicável.
+const SLA_BY_PRIORITY: Record<PriorityLabel, number | null> = {
+	Crítica: 7 * DAY_MS,
+	Alta: 15 * DAY_MS,
+	Média: 25 * DAY_MS,
+	Baixa: 40 * DAY_MS,
+	'Não priorizada': null
+};
 
-function increment<TKey>(map: Map<TKey, number>, key: TKey): void {
-	map.set(key, (map.get(key) ?? 0) + 1);
+// Matriz de filtros do contrato: quais filtros (além do período) restringem
+// cada área. Os cards de situação atual não recebem filtro algum.
+type MockFilterKey = 'situation' | 'status' | 'category' | 'priority';
+
+const FILTERS_BY_AREA = {
+	indicators: ['category', 'priority'],
+	priorityChart: ['situation', 'status', 'category'],
+	categoryPareto: ['situation', 'status', 'priority']
+} as const satisfies Record<string, readonly MockFilterKey[]>;
+
+interface MockStatusEntry {
+	status: MockStatus;
+	at: number;
 }
 
-function matchesSituation(request: MockDashboardRequest, situation?: DashboardSituation): boolean {
-	if (!situation) return true;
-	if (situation === 'open') return !request.status.closesRequest;
-	if (situation === 'closed') return request.status.closesRequest;
-	if (situation === 'overdue') return !request.status.closesRequest && request.isOverdue;
-	return !request.status.closesRequest && !request.isAssigned;
+interface MockDashboardRequest {
+	createdAt: number;
+	categoryId: number;
+	priority: PriorityLabel;
+	// Transições em ordem cronológica; a primeira é a criação.
+	statusHistory: MockStatusEntry[];
+	firstAssignedAt: number | null;
+	// Registro da triagem (primeira tratativa = primeira resposta).
+	firstResponseAt: number | null;
+	dueAt: number | null;
+	// Instantes de qualquer atualização registrada (status, atribuição, notas).
+	activityAt: number[];
 }
 
-export async function getDashboardMock(query: DashboardQuery): Promise<DashboardResponse> {
-	const filtered = requests.filter(
-		(request) =>
-			(!query.from || request.openedAt >= query.from) &&
-			(!query.to || request.openedAt <= query.to) &&
-			matchesSituation(request, query.situation) &&
-			(!query.statusId || String(request.status.id) === query.statusId) &&
-			(!query.categoryId || String(request.category.id) === query.categoryId) &&
-			(!query.priorityId ||
-				(query.priorityId === 'unassigned'
-					? priorityIdByLabel[request.priority] === null
-					: String(priorityIdByLabel[request.priority]) === query.priorityId))
-	);
+interface MockPeriod {
+	startAt: number;
+	endAt: number;
+}
 
-	const statusCounts = new Map<number, number>();
-	const priorityCounts = new Map<DashboardPriorityMetric['label'], number>();
-	const categoryCounts = new Map<number, number>();
-	const periodCounts = new Map<string, number>();
+const requests = createMockRequests(Date.now());
 
-	for (const request of filtered) {
-		increment(statusCounts, request.status.id);
-		increment(priorityCounts, request.priority);
-		increment(categoryCounts, request.category.id);
-		increment(periodCounts, request.openedAt.slice(0, 7));
-	}
+export async function getDashboardMock(query: DashboardQuery): Promise<DashboardApiResponse> {
+	const now = Date.now();
+	const period = resolvePeriod(query, now);
+	const granularity = resolveGranularity(period);
+	const pick = (area: keyof typeof FILTERS_BY_AREA) =>
+		requests.filter((request) => matchesFilters(request, query, FILTERS_BY_AREA[area], now));
 
-	const uniqueStatuses = new Map(requests.map((request) => [request.status.id, request.status]));
-	const uniqueCategories = new Map(
-		requests.map((request) => [request.category.id, request.category])
-	);
+	const indicatorRequests = pick('indicators');
 
 	return {
 		filters: {
@@ -193,32 +143,492 @@ export async function getDashboardMock(query: DashboardQuery): Promise<Dashboard
 						: null
 		},
 		filterOptions: {
-			statuses: [...uniqueStatuses.values()].map(({ id, name }) => ({ id, name })),
-			categories: [...uniqueCategories.values()].map(({ id, name }) => ({ id, name })),
+			statuses: STATUS_ORDER.map(({ id, name }) => ({ id, name })),
+			categories: [...categories],
 			priorities: [...priorities]
 		},
-		summary: {
-			total: filtered.length,
-			open: filtered.filter((request) => !request.status.closesRequest).length,
-			closed: filtered.filter((request) => request.status.closesRequest).length,
-			overdue: filtered.filter((request) => !request.status.closesRequest && request.isOverdue)
-				.length,
-			unassigned: filtered.filter((request) => !request.status.closesRequest && !request.isAssigned)
-				.length
+		summary: buildSummary(now),
+		period: {
+			startAt: new Date(period.startAt).toISOString(),
+			endAt: new Date(period.endAt).toISOString(),
+			granularity
 		},
-		byStatus: [...uniqueStatuses.values()]
-			.filter((status) => statusCounts.has(status.id))
-			.map((status) => ({ ...status, count: statusCounts.get(status.id) ?? 0 })),
-		byPriority: [...priorityCounts.entries()].map(([label, count]) => ({
-			id: priorityIdByLabel[label],
-			label,
-			count
-		})),
-		byCategory: [...uniqueCategories.values()]
-			.filter((category) => categoryCounts.has(category.id))
-			.map((category) => ({ ...category, count: categoryCounts.get(category.id) ?? 0 })),
-		openedOverTime: [...periodCounts.entries()]
-			.sort(([left], [right]) => left.localeCompare(right))
-			.map(([period, count]) => ({ period, count }))
+		settings: {
+			slaAlertWindowMs: MOCK_IS_SLA_ENABLED ? SLA_ALERT_WINDOW_MS : null,
+			inactivityThresholdMs: INACTIVITY_THRESHOLD_MS
+		},
+		overview: buildOverview(indicatorRequests, period),
+		sla: MOCK_IS_SLA_ENABLED ? buildSla(indicatorRequests, period) : null,
+		serviceTimes: buildServiceTimes(indicatorRequests, period),
+		operational: buildOperational(indicatorRequests, period),
+		strategic: {
+			inflowVsCompletion: buildInflowVsCompletion(indicatorRequests, period, granularity),
+			statusAtPeriodEnd: countByStatus(
+				indicatorRequests.filter((request) => request.createdAt <= period.endAt),
+				period.endAt
+			),
+			priorityCreated: countByPriority(
+				pick('priorityChart').filter((request) => isInPeriod(request.createdAt, period))
+			),
+			categoryPareto: buildCategoryPareto(
+				pick('categoryPareto').filter((request) => isInPeriod(request.createdAt, period))
+			)
+		}
 	};
+}
+
+// --- Período --------------------------------------------------------------
+
+function resolvePeriod(query: DashboardQuery, now: number): MockPeriod {
+	const from = query.from
+		? parseDate(query.from, 'T00:00:00.000Z', 'Data inicial inválida.')
+		: null;
+	const to = query.to ? parseDate(query.to, 'T23:59:59.999Z', 'Data final inválida.') : null;
+
+	if (from !== null && from > now) {
+		throw new ApiError(400, 'A data inicial não pode estar no futuro.');
+	}
+
+	const startAt = from ?? Math.min(...requests.map((request) => request.createdAt));
+	const endAt = to === null ? now : Math.min(to, now);
+
+	if (startAt > endAt) {
+		throw new ApiError(400, 'A data inicial deve ser anterior ou igual à data final.');
+	}
+
+	return { startAt, endAt };
+}
+
+function parseDate(value: string, time: string, message: string): number {
+	const parsed = DATE_PATTERN.test(value) ? Date.parse(`${value}${time}`) : Number.NaN;
+	if (Number.isNaN(parsed)) throw new ApiError(400, message);
+	return parsed;
+}
+
+function resolveGranularity({ startAt, endAt }: MockPeriod): DashboardGranularity {
+	const span = endAt - startAt;
+	if (span <= 31 * DAY_MS) return 'day';
+	if (span <= 180 * DAY_MS) return 'week';
+	return 'month';
+}
+
+function isInPeriod(instant: number | null, { startAt, endAt }: MockPeriod): boolean {
+	return instant !== null && instant >= startAt && instant <= endAt;
+}
+
+// --- Estado de uma solicitação em um instante ------------------------------
+
+function getStatusAt(request: MockDashboardRequest, instant: number): MockStatusEntry | null {
+	let current: MockStatusEntry | null = null;
+	for (const entry of request.statusHistory) {
+		if (entry.at > instant) break;
+		current = entry;
+	}
+	return current;
+}
+
+// Concluída = status de conclusão (cancelamento não conta, P1). A data é a da
+// última entrada no status, então uma reabertura desfaz a conclusão.
+function getCompletedAt(request: MockDashboardRequest, instant: number): number | null {
+	const entry = getStatusAt(request, instant);
+	return entry?.status.id === statuses.done.id ? entry.at : null;
+}
+
+// Existente e ainda não encerrada (nem concluída nem cancelada) no instante.
+function isPendingAt(request: MockDashboardRequest, instant: number): boolean {
+	const entry = getStatusAt(request, instant);
+	return entry !== null && !entry.status.closesRequest;
+}
+
+function isAssignedAt(request: MockDashboardRequest, instant: number): boolean {
+	return request.firstAssignedAt !== null && request.firstAssignedAt <= instant;
+}
+
+function getLastActivityAt(request: MockDashboardRequest, instant: number): number {
+	return Math.max(...request.activityAt.filter((at) => at <= instant));
+}
+
+function isOverdueAt(request: MockDashboardRequest, instant: number): boolean {
+	return isPendingAt(request, instant) && request.dueAt !== null && request.dueAt <= instant;
+}
+
+// --- Filtros ----------------------------------------------------------------
+
+// Situação e status são avaliados pelo estado atual da solicitação.
+function matchesFilters(
+	request: MockDashboardRequest,
+	query: DashboardQuery,
+	keys: readonly MockFilterKey[],
+	now: number
+): boolean {
+	return keys.every((key) => {
+		if (key === 'situation') return matchesSituation(request, query.situation, now);
+		if (key === 'status') {
+			return !query.statusId || String(getStatusAt(request, now)?.status.id) === query.statusId;
+		}
+		if (key === 'category') {
+			return !query.categoryId || String(request.categoryId) === query.categoryId;
+		}
+		if (!query.priorityId) return true;
+		return query.priorityId === 'unassigned'
+			? priorityIdByLabel[request.priority] === null
+			: String(priorityIdByLabel[request.priority]) === query.priorityId;
+	});
+}
+
+function matchesSituation(
+	request: MockDashboardRequest,
+	situation: DashboardQuery['situation'],
+	now: number
+): boolean {
+	if (!situation) return true;
+	if (situation === 'open') return isPendingAt(request, now);
+	if (situation === 'closed') return !isPendingAt(request, now);
+	if (situation === 'overdue') return MOCK_IS_SLA_ENABLED && isOverdueAt(request, now);
+	return isPendingAt(request, now) && !isAssignedAt(request, now);
+}
+
+// --- Cálculo dos blocos -----------------------------------------------------
+
+function buildSummary(now: number): DashboardApiResponse['summary'] {
+	const open = requests.filter((request) => isPendingAt(request, now));
+
+	return {
+		total: requests.length,
+		open: open.length,
+		closed: requests.length - open.length,
+		overdue: MOCK_IS_SLA_ENABLED
+			? requests.filter((request) => isOverdueAt(request, now)).length
+			: null,
+		unassigned: open.filter((request) => !isAssignedAt(request, now)).length
+	};
+}
+
+function buildOverview(items: MockDashboardRequest[], period: MockPeriod): DashboardOverview {
+	return {
+		created: items.filter((request) => isInPeriod(request.createdAt, period)).length,
+		completed: items.filter((request) => isInPeriod(getCompletedAt(request, period.endAt), period))
+			.length,
+		overdue: MOCK_IS_SLA_ENABLED
+			? items.filter((request) => isOverdueAt(request, period.endAt)).length
+			: null
+	};
+}
+
+// Concluídas no período, com a data de conclusão já resolvida.
+function listCompletedInPeriod(items: MockDashboardRequest[], period: MockPeriod) {
+	return items.flatMap((request) => {
+		const completedAt = getCompletedAt(request, period.endAt);
+		return completedAt !== null && isInPeriod(completedAt, period)
+			? [{ request, completedAt }]
+			: [];
+	});
+}
+
+function buildSla(items: MockDashboardRequest[], period: MockPeriod): DashboardSlaMetrics {
+	const completed = listCompletedInPeriod(items, period);
+	const withSla = completed.filter(({ request }) => request.dueAt !== null);
+	const onTime = withSla.filter(({ request, completedAt }) => completedAt <= (request.dueAt ?? 0));
+	const alertLimit = period.endAt + SLA_ALERT_WINDOW_MS;
+
+	return {
+		completedWithSla: withSla.length,
+		completedOnTime: onTime.length,
+		complianceRate: toRate(onTime.length, withSla.length),
+		completedLate: withSla.length - onTime.length,
+		atRisk: items.filter(
+			(request) =>
+				isPendingAt(request, period.endAt) &&
+				request.dueAt !== null &&
+				request.dueAt > period.endAt &&
+				request.dueAt <= alertLimit
+		).length
+	};
+}
+
+function buildServiceTimes(
+	items: MockDashboardRequest[],
+	period: MockPeriod
+): DashboardServiceTimes {
+	const completed = listCompletedInPeriod(items, period);
+
+	return {
+		averageHandlingMs: toAverage(
+			completed
+				.filter(({ request }) => request.firstAssignedAt !== null)
+				.map(({ request, completedAt }) => completedAt - (request.firstAssignedAt ?? 0))
+		),
+		averageFirstResponseMs: toAverage(
+			items
+				.filter((request) => isInPeriod(request.firstResponseAt, period))
+				.map((request) => (request.firstResponseAt ?? 0) - request.createdAt)
+		),
+		averageResolutionMs: toAverage(
+			completed.map(({ request, completedAt }) => completedAt - request.createdAt)
+		)
+	};
+}
+
+function buildOperational(
+	items: MockDashboardRequest[],
+	period: MockPeriod
+): DashboardOperationalMetrics {
+	const pending = items.filter((request) => isPendingAt(request, period.endAt));
+	const backlogAtStart = items.filter(
+		(request) => request.createdAt < period.startAt && isPendingAt(request, period.startAt)
+	).length;
+	const { created, completed } = buildOverview(items, period);
+	const staleLimit = period.endAt - INACTIVITY_THRESHOLD_MS;
+
+	return {
+		backlog: pending.length,
+		backlogAtStart,
+		resolutionRate: toRate(completed, backlogAtStart + created),
+		unassigned: pending.filter((request) => !isAssignedAt(request, period.endAt)).length,
+		stale: pending.filter((request) => getLastActivityAt(request, period.endAt) < staleLimit).length
+	};
+}
+
+function buildInflowVsCompletion(
+	items: MockDashboardRequest[],
+	period: MockPeriod,
+	granularity: DashboardGranularity
+): DashboardFlowPoint[] {
+	const points = new Map<string, DashboardFlowPoint>(
+		listBuckets(period, granularity).map((key) => [key, { period: key, created: 0, completed: 0 }])
+	);
+
+	for (const request of items) {
+		if (isInPeriod(request.createdAt, period)) {
+			const point = points.get(toBucketKey(request.createdAt, granularity));
+			if (point) point.created += 1;
+		}
+
+		const completedAt = getCompletedAt(request, period.endAt);
+		if (completedAt !== null && isInPeriod(completedAt, period)) {
+			const point = points.get(toBucketKey(completedAt, granularity));
+			if (point) point.completed += 1;
+		}
+	}
+
+	return [...points.values()];
+}
+
+function buildCategoryPareto(items: MockDashboardRequest[]): DashboardCategoryParetoMetric[] {
+	const ranked = countByCategory(items).sort(
+		(left, right) => right.count - left.count || left.name.localeCompare(right.name)
+	);
+
+	let accumulated = 0;
+	return ranked.map((category) => {
+		accumulated += category.count;
+		return {
+			...category,
+			share: roundRate(category.count / items.length),
+			cumulativeShare: roundRate(accumulated / items.length)
+		};
+	});
+}
+
+function countByStatus(items: MockDashboardRequest[], instant: number): DashboardStatusMetric[] {
+	const counts = new Map<number, number>();
+	for (const request of items) {
+		const entry = getStatusAt(request, instant);
+		if (entry) increment(counts, entry.status.id);
+	}
+
+	return STATUS_ORDER.filter((status) => counts.has(status.id)).map((status) => ({
+		...status,
+		count: counts.get(status.id) ?? 0
+	}));
+}
+
+function countByPriority(items: MockDashboardRequest[]): DashboardPriorityMetric[] {
+	const counts = new Map<PriorityLabel, number>();
+	for (const request of items) increment(counts, request.priority);
+
+	return PRIORITY_LABELS.filter((label) => counts.has(label)).map((label) => ({
+		id: priorityIdByLabel[label],
+		label,
+		count: counts.get(label) ?? 0
+	}));
+}
+
+type MockCategoryCount = Omit<DashboardCategoryParetoMetric, 'share' | 'cumulativeShare'>;
+
+function countByCategory(items: MockDashboardRequest[]): MockCategoryCount[] {
+	const counts = new Map<number, number>();
+	for (const request of items) increment(counts, request.categoryId);
+
+	return categories
+		.filter((category) => counts.has(category.id))
+		.map((category) => ({ ...category, count: counts.get(category.id) ?? 0 }));
+}
+
+// --- Agrupamento temporal (UTC) ---------------------------------------------
+
+function toBucketKey(instant: number, granularity: DashboardGranularity): string {
+	const iso = new Date(getBucketStart(instant, granularity)).toISOString();
+	return granularity === 'month' ? iso.slice(0, 7) : iso.slice(0, 10);
+}
+
+// Início do dia, da semana ISO (segunda-feira) ou do mês, em UTC.
+function getBucketStart(instant: number, granularity: DashboardGranularity): number {
+	const date = new Date(instant);
+	const year = date.getUTCFullYear();
+	const month = date.getUTCMonth();
+	const day = date.getUTCDate();
+
+	if (granularity === 'month') return Date.UTC(year, month, 1);
+	if (granularity === 'week') return Date.UTC(year, month, day - ((date.getUTCDay() + 6) % 7));
+	return Date.UTC(year, month, day);
+}
+
+function listBuckets(period: MockPeriod, granularity: DashboardGranularity): string[] {
+	const keys: string[] = [];
+	let cursor = getBucketStart(period.startAt, granularity);
+
+	while (cursor <= period.endAt) {
+		keys.push(toBucketKey(cursor, granularity));
+		const date = new Date(cursor);
+		cursor =
+			granularity === 'month'
+				? Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1)
+				: cursor + (granularity === 'week' ? 7 : 1) * DAY_MS;
+	}
+
+	return keys;
+}
+
+// --- Utilitários numéricos ---------------------------------------------------
+
+function toRate(numerator: number, denominator: number): number | null {
+	return denominator === 0 ? null : roundRate(Math.min(numerator / denominator, 1));
+}
+
+function roundRate(value: number): number {
+	return Math.round(value * 10_000) / 10_000;
+}
+
+function toAverage(values: number[]): number | null {
+	if (values.length === 0) return null;
+	return Math.round(values.reduce((total, value) => total + value, 0) / values.length);
+}
+
+function increment<TKey>(map: Map<TKey, number>, key: TKey): void {
+	map.set(key, (map.get(key) ?? 0) + 1);
+}
+
+// --- Geração dos dados fictícios ---------------------------------------------
+
+function createMockRequests(now: number): MockDashboardRequest[] {
+	const random = createRandom(MOCK_SEED);
+	return Array.from({ length: MOCK_REQUEST_COUNT }, () => createMockRequest(random, now));
+}
+
+function createMockRequest(random: () => number, now: number): MockDashboardRequest {
+	const createdAt = roundToMinute(now - random() * MOCK_HISTORY_DAYS * DAY_MS);
+	const priority = pickOne(random, PRIORITY_LABELS);
+	const statusHistory = createStatusHistory(random, createdAt, now);
+	const triageIndex = statusHistory.findIndex((entry) => entry.status.id === statuses.triage.id);
+	const triage = statusHistory[triageIndex];
+	// A triagem é registrada ao sair de "Em triagem" (status de saída).
+	const triageExit = triageIndex >= 0 ? statusHistory[triageIndex + 1] : undefined;
+	const firstAssignedAt =
+		triage && (triageExit || random() > 0.35)
+			? triage.at + roundToMinute(random() * HOUR_MS * 6)
+			: null;
+	const firstResponseAt = triageExit?.at ?? null;
+	const slaDuration = SLA_BY_PRIORITY[priority];
+
+	const activityAt = [
+		...statusHistory.map((entry) => entry.at),
+		firstAssignedAt,
+		firstResponseAt
+	].filter((at): at is number => at !== null && at <= now);
+	// Notas e edições após a última transição: algumas solicitações seguem
+	// sendo atualizadas, outras ficam paradas (indicador "sem atualização").
+	const lastTransition = Math.max(...activityAt);
+	const extraUpdates = Math.floor(random() * 3);
+	for (let index = 0; index < extraUpdates; index += 1) {
+		const updatedAt = roundToMinute(lastTransition + random() * 10 * DAY_MS);
+		if (updatedAt <= now) activityAt.push(updatedAt);
+	}
+	activityAt.sort((left, right) => left - right);
+
+	return {
+		createdAt,
+		categoryId: pickWeighted(random, categories, [5, 3, 1, 2]).id,
+		priority,
+		statusHistory,
+		firstAssignedAt: firstAssignedAt !== null && firstAssignedAt <= now ? firstAssignedAt : null,
+		firstResponseAt: firstResponseAt !== null && firstResponseAt <= now ? firstResponseAt : null,
+		dueAt: MOCK_IS_SLA_ENABLED && slaDuration !== null ? createdAt + slaDuration : null,
+		activityAt
+	};
+}
+
+// Percorre o fluxo com intervalos aleatórios até o instante atual; algumas
+// param no meio do fluxo, outras são canceladas e algumas concluídas são
+// reabertas.
+function createStatusHistory(
+	random: () => number,
+	createdAt: number,
+	now: number
+): MockStatusEntry[] {
+	const history: MockStatusEntry[] = [{ status: statuses.received, at: createdAt }];
+	let at = createdAt;
+
+	for (const status of FLOW) {
+		at += roundToMinute((0.3 + random() * 8) * DAY_MS);
+		// Algumas solicitações param em uma etapa (backlog e "sem atualização").
+		if (at > now || random() < 0.08) return history;
+
+		if (random() < 0.03) {
+			history.push({ status: statuses.cancelled, at });
+			return history;
+		}
+
+		history.push({ status, at });
+	}
+
+	const reopenedAt = at + DAY_MS;
+	if (random() < 0.08 && reopenedAt <= now) {
+		history.push({ status: statuses.development, at: reopenedAt });
+		const completedAgainAt = reopenedAt + 2 * DAY_MS;
+		if (completedAgainAt <= now) history.push({ status: statuses.done, at: completedAgainAt });
+	}
+
+	return history;
+}
+
+// Gerador congruente linear: mesma semente, mesmos dados a cada carga.
+function createRandom(seed: number): () => number {
+	let state = seed;
+	return () => {
+		state = (state * 1_664_525 + 1_013_904_223) % 4_294_967_296;
+		return state / 4_294_967_296;
+	};
+}
+
+function pickOne<TItem>(random: () => number, items: readonly TItem[]): TItem {
+	return items[Math.floor(random() * items.length)];
+}
+
+function pickWeighted<TItem>(
+	random: () => number,
+	items: readonly TItem[],
+	weights: number[]
+): TItem {
+	const total = weights.reduce((sum, weight) => sum + weight, 0);
+	let threshold = random() * total;
+	for (const [index, item] of items.entries()) {
+		threshold -= weights[index] ?? 0;
+		if (threshold < 0) return item;
+	}
+	return items[items.length - 1];
+}
+
+function roundToMinute(milliseconds: number): number {
+	return Math.round(milliseconds / MINUTE_MS) * MINUTE_MS;
 }
