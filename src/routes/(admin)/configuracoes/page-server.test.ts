@@ -87,6 +87,7 @@ describe('configurações — leitura da detecção de duplicidade', () => {
 
 	it('carrega a seção para quem tem a chave de leitura', async () => {
 		const result = await invoke();
+		expect(result).toMatchObject({ isAdministrator: true });
 
 		expect(mocks.hasAny).toHaveBeenCalledWith(
 			['portal_setting:read', 'portal_setting:manage'],
@@ -108,9 +109,41 @@ describe('configurações — leitura da detecção de duplicidade', () => {
 
 		expect(mocks.loadDuplicateDetectionStrict).not.toHaveBeenCalled();
 		expect(result).toMatchObject({
+			isAdministrator: true,
 			duplicateDetection: null,
 			duplicateDetectionLoadError: null
 		});
+	});
+
+	it('marca perfis personalizados com permissão de configuração como não Administrador', async () => {
+		mocks.hasAny.mockReturnValue(true);
+		const result = await load({
+			locals: {
+				user: {
+					...USER,
+					profile: { id: 'custom-1', name: 'Administrador', isRoot: false }
+				}
+			},
+			url: new URL('http://localhost/configuracoes'),
+			fetch: vi.fn()
+		} as unknown as Parameters<typeof load>[0]);
+
+		expect(result).toMatchObject({ isAdministrator: false });
+	});
+
+	it('não marca o Visualizador como Administrador, mesmo com permissão de configuração', async () => {
+		const result = await load({
+			locals: {
+				user: {
+					...USER,
+					profile: { id: '4', name: 'Visualizador', isRoot: false }
+				}
+			},
+			url: new URL('http://localhost/configuracoes'),
+			fetch: vi.fn()
+		} as unknown as Parameters<typeof load>[0]);
+
+		expect(result).toMatchObject({ isAdministrator: false });
 	});
 
 	it('propaga a falha da seção sem derrubar a configuração pública', async () => {

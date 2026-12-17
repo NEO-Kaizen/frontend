@@ -132,7 +132,7 @@
 		width: 100%;
 		max-width: var(--largura-maxima-conteudo);
 		margin: 0 auto;
-		padding: 0px var(--spacing-lg);
+		padding: var(--spacing-lg);
 		display: flex;
 		flex-direction: column;
 		gap: var(--spacing-lg);

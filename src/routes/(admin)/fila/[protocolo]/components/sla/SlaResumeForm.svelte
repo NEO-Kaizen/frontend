@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import Button from '$lib/components/Button.svelte';
-	import Modal from '$lib/components/Modal.svelte';
 	import Textarea from '$lib/components/Textarea.svelte';
 	import { buildSlaResumePayload, validateSlaResumeNote } from '$lib/services/sla.service';
 	import { SLA_RESUME_NOTE_MAX_LENGTH, type ResumeSlaPayload } from '$lib/types/sla';
@@ -9,19 +8,19 @@
 	interface Props {
 		busy?: boolean;
 		serverError?: string | null;
-		onclose: () => void;
+		onCancel: () => void;
 		onSubmit: (payload: ResumeSlaPayload) => void;
 	}
 
-	let { busy = false, serverError = null, onclose, onSubmit }: Props = $props();
+	let { busy = false, serverError = null, onCancel, onSubmit }: Props = $props();
 
 	let note = $state('');
 	let noteError = $state<string | null>(null);
 	let formRoot = $state<HTMLElement | null>(null);
 
-	function handleClose(): void {
+	function handleCancel(): void {
 		if (busy) return;
-		onclose();
+		onCancel();
 	}
 
 	function handleSubmit(event: SubmitEvent): void {
@@ -39,34 +38,32 @@
 	});
 </script>
 
-<Modal title="Retomar SLA" {onclose}>
-	<form class="sla-resume-form" bind:this={formRoot} onsubmit={handleSubmit}>
-		<p class="form-description">
-			Confirme que a dependência que justificava a pausa foi resolvida. O status da solicitação não
-			será alterado.
-		</p>
+<form class="sla-resume-form" bind:this={formRoot} onsubmit={handleSubmit}>
+	<p class="form-description">
+		Confirme que a dependência que justificava a pausa foi resolvida. O status da solicitação não
+		será alterado.
+	</p>
 
-		<Textarea
-			label="Nota de retomada (opcional)"
-			placeholder="Registre como a dependência foi resolvida"
-			bind:value={note}
-			maxlength={SLA_RESUME_NOTE_MAX_LENGTH}
-			rows={4}
-			disabled={busy}
-			error={noteError ?? ''}
-			oninput={() => (noteError = null)}
-		/>
+	<Textarea
+		label="Nota de retomada (opcional)"
+		placeholder="Registre como a dependência foi resolvida"
+		bind:value={note}
+		maxlength={SLA_RESUME_NOTE_MAX_LENGTH}
+		rows={4}
+		disabled={busy}
+		error={noteError ?? ''}
+		oninput={() => (noteError = null)}
+	/>
 
-		{#if serverError}
-			<p class="submit-error" role="alert">{serverError}</p>
-		{/if}
+	{#if serverError}
+		<p class="submit-error" role="alert">{serverError}</p>
+	{/if}
 
-		<div class="actions">
-			<Button variant="outline-neutral" disabled={busy} onclick={handleClose}>Cancelar</Button>
-			<Button type="submit" variant="primary" loading={busy}>Confirmar retomada</Button>
-		</div>
-	</form>
-</Modal>
+	<div class="actions">
+		<Button variant="outline-neutral" disabled={busy} onclick={handleCancel}>Cancelar</Button>
+		<Button type="submit" variant="primary" loading={busy}>Confirmar retomada</Button>
+	</div>
+</form>
 
 <style>
 	.sla-resume-form {

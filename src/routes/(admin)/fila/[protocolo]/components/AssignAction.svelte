@@ -10,6 +10,7 @@
 	import type { Analyst } from '$lib/types/user';
 	import { listAnalysts, assignAnalyst } from '$lib/services/assignment.service';
 	import type { InternalRequestDetail } from '$lib/types/request';
+	import { MAX_SEARCH_LENGTH } from '$lib/utils/queue-filters';
 
 	interface Props {
 		protocol: string;
@@ -229,6 +230,7 @@
 				<Input
 					icon="search"
 					placeholder="Pesquisar Analista"
+					maxlength={MAX_SEARCH_LENGTH}
 					bind:value={searchText}
 					aria-label="Pesquisar por nome ou especialidade"
 				/>

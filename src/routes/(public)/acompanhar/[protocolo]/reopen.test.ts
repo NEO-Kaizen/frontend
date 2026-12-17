@@ -403,6 +403,16 @@ describe('RF27 — validação de horários e anexos na edição', () => {
 });
 
 describe('RF02 — acompanhamento e operação de reabertura', () => {
+	it('F00: envolve o acompanhamento carregado no contêiner com padding da página', async () => {
+		render(Page, { props: { data: data(), params: { protocolo: data().protocol }, form: null } });
+		const heading = await screen.findByRole('heading', { name: `Demanda ${A}` });
+
+		expect(heading.closest('.tracking-page')?.parentElement).toHaveClass(
+			'content-container',
+			'tracking-container'
+		);
+	});
+
 	it('remove anexo da solicitação e encaminha substituto ao salvar', async () => {
 		const existingAttachment = {
 			id: 'existing-attachment',

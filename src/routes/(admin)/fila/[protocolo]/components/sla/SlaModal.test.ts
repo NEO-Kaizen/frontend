@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SessionUser } from '$lib/types/auth';
 import type { Permission } from '$lib/types/permission';
 import type { SlaPauseStateResponse } from '$lib/types/sla';
-import SlaPanel from './SlaPanel.svelte';
+import SlaModal from './SlaModal.svelte';
 
 const mocks = vi.hoisted(() => ({
 	page: {
@@ -85,12 +85,13 @@ const PAUSED: SlaPauseStateResponse = {
 	}
 };
 
-type PanelProps = {
+type ModalProps = {
 	protocol: string;
 	assigneeId: string | null;
 	mappingAssigneeId: string | null;
 	isTerminal: boolean;
 	refreshKey?: number;
+	onclose: () => void;
 };
 
 function makeUser(permissions: Permission[]): SessionUser {
@@ -106,50 +107,67 @@ function makeUser(permissions: Permission[]): SessionUser {
 	};
 }
 
-function renderPanel(overrides: Partial<PanelProps> = {}) {
-	return render(SlaPanel, {
+function renderModal(overrides: Partial<ModalProps> = {}) {
+	return render(SlaModal, {
 		props: {
 			protocol: PROTOCOL,
 			assigneeId: '1',
 			mappingAssigneeId: null,
 			isTerminal: false,
 			refreshKey: 0,
+			onclose: vi.fn(),
 			...overrides
 		}
 	});
 }
 
-async function openPauseModal(): Promise<HTMLElement> {
+async function openPauseForm(): Promise<HTMLElement> {
 	await fireEvent.click(await screen.findByRole('button', { name: 'Pausar SLA' }));
 	return screen.findByRole('dialog');
 }
 
-describe('SlaPanel', () => {
+describe('SlaModal', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
 		mocks.page.data.user = makeUser([{ key: 'request:sla_pause', custody: 'assigned' }]);
 	});
 
-	it.each([403, 404])('oculta o painel quando o backend responde %s', async (status) => {
-		mocks.getSlaState.mockResolvedValue({
-			ok: false,
-			error: { status, message: 'Sem acesso ao SLA.' }
-		});
+	it('fecha o modal pelo botão Fechar', async () => {
+		const onclose = vi.fn();
+		mocks.getSlaState.mockResolvedValue({ ok: true, data: NOT_PAUSED });
 
-		renderPanel();
+		renderModal({ onclose });
+		await screen.findByRole('button', { name: 'Pausar SLA' });
 
-		await waitFor(() => {
-			expect(screen.queryByRole('heading', { name: 'Prazo de SLA' })).not.toBeInTheDocument();
-		});
+		await fireEvent.click(screen.getByRole('button', { name: 'Fechar' }));
+
+		expect(onclose).toHaveBeenCalledOnce();
 	});
+
+	it.each([403, 404])(
+		'mantém o modal aberto e mostra o erro quando o backend responde %s',
+		async (status) => {
+			mocks.getSlaState.mockResolvedValue({
+				ok: false,
+				error: { status, message: 'Sem acesso ao SLA.' }
+			});
+
+			renderModal();
+
+			expect(
+				await screen.findByRole('heading', { name: 'Prazo de Atendimento' })
+			).toBeInTheDocument();
+			expect(await screen.findByText('Sem acesso ao SLA.')).toBeInTheDocument();
+		}
+	);
 
 	it('não exibe ações quando o usuário está fora da custódia', async () => {
 		mocks.page.data.user = makeUser([{ key: 'request:sla_pause', custody: 'assigned' }]);
 		mocks.getSlaState.mockResolvedValue({ ok: true, data: NOT_PAUSED });
 
-		renderPanel({ assigneeId: '2' });
+		renderModal({ assigneeId: '2' });
 
-		await screen.findByRole('heading', { name: 'Prazo de SLA' });
+		await screen.findByRole('heading', { name: 'Prazo de Atendimento' });
 		expect(screen.queryByRole('button', { name: 'Pausar SLA' })).not.toBeInTheDocument();
 		expect(screen.queryByRole('button', { name: 'Retomar SLA' })).not.toBeInTheDocument();
 	});
@@ -159,7 +177,7 @@ describe('SlaPanel', () => {
 			.mockResolvedValueOnce({ ok: true, data: NOT_PAUSED })
 			.mockResolvedValueOnce({ ok: true, data: PAUSED });
 
-		const { rerender } = renderPanel();
+		const { rerender } = renderModal();
 		await screen.findByRole('button', { name: 'Pausar SLA' });
 
 		await rerender({ refreshKey: 1 });
@@ -171,18 +189,49 @@ describe('SlaPanel', () => {
 	it('oculta ações quando o Status é terminal', async () => {
 		mocks.getSlaState.mockResolvedValue({ ok: true, data: NOT_PAUSED });
 
-		renderPanel({ isTerminal: true });
+		renderModal({ isTerminal: true });
 
 		await screen.findByText(/Solicitação encerrada/);
 		expect(screen.queryByRole('button', { name: 'Pausar SLA' })).not.toBeInTheDocument();
+	});
+
+	it('volta ao estado sem fechar o modal ao cancelar a pausa', async () => {
+		const onclose = vi.fn();
+		mocks.getSlaState.mockResolvedValue({ ok: true, data: NOT_PAUSED });
+
+		renderModal({ onclose });
+		const dialog = await openPauseForm();
+
+		await fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
+
+		expect(
+			await screen.findByRole('heading', { name: 'Prazo de Atendimento' })
+		).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: 'Pausar SLA' })).toBeInTheDocument();
+		expect(onclose).not.toHaveBeenCalled();
+	});
+
+	it('volta ao estado sem fechar o modal ao pressionar Escape no formulário de pausa', async () => {
+		const onclose = vi.fn();
+		mocks.getSlaState.mockResolvedValue({ ok: true, data: NOT_PAUSED });
+
+		renderModal({ onclose });
+		await openPauseForm();
+
+		await fireEvent.keyDown(window, { key: 'Escape' });
+
+		expect(
+			await screen.findByRole('heading', { name: 'Prazo de Atendimento' })
+		).toBeInTheDocument();
+		expect(onclose).not.toHaveBeenCalled();
 	});
 
 	it('pausa com fornecedor, normaliza o payload e atualiza o estado', async () => {
 		mocks.getSlaState.mockResolvedValue({ ok: true, data: NOT_PAUSED });
 		mocks.pauseSla.mockResolvedValue({ ok: true, data: PAUSED });
 
-		renderPanel();
-		const dialog = await openPauseModal();
+		renderModal();
+		const dialog = await openPauseForm();
 
 		await fireEvent.change(within(dialog).getByLabelText('Motivo da pausa'), {
 			target: { value: 'third_party' }
@@ -212,6 +261,7 @@ describe('SlaPanel', () => {
 		});
 
 		await screen.findByRole('button', { name: 'Retomar SLA' });
+		expect(screen.getByRole('heading', { name: 'Prazo de Atendimento' })).toBeInTheDocument();
 		expect(screen.getByText('45 min')).toBeInTheDocument();
 		expect(mocks.toastAdd).toHaveBeenCalledWith('SLA pausado com sucesso.', 'success');
 	});
@@ -219,8 +269,8 @@ describe('SlaPanel', () => {
 	it('exige fornecedor no motivo terceiro antes de chamar a API', async () => {
 		mocks.getSlaState.mockResolvedValue({ ok: true, data: NOT_PAUSED });
 
-		renderPanel();
-		const dialog = await openPauseModal();
+		renderModal();
+		const dialog = await openPauseForm();
 
 		await fireEvent.change(within(dialog).getByLabelText('Motivo da pausa'), {
 			target: { value: 'third_party' }
@@ -239,7 +289,7 @@ describe('SlaPanel', () => {
 		expect(mocks.pauseSla).not.toHaveBeenCalled();
 	});
 
-	it('recarrega o SLA e fecha o modal em sla_already_paused', async () => {
+	it('volta ao estado e recarrega o SLA em sla_already_paused', async () => {
 		mocks.getSlaState
 			.mockResolvedValueOnce({ ok: true, data: NOT_PAUSED })
 			.mockResolvedValueOnce({ ok: true, data: PAUSED });
@@ -253,8 +303,8 @@ describe('SlaPanel', () => {
 			}
 		});
 
-		renderPanel();
-		const dialog = await openPauseModal();
+		renderModal();
+		const dialog = await openPauseForm();
 
 		await fireEvent.change(within(dialog).getByLabelText('Motivo da pausa'), {
 			target: { value: 'requester' }
@@ -268,9 +318,38 @@ describe('SlaPanel', () => {
 		await fireEvent.click(within(dialog).getByRole('button', { name: 'Confirmar pausa' }));
 
 		await screen.findByRole('button', { name: 'Retomar SLA' });
+		expect(screen.getByRole('heading', { name: 'Prazo de Atendimento' })).toBeInTheDocument();
 		await waitFor(() => expect(mocks.getSlaState).toHaveBeenCalledTimes(2));
 		expect(mocks.toastAdd).toHaveBeenCalledWith(
 			'O SLA desta solicitação já está pausado.',
+			'error'
+		);
+	});
+
+	it('volta ao estado e recarrega o SLA em sla_not_paused ao retomar', async () => {
+		mocks.getSlaState
+			.mockResolvedValueOnce({ ok: true, data: PAUSED })
+			.mockResolvedValueOnce({ ok: true, data: NOT_PAUSED });
+		mocks.resumeSla.mockResolvedValue({
+			ok: false,
+			error: {
+				status: 409,
+				code: 'sla_not_paused',
+				retryable: false,
+				message: 'O SLA desta solicitação não está pausado.'
+			}
+		});
+
+		renderModal();
+		await fireEvent.click(await screen.findByRole('button', { name: 'Retomar SLA' }));
+		const dialog = await screen.findByRole('dialog');
+		await fireEvent.click(within(dialog).getByRole('button', { name: 'Confirmar retomada' }));
+
+		await screen.findByRole('button', { name: 'Pausar SLA' });
+		expect(screen.getByRole('heading', { name: 'Prazo de Atendimento' })).toBeInTheDocument();
+		await waitFor(() => expect(mocks.getSlaState).toHaveBeenCalledTimes(2));
+		expect(mocks.toastAdd).toHaveBeenCalledWith(
+			'O SLA desta solicitação não está pausado.',
 			'error'
 		);
 	});
@@ -279,7 +358,7 @@ describe('SlaPanel', () => {
 		mocks.getSlaState.mockResolvedValue({ ok: true, data: PAUSED });
 		mocks.resumeSla.mockResolvedValue({ ok: true, data: NOT_PAUSED });
 
-		renderPanel();
+		renderModal();
 		await fireEvent.click(await screen.findByRole('button', { name: 'Retomar SLA' }));
 		const dialog = await screen.findByRole('dialog');
 

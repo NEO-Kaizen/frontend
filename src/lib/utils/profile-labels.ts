@@ -23,6 +23,16 @@ export const UNNAMED_PROFILE_LABEL = 'Perfil sem nome';
 
 const LEGACY_ROOT_PROFILE_NAMES = new Set([LEGACY_ROOT_PROFILE_LABEL.toLocaleLowerCase('pt-BR')]);
 
+// ID do Perfil Administrador no ambiente atual. O backend não garante que este
+// número seja estável entre instalações; perfis customizados não são incluídos.
+export const ADMINISTRATOR_PROFILE_ID = '3';
+
+export function isAdministratorProfile(
+	profile: { id: string; name?: string } | null | undefined
+): boolean {
+	return profile?.id === ADMINISTRATOR_PROFILE_ID;
+}
+
 /**
  * Resolve o nome de exibição de um perfil. A identificação do perfil de
  * sistema continua vindo de `isRoot`; nomes legados são apenas normalizados

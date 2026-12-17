@@ -67,4 +67,62 @@ describe('apiFetch session expiration', () => {
 		expect(events.isSessionExpired()).toBe(false);
 		unsubscribe();
 	});
+
+	it('preserva code e fields do envelope plano (RF29: 422)', async () => {
+		const { apiFetch } = await import('./client');
+		vi.stubGlobal(
+			'fetch',
+			vi.fn().mockImplementation(() =>
+				Promise.resolve(
+					new Response(
+						JSON.stringify({
+							status: 'error',
+							statusCode: 422,
+							code: 'validation_error',
+							message: 'Validação falhou',
+							fields: {
+								exitStatus: 'Solicitação não aderente ao escopo não pode ter saída Elegível.'
+							}
+						}),
+						{ status: 422, headers: { 'content-type': 'application/json' } }
+					)
+				)
+			)
+		);
+
+		await expect(apiFetch('/teste')).rejects.toMatchObject({
+			status: 422,
+			code: 'validation_error',
+			message: 'Validação falhou',
+			fields: {
+				exitStatus: 'Solicitação não aderente ao escopo não pode ter saída Elegível.'
+			}
+		});
+	});
+
+	it('preserva o code do 409 request_triage_conflict (RF29)', async () => {
+		const { apiFetch } = await import('./client');
+		vi.stubGlobal(
+			'fetch',
+			vi.fn().mockImplementation(() =>
+				Promise.resolve(
+					new Response(
+						JSON.stringify({
+							status: 'error',
+							statusCode: 409,
+							code: 'request_triage_conflict',
+							message: 'Conclua a priorização antes de finalizar a triagem.'
+						}),
+						{ status: 409, headers: { 'content-type': 'application/json' } }
+					)
+				)
+			)
+		);
+
+		await expect(apiFetch('/teste')).rejects.toMatchObject({
+			status: 409,
+			code: 'request_triage_conflict',
+			message: 'Conclua a priorização antes de finalizar a triagem.'
+		});
+	});
 });
