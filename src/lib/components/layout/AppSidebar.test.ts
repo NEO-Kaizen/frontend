@@ -230,7 +230,7 @@ describe('AppSidebar — navegação por permissões', () => {
 		for (const name of [
 			'Acompanhamento',
 			'Fila Centralizada',
-			'Dashboard',
+			'Painel Gerencial',
 			'Histórico de Logs',
 			'Gerenciar Usuários',
 			'Configurações'
