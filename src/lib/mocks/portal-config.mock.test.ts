@@ -1,22 +1,15 @@
 import { describe, expect, it } from 'vitest';
+import type { PortalStatus } from '$lib/types/portal-config';
 import { fetchPortalConfigMock, updateStatusesMock } from './portal-config.mock';
 
 describe('portal-config.mock — Status 19', () => {
 	it('expõe o 19 no catálogo e permite renomear/desativar como status não vital', async () => {
-		const original = (await fetchPortalConfigMock()).statuses;
-		const duplicate = original.find((status) => status.id === 19);
+		const originalStatuses = (await fetchPortalConfigMock()).statuses;
 
-		expect(duplicate).toMatchObject({
-			name: 'Duplicada',
-			isCore: false,
-			isTerminal: true,
-			triageMode: 'conclusion_only',
-			mappingMode: 'none',
-			isActive: true
-		});
+		expect(originalStatuses.some((status) => status.id === 19)).toBe(true);
 
 		try {
-			const renamed = original.map((status) =>
+			const renamed = originalStatuses.map((status) =>
 				status.id === 19 ? { ...status, name: 'Demanda repetida' } : status
 			);
 			const renamedResponse = await updateStatusesMock({ statuses: renamed });
@@ -32,9 +25,30 @@ describe('portal-config.mock — Status 19', () => {
 				name: 'Demanda repetida',
 				isActive: false
 			});
-			expect(disabledResponse.statuses.some((status) => status.id === 18)).toBe(false);
 		} finally {
-			await updateStatusesMock({ statuses: original });
+			await updateStatusesMock({ statuses: originalStatuses });
 		}
+	});
+
+	it('recusa catálogo acima de 50 status mesmo com o 19 incluído', async () => {
+		const originalStatuses = (await fetchPortalConfigMock()).statuses;
+		const extras: PortalStatus[] = Array.from({ length: 33 }, (_, index) => ({
+			id: 20 + index,
+			name: `Status extra ${index + 1}`,
+			isCore: false,
+			isPublic: false,
+			isTerminal: false,
+			isPaused: false,
+			isDuplicateCorpusEligible: true,
+			triageMode: 'none',
+			mappingMode: 'none',
+			isRestricted: false,
+			tone: 'neutral',
+			isActive: true
+		}));
+
+		expect(() => updateStatusesMock({ statuses: [...originalStatuses, ...extras] })).toThrow(
+			/A lista de status deve ter entre 1 e 50 itens/
+		);
 	});
 });

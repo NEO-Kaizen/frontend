@@ -39,7 +39,7 @@ export function statusThemeVars(
 	};
 }
 
-// v4: isTerminal encerra a solicitação (qualquer status pode ser terminal; por padrão só 16,17)
+// v4: isTerminal encerra a solicitação (qualquer status pode ser terminal; por padrão 16,17,19)
 export function isClosingStatus(name: string, statuses: PortalStatus[]): boolean {
 	const s = findStatus(name, statuses);
 	return s ? (s.isTerminal ?? s.closesRequest ?? false) : false;

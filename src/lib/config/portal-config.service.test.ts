@@ -118,6 +118,44 @@ describe('portal-config.service — allowlists e duplicidade', () => {
 		expect(sent.statuses.some((status) => status.id === 18)).toBe(false);
 	});
 
+	it('respeita o limite de 50 status com o 19 incluído e cai nos defaults acima disso', async () => {
+		const base = statuses();
+		const extras: PortalStatus[] = Array.from({ length: 32 }, (_, index) => ({
+			id: 20 + index,
+			name: `Status extra ${index + 1}`,
+			isCore: false,
+			isPublic: false,
+			isTerminal: false,
+			isPaused: false,
+			isDuplicateCorpusEligible: true,
+			triageMode: 'none',
+			mappingMode: 'none',
+			isRestricted: false,
+			tone: 'neutral',
+			isActive: true
+		}));
+		const atLimit = [...base, ...extras];
+		expect(atLimit).toHaveLength(50);
+
+		mocks.fetchPortalConfig.mockResolvedValue({ ...DEFAULT_PORTAL_CONFIG, statuses: atLimit });
+		const accepted = await loadPortalConfigStrict();
+		expect(accepted.ok).toBe(true);
+		if (accepted.ok) {
+			expect(accepted.data.statuses).toHaveLength(50);
+			expect(accepted.data.statuses.some((status) => status.id === 19)).toBe(true);
+		}
+
+		mocks.fetchPortalConfig.mockResolvedValue({
+			...DEFAULT_PORTAL_CONFIG,
+			statuses: [...atLimit, { ...extras[0], id: 52, name: 'Status extra 33' }]
+		});
+		const rejected = await loadPortalConfigStrict();
+		expect(rejected.ok).toBe(true);
+		if (rejected.ok) {
+			expect(rejected.data.statuses).toEqual(DEFAULT_PORTAL_CONFIG.statuses);
+		}
+	});
+
 	it('lê a configuração de duplicidade válida', async () => {
 		mocks.fetchDuplicateDetection.mockResolvedValue({
 			enabled: true,
