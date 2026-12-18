@@ -118,4 +118,14 @@ describe('LogFilters', () => {
 		// `user` não conta: o campo fica fora do popover.
 		expect(screen.getByRole('button', { name: 'Filtros, 2 filtros ativos' })).toBeInTheDocument();
 	});
+
+	it('lista as ações de Conversa no filtro Tipo de ação', async () => {
+		Element.prototype.scrollIntoView = vi.fn();
+		renderFilters();
+
+		await openFilters();
+		await fireEvent.focus(screen.getByLabelText('Filtrar por tipo de ação'));
+
+		expect(screen.getByRole('option', { name: 'Mensagem da conversa criada' })).toBeInTheDocument();
+	});
 });

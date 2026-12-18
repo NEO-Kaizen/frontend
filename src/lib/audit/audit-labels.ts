@@ -1,11 +1,12 @@
 import type { AuditEntityType } from '$lib/types/audit';
 
-// Espelho de exibição do `auditCatalog`/`auditActionLabels` do backend
+// Espelho de exibição do `auditCatalog` do backend
 // (backend/src/shared/audit/auditCatalog.ts). Toda entidade/ação nova no
 // catálogo precisa entrar aqui para não cair no fallback de valor cru. O
 // contrato de `/audit-history` só entrega o rótulo da ENTIDADE
-// (`entity_type_label`); o rótulo da AÇÃO é responsabilidade da UI. O backend
-// usa os mesmos rótulos na busca por texto — os dois mapas devem ficar em sincronia.
+// (`entity_type_label`); o rótulo da AÇÃO é responsabilidade da UI. A busca por
+// texto do backend usa os valores crus (`action_type`, `entity_type`, ...), não
+// estes rótulos. `audit-labels.test.ts` falha se uma ação do catálogo ficar sem rótulo.
 
 export interface AuditEntityOption {
 	value: AuditEntityType;
@@ -79,6 +80,32 @@ const ACTION_LABELS: Record<string, string> = {
 	'pending_item.attach': 'Anexo adicionado à pendência',
 	'pending_item.validate': 'Pendência validada',
 	'pending_item.reopen': 'Pendência reaberta',
+	'request.status_override': 'Status alterado com override',
+	'prioritization.access_denied': 'Acesso negado à priorização',
+	'queue.access_denied': 'Acesso negado à fila',
+	'reports.access_denied': 'Acesso negado aos relatórios',
+	'mapping.appointment_confirmed': 'Agendamento de mapeamento confirmado',
+	'mapping.appointment_cancelled': 'Agendamento de mapeamento cancelado',
+	'mapping.appointment_rescheduled': 'Agendamento de mapeamento reagendado',
+	'conversation.lock': 'Conversa bloqueada',
+	'conversation.unlock': 'Conversa liberada',
+	'conversation_message.create': 'Mensagem da conversa criada',
+	'conversation_message.edit': 'Mensagem da conversa editada',
+	'conversation_message.delete': 'Mensagem da conversa excluída',
+	'conversation_message.moderate': 'Mensagem da conversa moderada',
+	'profile.create': 'Perfil criado',
+	'profile.update': 'Perfil atualizado',
+	'profile.activate': 'Perfil ativado',
+	'profile.deactivate': 'Perfil desativado',
+	'profile.duplicate': 'Perfil duplicado',
+	'sla_policy.create': 'Política de SLA criada',
+	'sla_policy.activate': 'Política de SLA ativada',
+	'sla_calendar.update': 'Calendário oficial atualizado',
+	'sla_holiday.create': 'Feriado de SLA criado',
+	'sla_holiday.remove': 'Feriado de SLA removido',
+	'sla_alert_rule.update': 'Gatilho de consumo atualizado',
+	'sla_pause.pause': 'Pausa de SLA iniciada',
+	'sla_pause.resume': 'Pausa de SLA retomada',
 	'report.export_queue': 'Fila exportada (Excel)',
 	'report.export_audit_logs': 'Histórico de logs exportado (Excel)'
 };

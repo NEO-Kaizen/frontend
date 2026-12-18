@@ -7,7 +7,11 @@
 	import Button from '$lib/components/Button.svelte';
 	import ExportDialog from '$lib/components/ExportDialog.svelte';
 	import Icon from '$lib/components/Icon.svelte';
-	import { AUDIT_ACTION_OPTIONS, AUDIT_ENTITY_OPTIONS } from '$lib/audit/audit-labels';
+	import {
+		AUDIT_ACTION_OPTIONS,
+		AUDIT_ENTITY_OPTIONS,
+		getActionLabel
+	} from '$lib/audit/audit-labels';
 	import { exportAuditLogsXlsx } from '$lib/services/audit-history.service';
 	import { has } from '$lib/services/access.service';
 	import { notifyError } from '$lib/utils/feedback';
@@ -48,10 +52,16 @@
 		...AUDIT_ENTITY_OPTIONS.map((option) => ({ value: option.value, label: option.label }))
 	];
 
-	const actionOptions: ExportFilterOption[] = [
+	// Inclui a ação atual mesmo que desconhecida (ação futura vinda pela URL),
+	// para o select do diálogo não abrir vazio.
+	const actionOptions = $derived<ExportFilterOption[]>([
 		{ value: 'all', label: 'Todas as ações' },
+		...(filters.actionType &&
+		!AUDIT_ACTION_OPTIONS.some(({ value }) => value === filters.actionType)
+			? [{ value: filters.actionType, label: getActionLabel(filters.actionType) }]
+			: []),
 		...AUDIT_ACTION_OPTIONS
-	];
+	]);
 
 	// Atores distintos do recorte atual (vindos do backend); o fallback cobre
 	// mocks/respostas antigas sem `actors`.
