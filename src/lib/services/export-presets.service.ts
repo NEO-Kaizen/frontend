@@ -3,8 +3,10 @@ import {
 	deleteExportPreset as deleteExportPresetApi,
 	listExportPresets as listExportPresetsApi
 } from '$lib/api/export-presets.api';
-import { ApiError, type Result } from '$lib/types/result';
+import { validatePresetName } from '$lib/services/export-validation.service';
+import { toResult } from '$lib/utils/api-error';
 import type { CreateExportPresetInput, ExportPreset, ExportResource } from '$lib/types/export';
+import type { ApiError, Result } from '$lib/types/result';
 
 function resolvePresetError(error: ApiError, fallback: string): string {
 	switch (error.status) {
@@ -22,58 +24,32 @@ function resolvePresetError(error: ApiError, fallback: string): string {
 }
 
 export async function listExportPresets(resource: ExportResource): Promise<Result<ExportPreset[]>> {
-	try {
-		return { ok: true, data: await listExportPresetsApi(resource) };
-	} catch (error) {
-		if (error instanceof ApiError) {
-			return {
-				ok: false,
-				error: {
-					status: error.status,
-					message: resolvePresetError(error, 'Não foi possível carregar os presets.')
-				}
-			};
-		}
-
-		return { ok: false, error: { message: 'Não foi possível conectar ao servidor.' } };
-	}
+	return toResult(
+		listExportPresetsApi(resource),
+		(error) => resolvePresetError(error, 'Não foi possível carregar os presets.'),
+		'Não foi possível conectar ao servidor.'
+	);
 }
 
 export async function createExportPreset(
 	input: CreateExportPresetInput
 ): Promise<Result<ExportPreset>> {
-	try {
-		return { ok: true, data: await createExportPresetApi(input) };
-	} catch (error) {
-		if (error instanceof ApiError) {
-			return {
-				ok: false,
-				error: {
-					status: error.status,
-					message: resolvePresetError(error, 'Não foi possível salvar o preset.')
-				}
-			};
-		}
-
-		return { ok: false, error: { message: 'Não foi possível conectar ao servidor.' } };
+	const nameError = validatePresetName(input.name);
+	if (nameError) {
+		return { ok: false, error: { message: nameError } };
 	}
+
+	return toResult(
+		createExportPresetApi({ ...input, name: input.name.trim() }),
+		(error) => resolvePresetError(error, 'Não foi possível salvar o preset.'),
+		'Não foi possível conectar ao servidor.'
+	);
 }
 
 export async function deleteExportPreset(id: number): Promise<Result<void>> {
-	try {
-		await deleteExportPresetApi(id);
-		return { ok: true, data: undefined };
-	} catch (error) {
-		if (error instanceof ApiError) {
-			return {
-				ok: false,
-				error: {
-					status: error.status,
-					message: resolvePresetError(error, 'Não foi possível excluir o preset.')
-				}
-			};
-		}
-
-		return { ok: false, error: { message: 'Não foi possível conectar ao servidor.' } };
-	}
+	return toResult(
+		deleteExportPresetApi(id),
+		(error) => resolvePresetError(error, 'Não foi possível excluir o preset.'),
+		'Não foi possível conectar ao servidor.'
+	);
 }

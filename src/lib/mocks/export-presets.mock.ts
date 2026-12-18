@@ -1,4 +1,4 @@
-import { getExportFields } from '$lib/utils/export-fields';
+import { getExportFields } from '$lib/constants/export-fields';
 import { ApiError } from '$lib/types/result';
 import type { CreateExportPresetInput, ExportPreset, ExportResource } from '$lib/types/export';
 

@@ -7,11 +7,16 @@
 	import Input from '$lib/components/Input.svelte';
 	import Modal from '$lib/components/Modal.svelte';
 	import Select from '$lib/components/Select.svelte';
+	import ExportPresetsSection from '$lib/components/ExportPresetsSection.svelte';
 	import {
 		createExportPreset,
 		deleteExportPreset,
 		listExportPresets
 	} from '$lib/services/export-presets.service';
+	import {
+		validateExportSelection,
+		validatePresetDraft
+	} from '$lib/services/export-validation.service';
 	import type {
 		ExportDownload,
 		ExportFilterField,
@@ -21,7 +26,7 @@
 	} from '$lib/types/export';
 	import type { Result } from '$lib/types/result';
 	import { startDownload } from '$lib/utils/download';
-	import { getVisibleExportFields } from '$lib/utils/export-fields';
+	import { getExportFields, getVisibleExportFields } from '$lib/constants/export-fields';
 
 	interface Props {
 		resource: ExportResource;
@@ -42,6 +47,9 @@
 	}: Props = $props();
 
 	const visibleFields = $derived(getVisibleExportFields(resource, canViewSensitiveFields));
+	const hiddenSensitiveFields = $derived(
+		canViewSensitiveFields ? [] : getExportFields(resource).filter((field) => field.sensitive)
+	);
 
 	// Snapshot dos props na abertura do modal: o formulário é local e não deve
 	// reagir a mudanças externas enquanto está aberto.
@@ -68,11 +76,6 @@
 
 	let isExporting = $state(false);
 	let formError = $state('');
-
-	const presetOptions = $derived([
-		{ value: 'none', label: presets.length > 0 ? 'Nenhum preset' : 'Nenhum preset salvo' },
-		...presets.map((preset) => ({ value: String(preset.id), label: preset.name }))
-	]);
 
 	const selectedPresetName = $derived(
 		presets.find((preset) => preset.id === selectedPresetId)?.name ?? ''
@@ -170,27 +173,16 @@
 		event.preventDefault();
 		formError = '';
 
-		const name = presetName.trim();
-
-		if (!name) {
-			formError = 'Informe um nome para o preset.';
-			return;
-		}
-
-		if (name.length > 80) {
-			formError = 'O nome do preset deve ter no máximo 80 caracteres.';
-			return;
-		}
-
-		if (selectedFields.length === 0) {
-			formError = 'Selecione ao menos um campo para salvar o preset.';
+		const validationError = validatePresetDraft({ name: presetName, fields: selectedFields });
+		if (validationError) {
+			formError = validationError;
 			return;
 		}
 
 		isSavingPreset = true;
 		const result = await createExportPreset({
 			resource,
-			name,
+			name: presetName,
 			config: { filters: collectFilters(), fields: [...selectedFields] }
 		});
 		isSavingPreset = false;
@@ -227,8 +219,9 @@
 	async function handleExport(): Promise<void> {
 		formError = '';
 
-		if (selectedFields.length === 0) {
-			formError = 'Selecione ao menos um campo para exportar.';
+		const validationError = validateExportSelection(selectedFields);
+		if (validationError) {
+			formError = validationError;
 			return;
 		}
 
@@ -292,9 +285,9 @@
 				</div>
 			</div>
 
-			{#if resource === 'audit_logs' && !canViewSensitiveFields}
+			{#if hiddenSensitiveFields.length > 0}
 				<p class="hint">
-					Campos sensíveis (valor anterior, valor novo, nota, mensagem técnica e IP) não são
+					Campos sensíveis ({hiddenSensitiveFields.map((field) => field.label).join(', ')}) não são
 					disponibilizados para o seu perfil.
 				</p>
 			{/if}
@@ -315,47 +308,20 @@
 
 		<section class="section">
 			<h4>Presets salvos</h4>
-
-			{#if isLoadingPresets}
-				<p class="hint" role="status">Carregando presets...</p>
-			{:else if presetsError}
-				<div class="preset-error">
-					<p class="form-error" role="alert">{presetsError}</p>
-					<Button variant="outline" onclick={() => void loadPresets()}>Tentar novamente</Button>
-				</div>
-			{:else}
-				<div class="preset-row">
-					<div class="preset-select">
-						<Select
-							label="Preset"
-							bind:value={presetChoice}
-							options={presetOptions}
-							onchange={applyPreset}
-						/>
-					</div>
-
-					{#if selectedPresetId !== null}
-						<Button
-							variant="outline-neutral"
-							disabled={isDeletingPreset}
-							onclick={() => (isDeleteConfirmOpen = true)}
-						>
-							<Icon iconName="delete" />
-							Excluir
-						</Button>
-					{/if}
-				</div>
-
-				<form class="preset-save" onsubmit={handleSavePreset}>
-					<Input
-						label="Salvar configuração atual como preset"
-						placeholder="Nome do preset"
-						maxlength={80}
-						bind:value={presetName}
-					/>
-					<Button type="submit" variant="outline" loading={isSavingPreset}>Salvar preset</Button>
-				</form>
-			{/if}
+			<ExportPresetsSection
+				{presets}
+				{isLoadingPresets}
+				{presetsError}
+				bind:presetChoice
+				{selectedPresetId}
+				bind:presetName
+				{isSavingPreset}
+				{isDeletingPreset}
+				onRetryLoad={() => void loadPresets()}
+				onApplyPreset={applyPreset}
+				onRequestDelete={() => (isDeleteConfirmOpen = true)}
+				onSavePreset={handleSavePreset}
+			/>
 		</section>
 
 		<footer class="actions">
@@ -478,40 +444,6 @@
 		color: var(--gray);
 	}
 
-	.preset-row {
-		display: flex;
-		align-items: flex-end;
-		gap: var(--spacing-md);
-	}
-
-	.preset-select {
-		flex: 1;
-		min-width: 0;
-	}
-
-	.preset-save {
-		display: flex;
-		align-items: flex-end;
-		gap: var(--spacing-md);
-	}
-
-	.preset-save :global(.input-field) {
-		flex: 1;
-	}
-
-	.preset-error {
-		display: flex;
-		flex-direction: column;
-		align-items: flex-start;
-		gap: var(--spacing-sm);
-	}
-
-	.form-error {
-		margin: 0;
-		font: var(--label);
-		color: var(--status-red);
-	}
-
 	.actions {
 		display: flex;
 		flex-direction: column;
@@ -530,16 +462,6 @@
 		.filter-grid,
 		.field-grid {
 			grid-template-columns: 1fr;
-		}
-
-		.preset-row,
-		.preset-save {
-			flex-direction: column;
-			align-items: stretch;
-		}
-
-		.preset-save :global(button) {
-			width: 100%;
 		}
 
 		.buttons {

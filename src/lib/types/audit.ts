@@ -31,6 +31,11 @@ export interface AuditHistorySummary {
 	occurred_at: string;
 }
 
+export interface AuditActorOption {
+	userId: number;
+	displayName: string | null;
+}
+
 // Envelope da listagem. O backend não envia totalPages: o total de páginas é
 // derivado com Math.ceil(total / limit).
 export interface AuditHistoryListResponse {
@@ -38,6 +43,7 @@ export interface AuditHistoryListResponse {
 	total: number;
 	page: number;
 	limit: number;
+	actors?: AuditActorOption[];
 }
 
 // Detalhe completo do evento — alimenta o modal aberto ao clicar no log.

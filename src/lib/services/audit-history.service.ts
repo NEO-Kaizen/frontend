@@ -5,6 +5,7 @@ import {
 } from '$lib/api/audit-history.api';
 
 import { ApiError, type Result } from '$lib/types/result';
+import { toResult } from '$lib/utils/api-error';
 import { resolveExportError } from '$lib/utils/export-errors';
 
 import type {
@@ -44,29 +45,15 @@ function toError(error: unknown): { status?: number; message: string } {
 	return { message: 'Não foi possível conectar ao servidor.' };
 }
 
-export async function exportAuditLogsXlsx(
-	query: AuditLogExportQuery
-): Promise<Result<ExportDownload>> {
-	try {
-		return { ok: true, data: await getAuditLogsXlsx(query) };
-	} catch (error) {
-		if (error instanceof ApiError) {
-			return {
-				ok: false,
-				error: {
-					status: error.status,
-					message: resolveExportError(
-						error,
-						'Seu perfil não possui permissão para exportar o histórico de logs.',
-						'Não foi possível exportar o histórico de logs.'
-					)
-				}
-			};
-		}
-
-		return {
-			ok: false,
-			error: { message: 'Não foi possível conectar ao servidor para gerar o Excel.' }
-		};
-	}
+export function exportAuditLogsXlsx(query: AuditLogExportQuery): Promise<Result<ExportDownload>> {
+	return toResult(
+		getAuditLogsXlsx(query),
+		(error) =>
+			resolveExportError(
+				error,
+				'Seu perfil não possui permissão para exportar o histórico de logs.',
+				'Não foi possível exportar o histórico de logs.'
+			),
+		'Não foi possível conectar ao servidor para gerar o Excel.'
+	);
 }

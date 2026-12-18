@@ -342,12 +342,22 @@ export function listAuditHistoryMock(query: AuditHistoryQuery): AuditHistoryList
 		: EVENTS;
 
 	const start = (page - 1) * limit;
+	const actors = new Map<number, string | null>();
+
+	for (const event of filtered) {
+		if (event.actor.kind === 'user' && event.actor.userId !== null) {
+			actors.set(event.actor.userId, event.actor.displayName);
+		}
+	}
 
 	return {
 		items: filtered.slice(start, start + limit).map(toSummary),
 		total: filtered.length,
 		page,
-		limit
+		limit,
+		actors: [...actors.entries()]
+			.map(([userId, displayName]) => ({ userId, displayName }))
+			.sort((a, b) => (a.displayName ?? '').localeCompare(b.displayName ?? ''))
 	};
 }
 

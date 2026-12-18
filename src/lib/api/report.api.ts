@@ -1,8 +1,7 @@
-import { apiFetch } from './client';
 import { MOCK_DOMAINS } from '$lib/mocks';
 import { appendQueueFilterParams } from '$lib/utils/queue-filters';
-import { readDownloadFilename } from '$lib/utils/download';
 import type { ExportDownload, QueueExportQuery } from '$lib/types/export';
+import { fetchExportDownload } from './export-download';
 
 const QUEUE_XLSX_PATH = '/reports/requests.xlsx';
 const FALLBACK_XLSX_FILENAME = 'solicitacoes.xlsx';
@@ -24,13 +23,5 @@ export async function getQueueXlsx(query: QueueExportQuery): Promise<ExportDownl
 		params.set('presetId', String(query.presetId));
 	}
 
-	const queryString = params.toString();
-	const response = await apiFetch(
-		queryString ? `${QUEUE_XLSX_PATH}?${queryString}` : QUEUE_XLSX_PATH
-	);
-
-	return {
-		blob: await response.blob(),
-		filename: readDownloadFilename(response, FALLBACK_XLSX_FILENAME)
-	};
+	return fetchExportDownload(QUEUE_XLSX_PATH, params, FALLBACK_XLSX_FILENAME);
 }

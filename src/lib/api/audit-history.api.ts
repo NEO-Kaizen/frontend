@@ -1,6 +1,6 @@
-import { apiClient, apiFetch } from './client';
+import { apiClient } from './client';
+import { fetchExportDownload } from './export-download';
 import { MOCK_DOMAINS } from '$lib/mocks';
-import { readDownloadFilename } from '$lib/utils/download';
 
 import type {
 	AuditHistoryDetail,
@@ -81,13 +81,5 @@ export async function getAuditLogsXlsx(query: AuditLogExportQuery): Promise<Expo
 		params.set('presetId', String(query.presetId));
 	}
 
-	const queryString = params.toString();
-	const response = await apiFetch(
-		queryString ? `${AUDIT_EXPORT_PATH}?${queryString}` : AUDIT_EXPORT_PATH
-	);
-
-	return {
-		blob: await response.blob(),
-		filename: readDownloadFilename(response, FALLBACK_EXPORT_FILENAME)
-	};
+	return fetchExportDownload(AUDIT_EXPORT_PATH, params, FALLBACK_EXPORT_FILENAME);
 }

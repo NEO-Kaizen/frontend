@@ -46,16 +46,24 @@
 		...AUDIT_ENTITY_OPTIONS.map((option) => ({ value: option.value, label: option.label }))
 	];
 
-	// Opções de ator derivadas dos logs carregados (mesma página exibida).
+	// A lista do backend traz os atores distintos visíveis para o recorte atual
+	// (independente da página); o fallback cobre mocks/respostas antigas sem `actors`.
 	const actorOptions = $derived.by<ExportFilterOption[]>(() => {
 		const actors = new SvelteMap<string, string>();
+		const sourceActors = result.ok ? result.data.actors : undefined;
 
-		for (const log of logs) {
-			if (log.actor.kind === 'user' && log.actor.userId !== null) {
-				actors.set(
-					String(log.actor.userId),
-					log.actor.displayName ?? `Usuário ${log.actor.userId}`
-				);
+		if (sourceActors && sourceActors.length > 0) {
+			for (const actor of sourceActors) {
+				actors.set(String(actor.userId), actor.displayName ?? `Usuário ${actor.userId}`);
+			}
+		} else {
+			for (const log of logs) {
+				if (log.actor.kind === 'user' && log.actor.userId !== null) {
+					actors.set(
+						String(log.actor.userId),
+						log.actor.displayName ?? `Usuário ${log.actor.userId}`
+					);
+				}
 			}
 		}
 

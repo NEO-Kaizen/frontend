@@ -1,6 +1,6 @@
 import type { QueueFilterQuery } from './queue';
 
-// Contrato de exportação em Excel (backend/docs/exportacao-xlsx-contract.md).
+// Contrato de exportação em Excel (backend/docs/rules/export.md e OpenAPI em backend/src/docs).
 // Os nomes dos campos espelham o whitelist do backend (`exportPolicy.ts`).
 export type ExportResource = 'queue' | 'audit_logs';
 
