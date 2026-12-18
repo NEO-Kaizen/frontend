@@ -82,7 +82,7 @@ export function isRootActor(user: SessionUser | null | undefined): boolean {
  * espelhando `canViewSensitiveExportFields` do backend.
  */
 export function canViewSensitiveExportFields(user: SessionUser | null | undefined): boolean {
-	return isRootActor(user) || has('user:manage', user);
+	return can('user:manage', 'global', user);
 }
 
 function containsAll(

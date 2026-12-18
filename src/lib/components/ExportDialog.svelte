@@ -250,7 +250,7 @@
 	}
 </script>
 
-<Modal title="Exportar Excel" size="lg" {onclose}>
+<Modal title="Exportar Excel" size="lg" {onclose} trapFocus>
 	<div class="export-dialog">
 		<section class="section">
 			<h4>Filtros</h4>
@@ -274,6 +274,7 @@
 						<Input
 							label={field.label}
 							placeholder={field.placeholder ?? ''}
+							maxlength={field.maxlength}
 							bind:value={filterValues[field.key]}
 							oninput={clearAppliedPreset}
 						/>

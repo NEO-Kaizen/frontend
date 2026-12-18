@@ -23,6 +23,7 @@ export interface ExportFilterField {
 	label: string;
 	kind: 'text' | 'select' | 'date';
 	placeholder?: string;
+	maxlength?: number;
 	options?: readonly ExportFilterOption[];
 }
 

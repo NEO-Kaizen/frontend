@@ -20,6 +20,7 @@
 		ALL_FILTER,
 		DEFAULT_SORT_BY,
 		DEFAULT_SORT_ORDER,
+		MAX_SEARCH_LENGTH,
 		parseQueueFilterQuery
 	} from '$lib/utils/queue-filters';
 
@@ -146,7 +147,8 @@
 			key: 'search',
 			label: 'Busca',
 			kind: 'text',
-			placeholder: 'Protocolo, processo ou solicitante'
+			placeholder: 'Protocolo, processo ou solicitante',
+			maxlength: MAX_SEARCH_LENGTH
 		},
 		{ key: 'status', label: 'Status', kind: 'select', options: statusOptions },
 		{ key: 'priority', label: 'Prioridade', kind: 'select', options: priorityOptions },
@@ -399,20 +401,27 @@
 			sortBy,
 			sortOrder
 		}}
-		onExport={(selection) =>
-			exportQueueXlsx({
+		onExport={(selection) => {
+			let createdFrom = selection.filters.createdFrom;
+			let createdTo = selection.filters.createdTo;
+			if (createdFrom && createdTo && createdFrom > createdTo) {
+				[createdFrom, createdTo] = [createdTo, createdFrom];
+			}
+
+			return exportQueueXlsx({
 				search: selection.filters.search,
 				status: selection.filters.status as RequestStatus | undefined,
 				priority: selection.filters.priority as PriorityFilter | undefined,
 				assigneeId: selection.filters.assigneeId,
 				department: selection.filters.department,
-				createdFrom: selection.filters.createdFrom,
-				createdTo: selection.filters.createdTo,
+				createdFrom,
+				createdTo,
 				sortBy: selection.filters.sortBy as QueueSortField | undefined,
 				sortOrder: selection.filters.sortOrder as QueueSortOrder | undefined,
 				fields: selection.fields,
 				presetId: selection.presetId
-			})}
+			});
+		}}
 		onclose={() => (isExportDialogOpen = false)}
 	/>
 {/if}
