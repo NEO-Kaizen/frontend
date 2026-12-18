@@ -26,6 +26,7 @@
 	import AssignAction from './AssignAction.svelte';
 	import FloatingPrioritizationPanel from './prioritization/FloatingPrioritizationPanel.svelte';
 	import QuickActions from './QuickActions.svelte';
+	import SlaModal from './sla/SlaModal.svelte';
 	import SpecTabs from './SpecTabs.svelte';
 	import StatusChangeModal from './status/StatusChangeModal.svelte';
 
@@ -319,6 +320,9 @@
 	const currentStatusId = $derived(
 		portalStatuses.find((status) => status.name === solicitation.status)?.id ?? null
 	);
+	const currentStatusIsTerminal = $derived(
+		portalStatuses.find((status) => status.id === currentStatusId)?.isTerminal ?? false
+	);
 	const canOverrideStatus = $derived(has('request:status_override', currentUser));
 	const statusChangeMode = $derived.by<'all' | 'assigned' | null>(() => {
 		if (can('request:status_change', 'all', currentUser)) return 'all';
@@ -389,6 +393,7 @@
 
 	let isAssignModalOpen = $state(false);
 	let statusModalProtocol = $state<string | null>(null);
+	let showSlaModal = $state(false);
 
 	function handleOpenCalculator() {
 		if (!canCalculate) {
@@ -413,14 +418,19 @@
 		calculatorPos = pos;
 	}
 
-	function handleCalculatorSave(result: PrioritizationResult, notes: CriterionNotes) {
+	function handleCalculatorSave(
+		result: PrioritizationResult,
+		notes: CriterionNotes,
+		justification: string
+	) {
 		solicitation = {
 			...solicitation,
 			prioritization: {
 				score: result.score,
 				maxScore: 50 as const,
 				label: result.level,
-				notes: { ...notes }
+				notes: { ...notes },
+				justification
 			}
 		};
 
@@ -460,6 +470,8 @@
 			}
 
 			statusModalProtocol = solicitation.protocol;
+		} else if (key === 'sla') {
+			showSlaModal = true;
 		}
 	}
 </script>
@@ -582,6 +594,7 @@
 		protocol={solicitation.protocol}
 		{getPreliminaryComplexity}
 		initialNotes={solicitation.prioritization.notes}
+		initialJustification={solicitation.prioritization.justification}
 		existingResult={existingPriorityResult}
 		isOpen={isCalculatorOpen && canCalculate}
 		isMinimized={isCalculatorMinimized}
@@ -595,6 +608,17 @@
 		onPositionChange={handleCalculatorPositionChange}
 		onSave={handleCalculatorSave}
 	/>
+
+	{#if showSlaModal}
+		<SlaModal
+			protocol={solicitation.protocol}
+			{assigneeId}
+			{mappingAssigneeId}
+			isTerminal={currentStatusIsTerminal}
+			refreshKey={statusTimeRefreshKey}
+			onclose={() => (showSlaModal = false)}
+		/>
+	{/if}
 
 	{#if isAssignModalOpen && canAssign}
 		<AssignAction

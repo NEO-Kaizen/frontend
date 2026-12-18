@@ -129,14 +129,17 @@ limpo. Não use `git pull` ali: o CD é a única fonte do código. Se quiser evi
 
 ## CD (GitHub Actions)
 
-`.github/workflows/deploy.yml` tem quatro jobs:
+`.github/workflows/deploy.yml` tem três jobs:
 
 | Job       | O que faz                                                                                                                                                                                    |
 | --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `verify`  | só em `pull_request` de `.github/**` ou `deploy/**`: actionlint, shellcheck e `deploy/deploy.test.sh`. Não usa segredo.                                                                      |
 | `gate`    | resolve o alvo: `homolog` (CI verde) → staging; `workflow_dispatch` → alvo do input. Exige SHA no topo da branch, CI verde para aquele SHA e, em produção, `adapter-node` no `package.json`. |
 | `package` | checkout do SHA, `npm ci`, `npm run check`, `npm run lint`, build com o `BASE_PATH` do alvo, `npm prune --omit=dev`, `tar` do artefato e upload. Sem segredos.                               |
 | `deploy`  | baixa o artefato, instala e conecta o OpenVPN, configura SSH, envia `release.tgz`, executa o `deploy.sh` e publica o resumo. Usa os segredos do repositório.                                 |
+
+A validação de mudanças em workflows e scripts de deploy fica em `.github/workflows/pipeline.yml`
+(`Pipeline / verify`): roda em `pull_request` que toca `.github/workflows/**` ou `deploy/**`, com
+actionlint, shellcheck e `deploy/deploy.test.sh`. Não usa segredo e não dispara jobs do CD.
 
 O `deploy.sh` não fica armazenado na VM: o workflow o envia por SSH a cada execução, então roda sempre
 a versão revisada do commit alvo.
@@ -402,4 +405,5 @@ shellcheck deploy/deploy.sh deploy/deploy.test.sh
 npx prettier --check .
 ```
 
-O job `verify` roda os mesmos testes em PRs que tocam `.github/**` ou `deploy/**`.
+O workflow `Pipeline` (job `verify`) roda actionlint, shellcheck e `deploy/deploy.test.sh` em PRs que
+tocam `.github/workflows/**` ou `deploy/**`; formatação e lint continuam no CI.

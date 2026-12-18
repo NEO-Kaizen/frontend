@@ -5,6 +5,7 @@ import {
 } from '$lib/api/audit-history.api';
 
 import { ApiError, type Result } from '$lib/types/result';
+import { resolveExportError } from '$lib/utils/export-errors';
 
 import type {
 	AuditHistoryDetail,
@@ -52,7 +53,14 @@ export async function exportAuditLogsXlsx(
 		if (error instanceof ApiError) {
 			return {
 				ok: false,
-				error: { status: error.status, message: resolveExportError(error) }
+				error: {
+					status: error.status,
+					message: resolveExportError(
+						error,
+						'Seu perfil não possui permissão para exportar o histórico de logs.',
+						'Não foi possível exportar o histórico de logs.'
+					)
+				}
 			};
 		}
 
@@ -60,18 +68,5 @@ export async function exportAuditLogsXlsx(
 			ok: false,
 			error: { message: 'Não foi possível conectar ao servidor para gerar o Excel.' }
 		};
-	}
-}
-
-function resolveExportError(error: ApiError): string {
-	switch (error.status) {
-		case 400:
-			return error.message;
-		case 403:
-			return 'Seu perfil não possui permissão para exportar o histórico de logs.';
-		case 404:
-			return 'Preset não encontrado. Atualize a lista e tente novamente.';
-		default:
-			return 'Não foi possível exportar o histórico de logs.';
 	}
 }

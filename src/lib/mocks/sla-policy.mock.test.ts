@@ -67,4 +67,25 @@ describe('sla-policy.mock', () => {
 		const firstPage = await listSlaPolicyVersionsMock({ page: 1, pageSize: 20 });
 		expect(firstPage.data.map((version) => version.state)).toEqual(['active', 'superseded']);
 	});
+
+	it('reativa uma versão substituída e rejeita a já vigente', async () => {
+		await createSlaPolicyVersionMock(draftPayload());
+		await activateSlaPolicyVersionMock('2');
+
+		const reactivated = await activateSlaPolicyVersionMock('1', 'Motivo da reativação');
+		expect(reactivated.state).toBe('active');
+		expect(reactivated.versionNumber).toBe(1);
+
+		const firstPage = await listSlaPolicyVersionsMock({ page: 1, pageSize: 20 });
+		// Lista ordenada por criação (mais recente primeiro): v2 substituída, v1 vigente.
+		expect(firstPage.data.map((version) => [version.versionNumber, version.state])).toEqual([
+			[2, 'superseded'],
+			[1, 'active']
+		]);
+
+		await expect(activateSlaPolicyVersionMock('1')).rejects.toMatchObject({
+			status: 409,
+			code: 'sla_policy_version_already_active'
+		});
+	});
 });

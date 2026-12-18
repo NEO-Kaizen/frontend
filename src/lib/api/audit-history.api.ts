@@ -1,5 +1,6 @@
 import { apiClient, apiFetch } from './client';
 import { MOCK_DOMAINS } from '$lib/mocks';
+import { readDownloadFilename } from '$lib/utils/download';
 
 import type {
 	AuditHistoryDetail,
@@ -85,11 +86,8 @@ export async function getAuditLogsXlsx(query: AuditLogExportQuery): Promise<Expo
 		queryString ? `${AUDIT_EXPORT_PATH}?${queryString}` : AUDIT_EXPORT_PATH
 	);
 
-	const disposition = response.headers.get('content-disposition');
-	const match = disposition?.match(/filename="([^"]+)"/i);
-
 	return {
 		blob: await response.blob(),
-		filename: match?.[1] ?? FALLBACK_EXPORT_FILENAME
+		filename: readDownloadFilename(response, FALLBACK_EXPORT_FILENAME)
 	};
 }

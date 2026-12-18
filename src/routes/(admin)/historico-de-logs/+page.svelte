@@ -11,9 +11,9 @@
 	import NotFoundState from '$lib/components/NotFoundState.svelte';
 	import Pagination from '$lib/components/tables/Pagination.svelte';
 	import { AUDIT_ENTITY_OPTIONS } from '$lib/audit/audit-labels';
-	import { canViewSensitiveExportFields } from '$lib/export/export-fields';
 	import { exportAuditLogsXlsx } from '$lib/services/audit-history.service';
 	import { has } from '$lib/services/access.service';
+	import { canViewSensitiveExportFields } from '$lib/utils/permission-checks';
 
 	import type { ExportFilterField, ExportFilterOption } from '$lib/types/export';
 	import LogDetailModal from './components/LogDetailModal.svelte';
@@ -33,10 +33,10 @@
 	const currentPage = $derived(result.ok ? result.data.page : data.page);
 	const totalPages = $derived(limit > 0 ? Math.ceil(total / limit) : 0);
 	const loadError = $derived(result.ok ? '' : result.error.message);
-	const canExport = $derived(has('queue:export', data.user));
+	const canExport = $derived(has('audit:read', data.user));
 	const canViewSensitiveFields = $derived(canViewSensitiveExportFields(data.user));
 
-	let exportOpen = $state(false);
+	let isExportDialogOpen = $state(false);
 
 	// A URL é a fonte de verdade do filtro: `data.entityType` volta do load a
 	// cada navegação (inclusive back/forward), então não há estado local a
@@ -127,7 +127,7 @@
 		</div>
 
 		{#if canExport}
-			<Button variant="outline" disabled={total === 0} onclick={() => (exportOpen = true)}>
+			<Button variant="outline" disabled={total === 0} onclick={() => (isExportDialogOpen = true)}>
 				<Icon iconName="download" />
 				Exportar Excel
 			</Button>
@@ -184,7 +184,7 @@
 	<LogDetailModal auditId={selectedAuditId} onclose={() => (selectedAuditId = null)} />
 {/if}
 
-{#if exportOpen && data.user}
+{#if isExportDialogOpen && data.user}
 	<ExportDialog
 		resource="audit_logs"
 		{canViewSensitiveFields}
@@ -197,7 +197,7 @@
 				fields: selection.fields,
 				presetId: selection.presetId
 			})}
-		onclose={() => (exportOpen = false)}
+		onclose={() => (isExportDialogOpen = false)}
 	/>
 {/if}
 

@@ -6,15 +6,16 @@
 
 	import ExportDialog from '$lib/components/ExportDialog.svelte';
 	import MetricsSummary from '$lib/components/MetricsSummary.svelte';
-	import { canViewSensitiveExportFields } from '$lib/export/export-fields';
 	import QueueFilters from '$lib/components/QueueFilters.svelte';
 	import SolicitationTable from '$lib/components/tables/SolicitationTable.svelte';
 	import RequestRowActions from '$lib/components/RequestRowActions.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import Icon from '$lib/components/Icon.svelte';
+	import QuickViewModal from './components/QuickViewModal.svelte';
 	import { exportQueueXlsx } from '$lib/services/report.service';
 	import { has } from '$lib/services/access.service';
 	import { notifyError } from '$lib/utils/feedback';
+	import { canViewSensitiveExportFields } from '$lib/utils/permission-checks';
 	import {
 		ALL_FILTER,
 		DEFAULT_SORT_BY,
@@ -24,8 +25,13 @@
 
 	import type { ExportFilterField } from '$lib/types/export';
 	import type { MetricItem } from '$lib/types/metrics';
-	import type { QueueFiltersState, QueueSortField, QueueSortOrder } from '$lib/types/queue';
-	import type { RequestSummary } from '$lib/types/request';
+	import type {
+		PriorityFilter,
+		QueueFiltersState,
+		QueueSortField,
+		QueueSortOrder
+	} from '$lib/types/queue';
+	import type { RequestStatus, RequestSummary } from '$lib/types/request';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -34,7 +40,8 @@
 	// `invalidate` não popula `navigating`; o estado local cobre o retry.
 	let isRetrying = $state(false);
 	const isFetching = $derived(navigating.to?.route?.id === page.route.id || isRetrying);
-	let exportOpen = $state(false);
+	let isExportDialogOpen = $state(false);
+	let selectedRequest = $state<RequestSummary | null>(null);
 
 	const canExport = $derived(has('queue:export', data.user));
 	const canViewSensitiveFields = $derived(canViewSensitiveExportFields(data.user));
@@ -133,6 +140,23 @@
 
 		return [{ value: ALL_FILTER, label: 'Todos' }, ...unique];
 	});
+
+	const exportFilterFields = $derived<ExportFilterField[]>([
+		{
+			key: 'search',
+			label: 'Busca',
+			kind: 'text',
+			placeholder: 'Protocolo, processo ou solicitante'
+		},
+		{ key: 'status', label: 'Status', kind: 'select', options: statusOptions },
+		{ key: 'priority', label: 'Prioridade', kind: 'select', options: priorityOptions },
+		{ key: 'assigneeId', label: 'Responsável', kind: 'select', options: assigneeOptions },
+		{ key: 'department', label: 'Departamento', kind: 'select', options: departmentOptions },
+		{ key: 'createdFrom', label: 'Data inicial', kind: 'date' },
+		{ key: 'createdTo', label: 'Data final', kind: 'date' },
+		{ key: 'sortBy', label: 'Ordenar por', kind: 'select', options: sortByOptions },
+		{ key: 'sortOrder', label: 'Direção', kind: 'select', options: sortOrderOptions }
+	]);
 
 	const metrics = $derived.by<MetricItem[]>(() => {
 		if (!data.metricsResult.ok) {
@@ -277,17 +301,9 @@
 		}
 	}
 
-	const exportFilterFields = $derived<ExportFilterField[]>([
-		{
-			key: 'search',
-			label: 'Busca',
-			kind: 'text',
-			placeholder: 'Protocolo, processo ou solicitante'
-		},
-		{ key: 'status', label: 'Status', kind: 'select', options: statusOptions },
-		{ key: 'priority', label: 'Prioridade', kind: 'select', options: priorityOptions },
-		{ key: 'assigneeId', label: 'Responsável', kind: 'select', options: assigneeOptions }
-	]);
+	function openQuickView(request: RequestSummary) {
+		selectedRequest = request;
+	}
 </script>
 
 <svelte:head>
@@ -302,7 +318,11 @@
 		</div>
 
 		{#if canExport}
-			<Button variant="outline" disabled={!hasExportableRows} onclick={() => (exportOpen = true)}>
+			<Button
+				variant="outline"
+				disabled={!hasExportableRows}
+				onclick={() => (isExportDialogOpen = true)}
+			>
 				<Icon iconName="download" />
 				Exportar Excel
 			</Button>
@@ -355,6 +375,7 @@
 		emptyMessage="Ajuste a busca ou os filtros e tente novamente."
 		onretry={() => void retryQueue()}
 		onpagechange={goToPage}
+		onselect={openQuickView}
 	>
 		{#snippet rowActions(request: RequestSummary)}
 			<RequestRowActions protocol={request.protocol} />
@@ -362,23 +383,42 @@
 	</SolicitationTable>
 </main>
 
-{#if exportOpen && data.user}
+{#if isExportDialogOpen && data.user}
 	<ExportDialog
 		resource="queue"
 		{canViewSensitiveFields}
 		filterFields={exportFilterFields}
-		initialFilters={{ search: activeSearch, status, priority, assigneeId }}
+		initialFilters={{
+			search: activeSearch,
+			status,
+			priority,
+			assigneeId,
+			department,
+			createdFrom: dateFrom,
+			createdTo: dateTo,
+			sortBy,
+			sortOrder
+		}}
 		onExport={(selection) =>
 			exportQueueXlsx({
 				search: selection.filters.search,
-				status: selection.filters.status,
-				priority: selection.filters.priority,
+				status: selection.filters.status as RequestStatus | undefined,
+				priority: selection.filters.priority as PriorityFilter | undefined,
 				assigneeId: selection.filters.assigneeId,
+				department: selection.filters.department,
+				createdFrom: selection.filters.createdFrom,
+				createdTo: selection.filters.createdTo,
+				sortBy: selection.filters.sortBy as QueueSortField | undefined,
+				sortOrder: selection.filters.sortOrder as QueueSortOrder | undefined,
 				fields: selection.fields,
 				presetId: selection.presetId
 			})}
-		onclose={() => (exportOpen = false)}
+		onclose={() => (isExportDialogOpen = false)}
 	/>
+{/if}
+
+{#if selectedRequest}
+	<QuickViewModal request={selectedRequest} onclose={() => (selectedRequest = null)} />
 {/if}
 
 <style>

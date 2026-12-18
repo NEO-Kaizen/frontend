@@ -7,7 +7,6 @@
 	import Input from '$lib/components/Input.svelte';
 	import Modal from '$lib/components/Modal.svelte';
 	import Select from '$lib/components/Select.svelte';
-	import { getVisibleExportFields } from '$lib/export/export-fields';
 	import {
 		createExportPreset,
 		deleteExportPreset,
@@ -22,6 +21,7 @@
 	} from '$lib/types/export';
 	import type { Result } from '$lib/types/result';
 	import { startDownload } from '$lib/utils/download';
+	import { getVisibleExportFields } from '$lib/utils/export-fields';
 
 	interface Props {
 		resource: ExportResource;
@@ -57,14 +57,14 @@
 	);
 
 	let presets = $state<ExportPreset[]>([]);
-	let presetsLoading = $state(true);
+	let isLoadingPresets = $state(true);
 	let presetsError = $state('');
 	let presetChoice = $state('none');
 	let selectedPresetId = $state<number | null>(null);
 	let presetName = $state('');
-	let savingPreset = $state(false);
-	let showDeleteConfirm = $state(false);
-	let deletingPreset = $state(false);
+	let isSavingPreset = $state(false);
+	let isDeleteConfirmOpen = $state(false);
+	let isDeletingPreset = $state(false);
 
 	let isExporting = $state(false);
 	let formError = $state('');
@@ -83,11 +83,11 @@
 	});
 
 	async function loadPresets(): Promise<void> {
-		presetsLoading = true;
+		isLoadingPresets = true;
 		presetsError = '';
 
 		const result = await listExportPresets(resource);
-		presetsLoading = false;
+		isLoadingPresets = false;
 
 		if (!result.ok) {
 			presetsError = result.error.message;
@@ -95,6 +95,12 @@
 		}
 
 		presets = result.data;
+	}
+
+	function clearAppliedPreset(): void {
+		if (selectedPresetId === null && presetChoice === 'none') return;
+		selectedPresetId = null;
+		presetChoice = 'none';
 	}
 
 	function collectFilters(): Record<string, string> {
@@ -144,16 +150,19 @@
 	}
 
 	function toggleField(key: string, checked: boolean): void {
+		clearAppliedPreset();
 		selectedFields = checked
 			? [...selectedFields, key]
 			: selectedFields.filter((item) => item !== key);
 	}
 
 	function selectAllFields(): void {
+		clearAppliedPreset();
 		selectedFields = visibleFields.map((field) => field.key);
 	}
 
 	function clearFields(): void {
+		clearAppliedPreset();
 		selectedFields = [];
 	}
 
@@ -178,13 +187,13 @@
 			return;
 		}
 
-		savingPreset = true;
+		isSavingPreset = true;
 		const result = await createExportPreset({
 			resource,
 			name,
 			config: { filters: collectFilters(), fields: [...selectedFields] }
 		});
-		savingPreset = false;
+		isSavingPreset = false;
 
 		if (!result.ok) {
 			formError = result.error.message;
@@ -200,10 +209,10 @@
 	async function confirmDeletePreset(): Promise<void> {
 		if (selectedPresetId === null) return;
 
-		showDeleteConfirm = false;
-		deletingPreset = true;
+		isDeleteConfirmOpen = false;
+		isDeletingPreset = true;
 		const result = await deleteExportPreset(selectedPresetId);
-		deletingPreset = false;
+		isDeletingPreset = false;
 
 		if (!result.ok) {
 			formError = result.error.message;
@@ -252,12 +261,21 @@
 							label={field.label}
 							bind:value={filterValues[field.key]}
 							options={[...(field.options ?? [])]}
+							onchange={clearAppliedPreset}
+						/>
+					{:else if field.kind === 'date'}
+						<Input
+							type="date"
+							label={field.label}
+							bind:value={filterValues[field.key]}
+							onchange={clearAppliedPreset}
 						/>
 					{:else}
 						<Input
 							label={field.label}
 							placeholder={field.placeholder ?? ''}
 							bind:value={filterValues[field.key]}
+							oninput={clearAppliedPreset}
 						/>
 					{/if}
 				{/each}
@@ -297,7 +315,7 @@
 		<section class="section">
 			<h4>Presets salvos</h4>
 
-			{#if presetsLoading}
+			{#if isLoadingPresets}
 				<p class="hint" role="status">Carregando presets...</p>
 			{:else if presetsError}
 				<div class="preset-error">
@@ -318,8 +336,8 @@
 					{#if selectedPresetId !== null}
 						<Button
 							variant="outline-neutral"
-							disabled={deletingPreset}
-							onclick={() => (showDeleteConfirm = true)}
+							disabled={isDeletingPreset}
+							onclick={() => (isDeleteConfirmOpen = true)}
 						>
 							<Icon iconName="delete" />
 							Excluir
@@ -334,7 +352,7 @@
 						maxlength={80}
 						bind:value={presetName}
 					/>
-					<Button type="submit" variant="outline" loading={savingPreset}>Salvar preset</Button>
+					<Button type="submit" variant="outline" loading={isSavingPreset}>Salvar preset</Button>
 				</form>
 			{/if}
 		</section>
@@ -363,12 +381,12 @@
 </Modal>
 
 <ConfirmDialog
-	open={showDeleteConfirm}
+	open={isDeleteConfirmOpen}
 	title="Excluir preset"
 	description={`Deseja excluir o preset "${selectedPresetName}"?`}
 	confirmLabel="Excluir"
 	onConfirm={() => void confirmDeletePreset()}
-	onClose={() => (showDeleteConfirm = false)}
+	onClose={() => (isDeleteConfirmOpen = false)}
 />
 
 <style>

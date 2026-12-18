@@ -1,3 +1,5 @@
+import type { QueueFilterQuery } from './queue';
+
 // Contrato de exportação em Excel (backend/docs/exportacao-xlsx-contract.md).
 // Os nomes dos campos espelham o whitelist do backend (`exportPolicy.ts`).
 export type ExportResource = 'queue' | 'audit_logs';
@@ -5,7 +7,7 @@ export type ExportResource = 'queue' | 'audit_logs';
 export interface ExportFieldDefinition {
 	key: string;
 	label: string;
-	/** Campo sensível: exportado apenas para Administrador. */
+	/** Campo sensível: exportado apenas para perfis com a capacidade administrativa. */
 	sensitive?: boolean;
 }
 
@@ -19,7 +21,7 @@ export interface ExportFilterOption {
 export interface ExportFilterField {
 	key: string;
 	label: string;
-	kind: 'text' | 'select';
+	kind: 'text' | 'select' | 'date';
 	placeholder?: string;
 	options?: readonly ExportFilterOption[];
 }
@@ -58,11 +60,9 @@ export interface CreateExportPresetInput {
 	config: ExportPresetConfig;
 }
 
-export interface QueueExportQuery {
-	search?: string;
-	status?: string;
-	priority?: string;
-	assigneeId?: string;
+// A exportação XLSX da fila aceita os mesmos filtros da tela (`QueueFilterQuery`)
+// e acrescenta seleção de campos e preset.
+export interface QueueExportQuery extends QueueFilterQuery {
 	fields?: string[];
 	presetId?: number;
 }

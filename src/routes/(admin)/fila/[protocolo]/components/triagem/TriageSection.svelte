@@ -198,6 +198,8 @@
 			delete errors['adherentJustification'];
 			delete errors['preliminaryComplexity'];
 			delete errors['perceivedRisks'];
+			// RF29: a regra não-aderente + saída Elegível depende dos dois campos.
+			delete errors['exitStatus'];
 		}
 		if (path === 'changeCategory') {
 			delete errors['newCategory'];
@@ -338,6 +340,20 @@
 			if (refreshed.ok) {
 				onTriageSuccess?.(refreshed.data);
 			}
+		} else if (result.error.code === 'request_triage_conflict') {
+			// RF29: priorização vigente é pré-condição da conclusão (o gate local
+			// olha só o score em memória; ciclo vencido só o servidor detecta).
+			// Reusa o gate de priorização e preserva o rascunho.
+			errors = { ...errors, prioritization: result.error.message };
+			toastState.add(result.error.message, 'error');
+			showConfirm = false;
+			tick().then(() => focusFirstInvalid());
+		} else if (result.error.fields?.['exitStatus']) {
+			// RF29: 422 por campo — erro exibido na saída, não só toast genérico.
+			errors = { ...errors, exitStatus: result.error.fields['exitStatus'] };
+			toastState.add('Revise os campos destacados antes de finalizar.', 'error');
+			showConfirm = false;
+			tick().then(() => focusFirstInvalid());
 		} else {
 			toastState.add(result.error.message, 'error');
 			showConfirm = false;

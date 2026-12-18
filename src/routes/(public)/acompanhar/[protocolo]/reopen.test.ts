@@ -2,6 +2,12 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { tick } from 'svelte';
 import Page from './+page.svelte';
+import RequesterDetails from './components/RequesterDetails.svelte';
+import {
+	queueRequesterEditAttachments,
+	toRequesterEditDraft,
+	validateRequesterEditDraft
+} from './components/requester-edit-validation';
 import { DEFAULT_PORTAL_CONFIG } from '$lib/config/portal-defaults';
 import type { SessionUser } from '$lib/types/auth';
 import type {
@@ -15,6 +21,7 @@ import { MAX_JUSTIFICATION_LENGTH } from '$lib/utils/validations';
 // Renderiza a página, modal, service, API e cliente HTTP reais. Somente o
 // transporte HTTP e o destino dos toasts são substituídos. Nenhum banco.
 const mocks = vi.hoisted(() => ({ toast: vi.fn() }));
+const requesterEdit = vi.hoisted(() => ({ updateRequesterRequest: vi.fn() }));
 vi.mock('$env/dynamic/public', () => ({ env: { PUBLIC_API_URL: 'http://rf02.invalid' } }));
 vi.mock('$app/environment', async (original) => ({
 	...(await original<typeof import('$app/environment')>()),
@@ -22,6 +29,7 @@ vi.mock('$app/environment', async (original) => ({
 }));
 vi.mock('$lib/mocks', () => ({ MOCK_DOMAINS: false }));
 vi.mock('$lib/states/toast.svelte', () => ({ toastState: { add: mocks.toast } }));
+vi.mock('$lib/services/request.service', () => requesterEdit);
 // JSDOM não executa animações CSS; a validação visual usa Chromium.
 vi.mock('svelte/transition', async (original) => ({
 	...(await original<typeof import('svelte/transition')>()),
@@ -109,6 +117,22 @@ function tracking(
 		}
 	};
 }
+function requesterEditDetails(
+	protocol = A,
+	overrides: Partial<RequesterRequestDetails> = {}
+): RequesterRequestDetails {
+	const result = tracking(protocol, { canEdit: true, ...overrides });
+	if (result.mode !== 'authenticated') throw new Error('Detalhes autenticados ausentes');
+
+	return {
+		...result.details,
+		operational: {
+			...result.details.operational,
+			operationalImpact: 'Baixo',
+			desiredDeadline: '2099-12-30'
+		}
+	};
+}
 function data(protocol = A, user: SessionUser | null = owner) {
 	return {
 		protocol,
@@ -136,6 +160,7 @@ const read = vi.fn<(protocol: string) => Promise<Response>>();
 const transport = vi.fn<typeof fetch>();
 const reopenName = 'Reabrir solicitação';
 const confirmName = 'Confirmar reabertura';
+let scrollIntoViewDescriptor: PropertyDescriptor | undefined;
 function success(protocol: string) {
 	records.set(
 		protocol,
@@ -167,6 +192,18 @@ async function closed() {
 
 beforeEach(() => {
 	vi.clearAllMocks();
+	scrollIntoViewDescriptor = Object.getOwnPropertyDescriptor(
+		HTMLElement.prototype,
+		'scrollIntoView'
+	);
+	Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+		configurable: true,
+		value: vi.fn()
+	});
+	requesterEdit.updateRequesterRequest.mockResolvedValue({
+		ok: true,
+		data: { protocol: A, updated: true }
+	});
 	sessionStorage.clear();
 	records.clear();
 	records.set(A, tracking(A));
@@ -191,10 +228,388 @@ beforeEach(() => {
 afterEach(() => {
 	cleanup();
 	vi.unstubAllGlobals();
+	if (scrollIntoViewDescriptor) {
+		Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', scrollIntoViewDescriptor);
+	} else {
+		Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
+	}
 	sessionStorage.clear();
 });
 
+describe('RF27 — validação de horários e anexos na edição', () => {
+	function scheduleErrors(preferences: string[], savedPreferences: string[] = []) {
+		vi.useFakeTimers();
+		vi.setSystemTime(new Date(2026, 11, 9, 9, 30));
+		try {
+			const details = requesterEditDetails(A, { schedulePreferences: savedPreferences });
+			const draft = toRequesterEditDraft(details);
+			draft.schedulePreferences = preferences;
+			return validateRequesterEditDraft(draft, details.operational.desiredDeadline);
+		} finally {
+			vi.useRealTimers();
+		}
+	}
+
+	it('rejeita horário em data passada', () => {
+		expect(scheduleErrors(['2026-11-09T10:00'])).toHaveProperty(
+			'schedulePreferences.0',
+			'Escolha uma data e hora posteriores às atuais'
+		);
+	});
+
+	it('rejeita horário de hoje que já passou', () => {
+		expect(scheduleErrors(['2026-12-09T09:23'])).toHaveProperty(
+			'schedulePreferences.0',
+			'Escolha uma data e hora posteriores às atuais'
+		);
+	});
+
+	it('diferencia campo vazio e formato inválido', () => {
+		expect(scheduleErrors([''])).toHaveProperty(
+			'schedulePreferences.0',
+			'Informe a data e a hora no formato DD/MM/AAAA HH:MM'
+		);
+		expect(scheduleErrors(['31/12/2099 10:00'])).toHaveProperty(
+			'schedulePreferences.0',
+			'Data e hora inválidas. Use o formato DD/MM/AAAA HH:MM'
+		);
+	});
+
+	it('aceita horário futuro de hoje', () => {
+		expect(scheduleErrors(['2026-12-09T09:31'])).not.toHaveProperty('schedulePreferences.0');
+	});
+
+	it('mostra erro de formato quando datetime-local contém entrada incompleta', async () => {
+		records.set(A, tracking(A, { canEdit: true, schedulePreferences: ['2099-12-31T10:30'] }));
+		render(Page, { props: { data: data(), params: { protocolo: data().protocol }, form: null } });
+
+		await screen.findByRole('heading', { name: `Demanda ${A}` });
+		await fireEvent.click(screen.getByRole('button', { name: 'Editar' }));
+		const scheduleInput = (await screen.findByLabelText('Opção 1')) as HTMLInputElement;
+		await fireEvent.input(scheduleInput, { target: { value: '' } });
+		Object.defineProperty(scheduleInput, 'validity', {
+			configurable: true,
+			value: { badInput: true }
+		});
+		await fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
+
+		expect(
+			await screen.findByText('Data e hora inválidas. Use o formato DD/MM/AAAA HH:MM')
+		).toBeInTheDocument();
+		expect(requesterEdit.updateRequesterRequest).not.toHaveBeenCalled();
+	}, 10_000);
+
+	it('não bloqueia horário antigo já salvo e não alterado', () => {
+		const pastPreference = '2026-11-09T10:00';
+		expect(scheduleErrors([pastPreference], [pastPreference])).toEqual({});
+	});
+
+	it('recusa o sexto anexo antes de colocá-lo na fila', () => {
+		const sixthAttachment = new File(['conteúdo'], 'sexto.pdf', {
+			type: 'application/pdf'
+		});
+		const result = queueRequesterEditAttachments([], [sixthAttachment], 5);
+
+		expect(result.files).toEqual([]);
+		expect(result.error).toBe('Máximo de 5 anexos por solicitação.');
+	});
+
+	it('inclui anexos enviados em pendências no limite dos existentes', () => {
+		const details = requesterEditDetails(A, {
+			attachments: [
+				{
+					id: 'request-1',
+					fileName: 'solicitacao-1.pdf',
+					mimeType: 'application/pdf',
+					sizeBytes: 128,
+					origin: 'request',
+					downloadUrl: '',
+					canDownload: false
+				},
+				{
+					id: 'request-2',
+					fileName: 'solicitacao-2.pdf',
+					mimeType: 'application/pdf',
+					sizeBytes: 128,
+					origin: 'request',
+					downloadUrl: '',
+					canDownload: false
+				},
+				{
+					id: 'request-3',
+					fileName: 'solicitacao-3.pdf',
+					mimeType: 'application/pdf',
+					sizeBytes: 128,
+					origin: 'request',
+					downloadUrl: '',
+					canDownload: false
+				},
+				{
+					id: 'pending-attachment',
+					fileName: 'resposta-pendencia.pdf',
+					mimeType: 'application/pdf',
+					sizeBytes: 128,
+					origin: 'pending_item',
+					downloadUrl: '',
+					canDownload: false
+				}
+			]
+		});
+		const fifthAttachment = new File(['conteúdo'], 'quinto.pdf', {
+			type: 'application/pdf'
+		});
+		const sixthAttachment = new File(['conteúdo'], 'sexto.pdf', {
+			type: 'application/pdf'
+		});
+		const firstSelection = queueRequesterEditAttachments(
+			[],
+			[fifthAttachment],
+			details.attachments.length
+		);
+		const secondSelection = queueRequesterEditAttachments(
+			firstSelection.files,
+			[sixthAttachment],
+			details.attachments.length
+		);
+
+		expect(firstSelection.files).toEqual([fifthAttachment]);
+		expect(firstSelection.error).toBeNull();
+		expect(secondSelection.files).toEqual([fifthAttachment]);
+		expect(secondSelection.error).toBe('Máximo de 5 anexos por solicitação.');
+	});
+
+	it('não mostra o estado vazio enquanto houver anexos novos na fila', async () => {
+		const details = requesterEditDetails(A, { attachments: [] });
+		const draft = toRequesterEditDraft(details);
+		const file = new File(['conteúdo'], 'novo.pdf', { type: 'application/pdf' });
+		const { rerender } = render(RequesterDetails, {
+			props: {
+				details,
+				mode: 'authenticated',
+				isEditMode: true,
+				draft,
+				onAttachmentsChange: vi.fn()
+			}
+		});
+
+		expect(screen.getByText('Nenhum anexo enviado.')).toBeInTheDocument();
+		await fireEvent.change(screen.getByLabelText('Selecionar novos anexos'), {
+			target: { files: [file] }
+		});
+		await rerender({ draft: { ...draft, newAttachments: [file] } });
+
+		expect(screen.queryByText('Nenhum anexo enviado.')).toBeNull();
+	});
+});
+
 describe('RF02 — acompanhamento e operação de reabertura', () => {
+	it('F00: envolve o acompanhamento carregado no contêiner com padding da página', async () => {
+		render(Page, { props: { data: data(), params: { protocolo: data().protocol }, form: null } });
+		const heading = await screen.findByRole('heading', { name: `Demanda ${A}` });
+
+		expect(heading.closest('.tracking-page')?.parentElement).toHaveClass(
+			'content-container',
+			'tracking-container'
+		);
+	});
+
+	it('remove anexo da solicitação e encaminha substituto ao salvar', async () => {
+		const existingAttachment = {
+			id: 'existing-attachment',
+			fileName: 'anexo-existente.pdf',
+			mimeType: 'application/pdf',
+			sizeBytes: 128,
+			origin: 'request' as const,
+			downloadUrl: '',
+			canDownload: false
+		};
+		const editableTracking = tracking(A, {
+			canEdit: true,
+			attachments: [existingAttachment]
+		});
+		if (editableTracking.mode !== 'authenticated')
+			throw new Error('Detalhes autenticados ausentes');
+		records.set(A, {
+			...editableTracking,
+			details: {
+				...editableTracking.details,
+				operational: {
+					...editableTracking.details.operational,
+					operationalImpact: 'Baixo',
+					desiredDeadline: '2026-11-25'
+				}
+			}
+		});
+		render(Page, { props: { data: data(), params: { protocolo: data().protocol }, form: null } });
+
+		await screen.findByRole('heading', { name: `Demanda ${A}` });
+		await fireEvent.click(screen.getByRole('button', { name: 'Editar' }));
+
+		expect(screen.getByText('anexo-existente.pdf')).toBeInTheDocument();
+		await fireEvent.click(
+			screen.getByRole('button', { name: 'Remover anexo anexo-existente.pdf' })
+		);
+		expect(screen.getByText('Remoção pendente ao salvar')).toBeInTheDocument();
+		expect(screen.getByText(/1 anexo marcado para remoção ao salvar/)).toBeInTheDocument();
+
+		const newAttachment = new File(['conteúdo'], 'anexo-novo.pdf', {
+			type: 'application/pdf'
+		});
+		await fireEvent.change(screen.getByLabelText('Selecionar novos anexos'), {
+			target: { files: [newAttachment] }
+		});
+		await fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
+
+		await waitFor(() => expect(requesterEdit.updateRequesterRequest).toHaveBeenCalledTimes(1));
+		expect(requesterEdit.updateRequesterRequest).toHaveBeenCalledWith(
+			A,
+			expect.objectContaining({ removeAttachmentIds: ['existing-attachment'] }),
+			undefined,
+			[newAttachment]
+		);
+	}, 10_000);
+
+	it('desfazer a remoção volta ao estado anterior e omite removeAttachmentIds', async () => {
+		const existingAttachment = {
+			id: 'existing-attachment',
+			fileName: 'anexo-existente.pdf',
+			mimeType: 'application/pdf',
+			sizeBytes: 128,
+			origin: 'request' as const,
+			downloadUrl: '',
+			canDownload: false
+		};
+		const editableTracking = tracking(A, {
+			canEdit: true,
+			attachments: [existingAttachment]
+		});
+		if (editableTracking.mode !== 'authenticated')
+			throw new Error('Detalhes autenticados ausentes');
+		records.set(A, {
+			...editableTracking,
+			details: {
+				...editableTracking.details,
+				operational: {
+					...editableTracking.details.operational,
+					operationalImpact: 'Baixo',
+					desiredDeadline: '2026-11-25'
+				}
+			}
+		});
+		render(Page, { props: { data: data(), params: { protocolo: data().protocol }, form: null } });
+
+		await screen.findByRole('heading', { name: `Demanda ${A}` });
+		await fireEvent.click(screen.getByRole('button', { name: 'Editar' }));
+
+		await fireEvent.click(
+			screen.getByRole('button', { name: 'Remover anexo anexo-existente.pdf' })
+		);
+		expect(screen.getByText('Remoção pendente ao salvar')).toBeInTheDocument();
+
+		await fireEvent.click(
+			screen.getByRole('button', { name: 'Desfazer remoção de anexo-existente.pdf' })
+		);
+		expect(screen.queryByText('Remoção pendente ao salvar')).toBeNull();
+		expect(screen.queryByText(/anexo\(s\) marcado\(s\)/)).toBeNull();
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
+
+		await waitFor(() => expect(requesterEdit.updateRequesterRequest).toHaveBeenCalledTimes(1));
+		const payload = requesterEdit.updateRequesterRequest.mock.calls[0][1];
+		expect(payload).not.toHaveProperty('removeAttachmentIds');
+	}, 10_000);
+
+	it('recusa anexos excedentes imediatamente incluindo arquivos de pendências', async () => {
+		const existingAttachments = [
+			...Array.from({ length: 3 }, (_, index) => ({
+				id: `request-attachment-${index}`,
+				fileName: `solicitacao-${index + 1}.pdf`,
+				mimeType: 'application/pdf',
+				sizeBytes: 128,
+				origin: 'request' as const,
+				downloadUrl: '',
+				canDownload: false
+			})),
+			{
+				id: 'pending-attachment',
+				fileName: 'resposta-pendencia.pdf',
+				mimeType: 'application/pdf',
+				sizeBytes: 128,
+				origin: 'pending_item' as const,
+				downloadUrl: '',
+				canDownload: false
+			}
+		];
+		records.set(A, {
+			mode: 'authenticated',
+			details: requesterEditDetails(A, { attachments: existingAttachments })
+		});
+		render(Page, { props: { data: data(), params: { protocolo: data().protocol }, form: null } });
+
+		await screen.findByRole('heading', { name: `Demanda ${A}` });
+		await fireEvent.click(screen.getByRole('button', { name: 'Editar' }));
+		const attachmentInput = await screen.findByLabelText('Selecionar novos anexos');
+		const fifthAttachment = new File(['conteúdo'], 'quinto.pdf', {
+			type: 'application/pdf'
+		});
+		const sixthAttachment = new File(['conteúdo'], 'sexto.pdf', {
+			type: 'application/pdf'
+		});
+
+		await fireEvent.change(attachmentInput, {
+			target: { files: [fifthAttachment, sixthAttachment] }
+		});
+
+		expect(screen.getByText('Máximo de 5 anexos por solicitação.')).toBeInTheDocument();
+		expect(screen.getByText(/5 de 5 anexos no total/)).toBeInTheDocument();
+		expect(screen.getByText('resposta-pendencia.pdf')).toBeInTheDocument();
+		expect(screen.getByText('quinto.pdf')).toBeInTheDocument();
+		expect(screen.queryByText('sexto.pdf')).toBeNull();
+		expect(
+			screen.queryByRole('button', { name: 'Remover anexo resposta-pendencia.pdf' })
+		).toBeNull();
+		for (const index of [1, 2, 3]) {
+			expect(
+				screen.getByRole('button', { name: `Remover anexo solicitacao-${index}.pdf` })
+			).toBeInTheDocument();
+		}
+	}, 10_000);
+
+	it('exibe mensagem geral e fields de um 422 perto de Salvar', async () => {
+		records.set(A, {
+			mode: 'authenticated',
+			details: requesterEditDetails(A, {
+				schedulePreferences: ['2099-12-30T10:00']
+			})
+		});
+		requesterEdit.updateRequesterRequest.mockResolvedValueOnce({
+			ok: false,
+			error: {
+				status: 422,
+				code: 'VALIDATION_ERROR',
+				retryable: false,
+				message: 'A solicitação contém campos inválidos.',
+				fields: {
+					'demand.title': 'Revise o título.',
+					'schedulePreferences.0': 'Escolha outro horário.'
+				}
+			}
+		});
+		render(Page, { props: { data: data(), params: { protocolo: data().protocol }, form: null } });
+
+		await screen.findByRole('heading', { name: `Demanda ${A}` });
+		await fireEvent.click(screen.getByRole('button', { name: 'Editar' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
+
+		const toolbar = screen.getByRole('group', { name: 'Ações de edição' });
+		expect(await within(toolbar).findByRole('alert')).toHaveTextContent(
+			'A solicitação contém campos inválidos.'
+		);
+		expect(screen.getByText('Revise o título.')).toBeInTheDocument();
+		expect(screen.getByText('Escolha outro horário.')).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: 'Salvar' })).toBeEnabled();
+	});
+
 	it.each([{ canReopen: false }, { closureRef: undefined }])(
 		'F01: oculta ação quando a capacidade ou referência está ausente (%j)',
 		async (overrides) => {

@@ -83,12 +83,16 @@ Observações:
   logs, configurações, acompanhamento) pelo logo da marca; o item `Portal` fica
   restrito a visitantes para não duplicar o item ativo.
 - A seção de rodapé agrupa as ações globais:
-  - **Notificações** (usuários autenticados) via `NotificationBell`; o painel
-    `NotificationCenter` é controlado pelo `AppShell`;
-  - **Tema claro/escuro** (oculto na tela de configurações);
-  - **Perfil** com nome, perfil e avatar, com link para `/perfil`;
-  - **Sair**, que limpa o rascunho de solicitação, encerra a sessão e redireciona
-    para `/login`.
+  - **Notificações** (usuários autenticados) via `NotificationBell`: o ícone e o
+    rótulo formam um único botão, no mesmo padrão dos demais controles da
+    sidebar; o painel `NotificationCenter` é controlado pelo `AppShell`;
+  - **Tema claro/escuro** (disponível em todas as rotas, inclusive
+    Configurações); a preferência é persistida em `localStorage` e o preview de
+    paleta da tela de configurações não a substitui;
+  - **Perfil** com nome, perfil e avatar, com link para `/perfil`, e **Sair** na
+    mesma linha (botão de ícone com rótulo acessível), que limpa o rascunho de
+    solicitação, encerra a sessão e redireciona para `/login`; o rodapé da
+    sidebar não repete o copyright exibido pelo conteúdo.
 - Visitantes veem o botão **Acesso Administrativo** apontando para `/login`.
 - Os rótulos dos controles permanecem no DOM quando recolhidos, preservando o nome
   acessível dos links e botões.
@@ -107,18 +111,24 @@ A busca fica na barra lateral e é exibida quando o usuário é visitante ou pos
 
 ### 4.3 Notificações
 
-- O sino (`NotificationBell`) fica no rodapé da `AppSidebar` e só aparece para
-  usuários autenticados.
+- O sino (`NotificationBell`) fica no rodapé da `AppSidebar`, só aparece para
+  usuários autenticados e expõe `aria-controls="notification-center"` quando o
+  painel está aberto; ele também é a âncora do popover no desktop.
 - O estado de abertura do `NotificationCenter` é de responsabilidade do `AppShell`,
-  que o renderiza como **irmão** da área principal/sidebar, fora do `app-shell__main`.
+  que o renderiza como **irmão** da área principal/sidebar, fora do `app-shell__main`,
+  alternando entre modo não-modal (desktop, `>1024px`) e modal (mobile, `<=1024px`).
 - O `AppSidebar` recebe `isNotificationCenterOpen` e `onToggleNotificationCenter`
   para acionar o sino; o `AppShell` abre, fecha e desmonta o painel.
-- No mobile, abrir o Centro fecha o drawer da sidebar. Sem isso, o painel
-  ficaria atrás da sidebar e do backdrop do drawer.
-- Enquanto o Centro está aberto, a sidebar e o `app-shell__main` ficam `inert`;
-  o backdrop do painel cobre o restante da tela.
-- O Centro move o foco para o botão de fechar, prende o `Tab` no diálogo e
-  devolve o foco ao menu (mobile) ou ao sino (desktop) ao fechar.
+- No desktop (`>1024px`), o Centro abre como **popover não-modal** ancorado ao
+  sino, à direita da sidebar e alinhado pela borda inferior; a sidebar permanece
+  expandida via `.sidebar--pinned`. Não há `inert`, backdrop nem focus trap;
+  fecha por clique fora, `Esc` ou novo clique no sino, devolvendo o foco ao sino.
+- No mobile (`<=1024px`), abrir o Centro fecha o drawer da sidebar e exibe um
+  **bottom sheet** com backdrop (`--overlay-backdrop`), `aria-modal`, focus trap
+  e `inert` na sidebar e no `app-shell__main`. Fecha pelo backdrop, botão de
+  fechar ou `Esc`, devolvendo o foco ao botão de menu.
+- O Centro move o foco para o botão de fechar ao abrir; apenas no modo modal
+  prende o `Tab` no diálogo.
 
 ### 4.4 Exceção: login
 
@@ -137,9 +147,18 @@ A busca fica na barra lateral e é exibida quando o usuário é visitante ou pos
     **76px**);
   - o `AppShell` reserva esse trilho com `padding-left`, enquanto a expansão
     sobrepõe o conteúdo sem causar reflow;
-  - a sidebar expande até `--sidebar-width-expanded` (**296px**) em `:hover` ou
-    quando algum elemento recebe `:focus-visible`, restaurando logo, rótulos e
-    campo de busca.
+  - a sidebar expande até `--sidebar-width-expanded` (**296px**) em `:hover`,
+    quando algum elemento recebe `:focus-visible` ou enquanto o Centro de
+    Notificações está aberto (`.sidebar--pinned`), restaurando logo, rótulos e
+    campo de busca;
+  - a expansão mantém a geometria dos controles: os ícones ficam no mesmo eixo
+    nos dois estados, os rótulos não quebram nem encolhem e os blocos de texto
+    preservam o espaço, evitando deslocamento dos botões sob o cursor;
+  - no desktop a densidade é compacta (padding vertical de 16px, gap de 12px e
+    linhas de 36px), com uma faixa ainda mais densa para alturas até 639px
+    (linhas de 32px, gaps menores e padding vertical de 12px), para que o
+    conteúdo caiba sem rolagem em viewports usuais; o `overflow-y` permanece
+    apenas como fallback para telas muito baixas/zoom.
 - **Touch acima de 1024px (sem hover):** a sidebar permanece expandida e sticky
   como fallback funcional; não há expansão por hover nesse cenário.
 - **Mobile/tablet (até 1024px):**

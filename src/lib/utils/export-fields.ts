@@ -1,6 +1,4 @@
 import type { ExportFieldDefinition, ExportResource } from '$lib/types/export';
-import type { SessionUser } from '$lib/types/auth';
-import { has, isRootActor } from '$lib/utils/permission-checks';
 
 // Espelho do whitelist do backend (backend/src/shared/export/exportPolicy.ts).
 // A ordem é a ordem padrão das colunas no arquivo gerado.
@@ -39,32 +37,18 @@ const FIELDS_BY_RESOURCE: Record<ExportResource, readonly ExportFieldDefinition[
 	audit_logs: AUDIT_LOG_EXPORT_FIELDS
 };
 
-/**
- * Campos sensíveis são exclusivos de perfis administrativos (Administrador ou
- * Root). Na sessão atual isso corresponde a `user:manage` ou `isRoot`.
- */
-export function canViewSensitiveExportFields(user: SessionUser | null | undefined): boolean {
-	return isRootActor(user) || has('user:manage', user);
-}
-
 export function getExportFields(resource: ExportResource): readonly ExportFieldDefinition[] {
 	return FIELDS_BY_RESOURCE[resource];
 }
 
 /**
  * Campos que o perfil pode exportar. Campos sensíveis são exclusivos de
- * perfis administrativos — a mesma regra aplicada no backend (`resolveFields`).
+ * perfis com a capacidade administrativa — a mesma regra aplicada no backend
+ * (`resolveFields`).
  */
 export function getVisibleExportFields(
 	resource: ExportResource,
 	canViewSensitiveFields: boolean
 ): readonly ExportFieldDefinition[] {
 	return getExportFields(resource).filter((field) => !field.sensitive || canViewSensitiveFields);
-}
-
-export function isExportFieldVisible(
-	field: ExportFieldDefinition,
-	canViewSensitiveFields: boolean
-): boolean {
-	return !field.sensitive || canViewSensitiveFields;
 }

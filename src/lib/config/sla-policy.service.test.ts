@@ -6,6 +6,7 @@ import {
 	loadSlaPolicyHistory,
 	loadSlaPolicyStrict,
 	loadSlaPolicyVersionDetail,
+	loadSlaTimezones,
 	parseSlaPolicyHistoryQuery,
 	saveSlaPolicyVersion,
 	validateSlaPolicyDraft
@@ -30,6 +31,7 @@ import {
 
 const mocks = vi.hoisted(() => ({
 	fetchSlaPolicy: vi.fn(),
+	fetchSlaTimezones: vi.fn(),
 	createSlaPolicyVersion: vi.fn(),
 	listSlaPolicyVersions: vi.fn(),
 	getSlaPolicyVersion: vi.fn(),
@@ -370,22 +372,154 @@ describe('sla-policy.service', () => {
 			holidays: [
 				{
 					date: '2026-12-25',
+					name: 'Natal fictício A',
 					scope: 'municipal',
-					scopeValue: 'São Paulo',
-					description: 'Feriado municipal A'
+					scopeValue: '3550308',
+					description: null
 				},
 				{
 					date: '2026-12-25',
+					name: 'Natal fictício B',
 					scope: 'municipal',
-					scopeValue: 'Campinas',
+					scopeValue: '3509502',
 					description: 'Feriado municipal B'
 				}
 			]
 		};
 		expect(validateSlaPolicyDraft(draft).valid).toBe(true);
 
-		draft.calendar.holidays[1].scopeValue = 'São Paulo';
+		draft.calendar.holidays[1].scopeValue = '3550308';
 		expect(validateSlaPolicyDraft(draft).message).toContain('duplicados');
+	});
+
+	it('valida nome, UF, código IBGE e descrição opcional do feriado (backend#344)', () => {
+		const draft = toSlaPolicyDraft(DEFAULT_SLA_POLICY_VIEW);
+		draft.justification = 'Ajuste';
+		const withHoliday = (holiday: (typeof draft.calendar.holidays)[number]) => {
+			draft.calendar = { ...structuredClone(DEFAULT_SLA_CALENDAR), holidays: [holiday] };
+			return validateSlaPolicyDraft(draft);
+		};
+		const baseHoliday = {
+			date: '2026-12-25',
+			name: 'Natal fictício',
+			scope: 'national' as const,
+			scopeValue: null,
+			description: null
+		};
+		expect(withHoliday(baseHoliday).valid).toBe(true);
+		expect(withHoliday({ ...baseHoliday, name: '  ' }).message).toContain('Nomeie');
+		expect(withHoliday({ ...baseHoliday, scope: 'state', scopeValue: 'XX' }).message).toContain(
+			'UF'
+		);
+		// UF em minúsculas é aceita no cliente e normalizada no salvamento.
+		expect(withHoliday({ ...baseHoliday, scope: 'state', scopeValue: 'sp' }).valid).toBe(true);
+		expect(
+			withHoliday({ ...baseHoliday, scope: 'municipal', scopeValue: 'São Paulo' }).message
+		).toContain('código IBGE');
+		expect(
+			withHoliday({ ...baseHoliday, scope: 'municipal', scopeValue: '9999999' }).message
+		).toContain('código IBGE');
+		expect(withHoliday({ ...baseHoliday, scope: 'municipal', scopeValue: '3550308' }).valid).toBe(
+			true
+		);
+	});
+
+	it('rejeita fuso que não é um IANA conhecido', () => {
+		const draft = toSlaPolicyDraft(DEFAULT_SLA_POLICY_VIEW);
+		draft.justification = 'Ajuste';
+		draft.calendar = { ...structuredClone(DEFAULT_SLA_CALENDAR), timezone: 'Marte/Olympus_Mons' };
+		expect(validateSlaPolicyDraft(draft).message).toContain('fuso horário');
+	});
+
+	it('normaliza feriado e fuso ao montar o payload de salvamento', async () => {
+		const draft = toSlaPolicyDraft(DEFAULT_SLA_POLICY_VIEW);
+		draft.justification = '  Ajuste  ';
+		draft.calendar = {
+			...structuredClone(DEFAULT_SLA_CALENDAR),
+			timezone: ' America/Sao_Paulo ',
+			holidays: [
+				{
+					date: '2026-12-25',
+					name: '  Natal fictício  ',
+					scope: 'state',
+					scopeValue: 'sp',
+					description: '   '
+				}
+			]
+		};
+		mocks.createSlaPolicyVersion.mockResolvedValue(versionResponse('draft'));
+		const result = await saveSlaPolicyVersion(draft);
+		expect(result.ok).toBe(true);
+		const payload = mocks.createSlaPolicyVersion.mock.calls[0][0];
+		expect(payload.calendar.timezone).toBe('America/Sao_Paulo');
+		expect(payload.calendar.holidays).toEqual([
+			{
+				date: '2026-12-25',
+				name: 'Natal fictício',
+				scope: 'state',
+				scopeValue: 'SP',
+				description: null
+			}
+		]);
+	});
+
+	it('carrega lista de fusos do endpoint e trata formato inválido', async () => {
+		mocks.fetchSlaTimezones.mockResolvedValueOnce({
+			data: ['America/Sao_Paulo', 'America/Manaus', 'America/Sao_Paulo']
+		});
+		const ok = await loadSlaTimezones();
+		expect(ok).toEqual({ ok: true, data: ['America/Sao_Paulo', 'America/Manaus'] });
+
+		mocks.fetchSlaTimezones.mockResolvedValueOnce({ data: ['America/Sao_Paulo', 42] });
+		const invalid = await loadSlaTimezones();
+		expect(invalid.ok).toBe(false);
+
+		// Lista vazia é tratada como resposta inválida (mesma degradação do erro).
+		mocks.fetchSlaTimezones.mockResolvedValueOnce({ data: [] });
+		expect((await loadSlaTimezones()).ok).toBe(false);
+		expect(mocks.fetchSlaTimezones).toHaveBeenCalledWith(undefined);
+	});
+
+	it('lê feriados no contrato novo e no legado sem name', async () => {
+		const current = activeResponse();
+		current.calendar.holidays = [
+			{
+				date: '2026-12-25',
+				name: 'Natal',
+				scope: 'national',
+				scopeValue: null,
+				description: null
+			}
+		];
+		mocks.fetchSlaPolicy.mockResolvedValue(current);
+		const loaded = await loadSlaPolicyStrict();
+		expect(loaded.ok).toBe(true);
+		if (loaded.ok) {
+			expect(loaded.data.calendar.holidays).toEqual(current.calendar.holidays);
+		}
+
+		const legacy = activeResponse() as unknown as { calendar: { holidays: unknown[] } };
+		legacy.calendar.holidays = [
+			{ date: '2026-12-25', scope: 'national', scopeValue: null, description: 'Natal legado' }
+		];
+		mocks.fetchSlaPolicy.mockResolvedValue(legacy);
+		const loadedLegacy = await loadSlaPolicyStrict();
+		expect(loadedLegacy.ok).toBe(true);
+		if (loadedLegacy.ok) {
+			expect(loadedLegacy.data.calendar.holidays).toEqual([
+				{
+					date: '2026-12-25',
+					name: 'Natal legado',
+					scope: 'national',
+					scopeValue: null,
+					description: 'Natal legado'
+				}
+			]);
+			// O draft resolvido (com o fallback de nome) passa na validação semântica.
+			const legacyDraft = toSlaPolicyDraft(loadedLegacy.data);
+			legacyDraft.justification = 'Ajuste';
+			expect(validateSlaPolicyDraft(legacyDraft).valid).toBe(true);
+		}
 	});
 
 	it('analisa filtro, paginação e identificador de versão da URL', () => {
@@ -455,8 +589,43 @@ describe('sla-policy.service', () => {
 	it('ativa uma versão e devolve o modelo atualizado', async () => {
 		mocks.activateSlaPolicyVersion.mockResolvedValue(activeResponse());
 		const result = await activateSlaPolicyVersion('7');
-		expect(mocks.activateSlaPolicyVersion).toHaveBeenCalledWith('7', undefined);
+		expect(mocks.activateSlaPolicyVersion).toHaveBeenCalledWith('7', undefined, undefined);
 		expect(result.ok).toBe(true);
 		if (result.ok) expect(result.data.status).toBe('active');
+	});
+
+	it('envia a justificativa aparada da ativação/reativação e omite quando vazia', async () => {
+		mocks.activateSlaPolicyVersion.mockResolvedValue(activeResponse());
+		await activateSlaPolicyVersion('7', '  Retornar por regressão  ');
+		expect(mocks.activateSlaPolicyVersion).toHaveBeenLastCalledWith(
+			'7',
+			'Retornar por regressão',
+			undefined
+		);
+
+		await activateSlaPolicyVersion('7', '   ');
+		expect(mocks.activateSlaPolicyVersion).toHaveBeenLastCalledWith('7', undefined, undefined);
+	});
+
+	it('rejeita localmente justificativa de ativação acima de 1000 caracteres', async () => {
+		const result = await activateSlaPolicyVersion('7', 'a'.repeat(1001));
+		expect(result.ok).toBe(false);
+		if (!result.ok) expect(result.error.message).toContain('1000');
+		expect(mocks.activateSlaPolicyVersion).not.toHaveBeenCalled();
+	});
+
+	it('mapeia 400 de justificativa na ativação', async () => {
+		mocks.activateSlaPolicyVersion.mockRejectedValueOnce(
+			new ApiError(400, 'Corpo inválido', 'validation_error')
+		);
+		const result = await activateSlaPolicyVersion('7', 'motivo');
+		expect(result).toEqual({
+			ok: false,
+			error: {
+				status: 400,
+				code: 'validation_error',
+				message: 'Revise a justificativa e tente novamente.'
+			}
+		});
 	});
 });

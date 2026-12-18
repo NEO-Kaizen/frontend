@@ -4,7 +4,8 @@ import type {
 	YesNo,
 	YesNoDetail
 } from '$lib/types/request';
-import { isFutureOrToday, isRequired, isValidText, parseNumber } from '$lib/utils/validations';
+import { isFutureOrToday, isRequired, parseNumber } from '$lib/utils/validations';
+import { validateRequesterIdentityFields } from '$lib/utils/requester-identity-validation';
 
 // Rascunho de edição: números como string para `Input type=number` aceitar
 // campo vazio. A conversão acontece só no payload (espelha `buildPayload`).
@@ -111,20 +112,7 @@ export function validateEditDraft(draft: EditableDraft): Record<string, string> 
 	const operational = draft.operational;
 	const complementary = draft.complementary;
 
-	if (!isValidText(requester.area) || !isRequired(requester.area)) {
-		errors['requester.area'] = 'Campo obrigatório, apenas texto.';
-	}
-	if ((requester.department ?? '').trim() && !isValidText(requester.department ?? '')) {
-		errors['requester.department'] = 'Apenas texto.';
-	}
-	if (!isValidText(requester.manager) || !isRequired(requester.manager)) {
-		errors['requester.manager'] = 'Campo obrigatório, apenas texto.';
-	}
-	if ((requester.additionalContact ?? '').trim().length > 0) {
-		if ((requester.additionalContact ?? '').trim().length < 3) {
-			errors['requester.additionalContact'] = 'Informe um contato válido.';
-		}
-	}
+	Object.assign(errors, validateRequesterIdentityFields(requester));
 
 	if (!isRequired(demand.title)) errors['demand.title'] = 'Campo obrigatório.';
 	if (!isRequired(demand.processName)) errors['demand.processName'] = 'Campo obrigatório.';

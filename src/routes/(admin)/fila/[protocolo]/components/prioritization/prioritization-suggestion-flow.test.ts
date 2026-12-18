@@ -114,6 +114,7 @@ describe('createPrioritizationSuggestionFlow', () => {
 		flow.accept();
 
 		expect(onAccept).toHaveBeenCalledWith(PRIORITIZATION_SUGGESTION_FIXTURE);
+		expect(flow.suggestion).toBeNull();
 		expect(flow.announcement).toContain('Sugestão aplicada às notas.');
 	});
 
