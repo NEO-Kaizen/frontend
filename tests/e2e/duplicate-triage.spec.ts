@@ -20,6 +20,18 @@ async function openAuthenticated(page: Page, context: BrowserContext, path: stri
 		}
 	]);
 	await page.goto(path);
+	await parkPointerAwayFromSidebar(page);
+}
+
+// A sidebar fixa expande por hover; em página nova o ponteiro começa em (0,0),
+// sobre ela, e pode cobrir ações à esquerda do conteúdo.
+async function parkPointerAwayFromSidebar(page: Page): Promise<void> {
+	await page.mouse.move(1000, 600);
+	await expect
+		.poll(() =>
+			page.locator('#app-sidebar').evaluate((element) => element.getBoundingClientRect().width)
+		)
+		.toBeLessThan(100);
 }
 
 async function selectOption(page: Page, label: string, option: string): Promise<void> {
