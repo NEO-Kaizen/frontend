@@ -416,14 +416,7 @@ export class DuplicateTriageMockApi {
 					perceivedCriticality: internal.operational.perceivedCriticality,
 					desiredDeadline: internal.operational.desiredDeadline
 				},
-				operational: {
-					...internal.operational,
-					mainRisks: internal.operational.mainRisks,
-					clientImpact: internal.operational.clientImpact,
-					operationalImpact: internal.operational.operationalImpact,
-					perceivedCriticality: internal.operational.perceivedCriticality,
-					desiredDeadline: internal.operational.desiredDeadline
-				},
+				operational: { ...internal.operational },
 				complementary: internal.complementary,
 				canEdit: false,
 				canCancel: false,

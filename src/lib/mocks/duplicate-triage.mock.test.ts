@@ -8,6 +8,7 @@ import { getSessionTrackingMock } from './requester-tracking.mock';
 import {
 	createTriageMock,
 	getInternalRequestMock,
+	getMockPublicStatus,
 	mockInternalRequestDetails,
 	mockRequestDetails,
 	mockRequests
@@ -80,6 +81,10 @@ describe('#418 — projeção do mock ao concluir Triagem com Duplicada (19)', (
 		const details = await tracking();
 		expect(details.status).toBe('Em triagem');
 		expect(JSON.stringify(details)).not.toContain('Justificativa interna sigilosa da triagem.');
+	});
+
+	it('não expõe um status interno quando a projeção pública não tem status público direto', () => {
+		expect(getMockPublicStatus('MAAT-1Q9Z-5RKC')).toBe('Em mapeamento');
 	});
 
 	it('exibe o nome vigente do catálogo no detalhe interno sem alterar o status público', async () => {

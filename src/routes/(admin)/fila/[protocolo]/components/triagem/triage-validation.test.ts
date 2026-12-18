@@ -137,15 +137,15 @@ describe('Triagem com Duplicada (19) — #418', () => {
 			statuses: [ELIGIBLE, BACKLOG, { ...DUPLICATE, isActive: false }]
 		});
 		const restricted = validateTriageDraft(base, {
-			statuses: [
-				ELIGIBLE,
-				BACKLOG,
-				{ ...DUPLICATE, isRestricted: true, triageMode: 'none', mappingMode: 'none' }
-			]
+			statuses: [ELIGIBLE, BACKLOG, { ...DUPLICATE, isRestricted: true }]
+		});
+		const free = validateTriageDraft(base, {
+			statuses: [ELIGIBLE, BACKLOG, { ...DUPLICATE, triageMode: 'free' }]
 		});
 
 		expect(inactive['exitStatus']).toBeDefined();
 		expect(restricted['exitStatus']).toBeDefined();
+		expect(free['exitStatus']).toBeDefined();
 	});
 });
 

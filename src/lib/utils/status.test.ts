@@ -37,15 +37,13 @@ describe('opções de status derivadas do catálogo', () => {
 		expect(triageExitOptions(disabled).some((option) => option.value === '19')).toBe(false);
 
 		const restricted = renamed.map((status) =>
-			status.id === 19
-				? {
-						...status,
-						isRestricted: true,
-						triageMode: 'none' as const,
-						mappingMode: 'none' as const
-					}
-				: status
+			status.id === 19 ? { ...status, isRestricted: true } : status
 		);
 		expect(triageExitOptions(restricted).some((option) => option.value === '19')).toBe(false);
+
+		const free = renamed.map((status) =>
+			status.id === 19 ? { ...status, triageMode: 'free' as const } : status
+		);
+		expect(triageExitOptions(free).some((option) => option.value === '19')).toBe(false);
 	});
 });

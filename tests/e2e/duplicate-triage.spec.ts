@@ -81,6 +81,7 @@ async function renameDuplicateInConfig(page: Page, newName: string): Promise<voi
 	);
 	await card.getByRole('button', { name: 'Salvar' }).click();
 	await saved;
+	await expect(page.getByText('Alterações salvas com sucesso.')).toBeVisible();
 }
 
 test.describe('#418 — Triagem oferece e conclui com Duplicada (19)', () => {
@@ -180,6 +181,12 @@ test.describe('#418 — Triagem oferece e conclui com Duplicada (19)', () => {
 		await expect(page.locator('tr', { hasText: TRIAGE_PROTOCOL })).toContainText(
 			'Demanda repetida'
 		);
+
+		await page.goto(`/acompanhar/${TRIAGE_PROTOCOL}`);
+		await expect(page.getByText('Em triagem', { exact: true }).first()).toBeVisible();
+		await expect(page.locator('main')).not.toContainText(
+			'Justificativa interna sigilosa da triagem.'
+		);
 	});
 
 	test('desativar o 19 no catálogo remove a opção da Triagem sem erro', async ({
@@ -206,6 +213,7 @@ test.describe('#418 — Triagem oferece e conclui com Duplicada (19)', () => {
 		);
 		await card.getByRole('button', { name: 'Salvar' }).click();
 		await saved;
+		await expect(page.getByText('Alterações salvas com sucesso.')).toBeVisible();
 
 		await page.goto(`/fila/${TRIAGE_PROTOCOL}`);
 		await openTriage(page);
