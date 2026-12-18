@@ -11,7 +11,8 @@
 	import { getInitials } from '$lib/utils/user';
 	import type { PaginatedResponse, RequestSummary } from '$lib/types/request';
 	import type { QueueMonitoring } from '$lib/types/queue';
-	import { formatDuration, slaStateLabel, slaVisualState } from '$lib/utils/queue-monitoring';
+	import { formatDuration } from '$lib/utils/durations';
+	import { slaStateLabel, slaVisualState } from '$lib/utils/queue-monitoring';
 	import type { Result } from '$lib/types/result';
 	import { resolve } from '$app/paths';
 	import { page as appPage } from '$app/state';
@@ -66,7 +67,7 @@
 	// células de chevron e ações também entram: o preenchimento em volta do
 	// botão não deve navegar.
 	const INTERACTIVE_SELECTOR =
-		'a, button, input, select, textarea, [role="menu"], td.expand-col, td.actions-col';
+		'a, button, input, select, textarea, label, summary, details, [role="menu"], [role="button"], [role="link"], [contenteditable="true"], td.expand-col, td.actions-col';
 
 	function toggleDetails(protocol: string): void {
 		if (expandedRows.has(protocol)) expandedRows.delete(protocol);
@@ -241,7 +242,12 @@
 											<dt>Sem movimentação</dt>
 											<dd>{formatDuration(signal.idleMilliseconds)}</dd>
 										</dl>
-										{#if signal.isSlaOverdue === null}
+										{#if signal.slaState === 'unavailable'}
+											<div class="sla-monitoring__reasons">
+												<p class="sla-monitoring__reasons-title">SLA indisponível</p>
+												<p>A publicação do motor não está disponível no momento.</p>
+											</div>
+										{:else if signal.isSlaOverdue === null}
 											<div class="sla-monitoring__reasons">
 												<p class="sla-monitoring__reasons-title">Motivo da indeterminação</p>
 												{#if signal.slaReasons?.length}
@@ -506,7 +512,8 @@
 		color: var(--status-attention);
 	}
 
-	.sla-monitoring__state[data-state='unknown'] {
+	.sla-monitoring__state[data-state='unknown'],
+	.sla-monitoring__state[data-state='unavailable'] {
 		color: var(--status-neutral);
 	}
 

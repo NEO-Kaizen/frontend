@@ -102,6 +102,13 @@ API pública usa a mesma origem do app e não há URL interna configurada.
 `SHUTDOWN_TIMEOUT=10` acompanha `TimeoutStopSec=20` do unit: o `adapter-node` espera 30s por padrão e
 o systemd encerraria o processo antes.
 
+## Dependência do backend para a RF01
+
+A fila e o WebSocket `sla-queue.v1` vêm do backend configurado em `PUBLIC_API_URL`. Para o monitoramento
+completo, o backend deve ter a borda operacional habilitada (`SLA_OPERATIONAL_ENABLED=true`) e o produtor
+corrente (`SLA_CURRENT_PRODUCER_ENABLED=true`). Sem o produtor, a interface preserva parada, idade e
+movimentação, mas exibe o SLA como indisponível; nunca usa `desired_deadline` como substituto.
+
 ## Estrutura no host
 
 O deploy é feito no lugar, sem releases paralelas nem symlinks:

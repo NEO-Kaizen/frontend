@@ -77,11 +77,9 @@ export function isAllowedReturnTo(value: string): boolean {
 /**
  * Borda do monitoramento RF01.
  *
- * O contrato atual só expõe `queue:read`; a restrição de Perfil do backend
- * (Analista/Visualizador, sem Administrador) não é representável aqui sem uma
- * permissão dedicada. Não usar `profile.name` como atalho: a arquitetura
- * homolog autoriza por Permissões e Custódia. Enquanto a permissão RF01 não
- * existir, a API e o WebSocket continuam sendo a autoridade do recorte.
+ * O backend reutiliza a custódia existente de `queue:read` (`all` ou
+ * `assigned`), sem gate por nome textual de Perfil. A restrição de linhas
+ * continua no backend; aqui só se verifica a capacidade de leitura.
  */
 export function canMonitorSlaQueue(user: SessionUser | null): boolean {
 	return can('queue:read', 'assigned', user);

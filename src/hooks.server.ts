@@ -66,17 +66,11 @@ export const handleFetch: HandleFetch = ({ event, request, fetch }) => {
 			);
 		}
 
-		// Em topologias de domínios irmãos, encaminha o cookie manualmente
-		// quando o SvelteKit não faria isso automaticamente.
-		if (target.origin === publicApiUrl.origin) {
-			const appHost = event.url.hostname;
-			const apiHost = target.hostname;
-			const kitForwards = apiHost === appHost || apiHost.endsWith(`.${appHost}`);
-
-			if (!kitForwards) {
-				const cookie = event.request.headers.get('cookie');
-				if (cookie) request.headers.set('cookie', cookie);
-			}
+		// O SvelteKit encaminha cookie apenas para a mesma origem (host + porta).
+		// Em topologias irmãs ou mesmo host com porta distinta, completa a lacuna.
+		if (target.origin === publicApiUrl.origin && target.origin !== event.url.origin) {
+			const cookie = event.request.headers.get('cookie');
+			if (cookie && !request.headers.has('cookie')) request.headers.set('cookie', cookie);
 		}
 	}
 

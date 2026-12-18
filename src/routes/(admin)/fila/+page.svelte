@@ -65,15 +65,13 @@
 	const canExport = $derived(has('queue:export', data.user));
 	const hasExportableRows = $derived(data.result.ok && data.result.data.total > 0);
 
-	// O contrato atual só expõe `queue:read`; o recorte de Perfil é aplicado
-	// pelo backend. Ver a ressalva registrada em access.service.
-	const canMonitorSla = $derived(
-		canMonitorSlaQueue(data.user ?? null) &&
-			data.metricsResult.ok &&
-			hasSlaMonitoring(data.metricsResult.data)
+	// A borda é a custódia existente de `queue:read`; o backend decide o universo.
+	const canMonitorSla = $derived(canMonitorSlaQueue(data.user ?? null));
+	const slaCapability = $derived(
+		data.metricsResult.ok && hasSlaMonitoring(data.metricsResult.data)
 	);
 	const monitoringCards = $derived(
-		canMonitorSla && data.metricsResult.ok ? monitoringMetrics(data.metricsResult.data) : []
+		slaCapability && data.metricsResult.ok ? monitoringMetrics(data.metricsResult.data) : []
 	);
 
 	const queuePath = resolve('/(admin)/fila');
@@ -208,8 +206,8 @@
 				tone: 'orange'
 			},
 			{
-				label: 'Atrasados',
-				value: data.metricsResult.data.overdueRequests,
+				label: 'Atrasadas',
+				value: data.metricsResult.data.overdueRequests ?? 'Indisponível',
 				iconName: 'priority',
 				tone: 'danger'
 			}
@@ -469,6 +467,7 @@
 			isApplying={canMonitorSla && slaApplying}
 			isProtected={canMonitorSla && (slaSnapshot?.isProtected ?? false)}
 			lastSyncedAt={canMonitorSla ? slaLastSyncedAt : null}
+			error={canMonitorSla ? (slaSnapshot?.error ?? null) : null}
 			onrefresh={handleQueueRefresh}
 		/>
 

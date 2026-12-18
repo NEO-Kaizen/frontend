@@ -7,6 +7,7 @@
 		isApplying?: boolean;
 		isProtected?: boolean;
 		lastSyncedAt?: number | null;
+		error?: string | null;
 		onrefresh?: () => void;
 	}
 
@@ -16,18 +17,25 @@
 		isApplying = false,
 		isProtected = false,
 		lastSyncedAt = null,
+		error = null,
 		onrefresh
 	}: Props = $props();
 
+	const id = $props.id();
+	const hintId = `${id}-hint`;
+	const errorId = `${id}-error`;
 	const hasPending = $derived(pendingCount > 0);
+	const hasError = $derived(typeof error === 'string' && error.length > 0);
 	const label = $derived(
 		isApplying
 			? 'Atualizando…'
 			: hasPending
 				? `Atualizar fila | ${pendingCount}`
-				: lastSyncedAt
-					? 'Fila atualizada'
-					: 'Atualizar fila'
+				: hasError
+					? 'Atualização indisponível'
+					: lastSyncedAt
+						? 'Fila atualizada'
+						: 'Atualizar fila'
 	);
 
 	export function refresh(): void {
@@ -37,12 +45,22 @@
 </script>
 
 <div class="queue-refresh">
-	<Button variant="outline" disabled={busy} loading={isApplying} onclick={refresh}>
+	<Button
+		variant="outline"
+		disabled={busy}
+		loading={isApplying}
+		aria-describedby={hasError ? errorId : hasPending && isProtected ? hintId : undefined}
+		onclick={refresh}
+	>
 		{label}
 	</Button>
 
-	{#if hasPending && isProtected}
-		<p class="queue-refresh__hint" role="status">
+	{#if hasError}
+		<p class="queue-refresh__error" id={errorId} role="alert">
+			{error}
+		</p>
+	{:else if hasPending && isProtected}
+		<p class="queue-refresh__hint" id={hintId} role="status">
 			Atualização automática pausada durante a interação.
 		</p>
 	{/if}
@@ -56,7 +74,8 @@
 		gap: var(--spacing-xs);
 	}
 
-	.queue-refresh__hint {
+	.queue-refresh__hint,
+	.queue-refresh__error {
 		margin: 0;
 		max-width: 220px;
 		text-align: right;
@@ -64,12 +83,17 @@
 		color: var(--gray);
 	}
 
+	.queue-refresh__error {
+		color: var(--status-error);
+	}
+
 	@media (max-width: 640px) {
 		.queue-refresh {
 			align-items: stretch;
 		}
 
-		.queue-refresh__hint {
+		.queue-refresh__hint,
+		.queue-refresh__error {
 			max-width: none;
 			text-align: left;
 		}

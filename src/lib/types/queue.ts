@@ -10,18 +10,19 @@ export interface QueueMetricsResponse {
 	totalRequests: number;
 	unassignedRequests: number;
 	inProgressRequests: number;
-	overdueRequests: number;
+	overdueRequests: number | null;
 	stoppedRequests?: number;
-	slaOverdueRequests?: number;
+	/** Alias de compatibilidade com a mesma autoridade de `overdueRequests`. */
+	slaOverdueRequests?: number | null;
 	slaIndeterminateRequests?: number;
-	attentionRequests?: number;
+	slaUnavailableRequests?: number;
 }
 
 // `'nenhum'` é o sentinela para solicitações ainda sem prioridade calculada
 // (`priority === null`), espelhando `'unassigned'` em `assigneeId`.
 export type PriorityFilter = RequestPriority | 'nenhum';
 
-export type MonitoringFilter = 'stopped' | 'overdue' | 'attention' | 'indeterminate';
+export type MonitoringFilter = 'stopped' | 'overdue' | 'indeterminate';
 
 /** Classificação publicada pelo Motor de SLA; o frontend nunca a recalcula. */
 export type SlaClassification = 'em-curso' | 'no-limite' | 'violado' | 'cumprido';
@@ -68,6 +69,8 @@ export interface QueueMonitoring {
 	isSlaOverdue: boolean | null;
 	slaClassification?: SlaClassification | null;
 	slaReasons?: SlaReason[] | null;
+	/** `valid`: resultado atual; `indeterminate`: sem resultado válido; `unavailable`: publicação indisponível. */
+	slaState?: 'valid' | 'indeterminate' | 'unavailable';
 	requiresAttention: boolean;
 	entryOrder: number;
 	lastActivityAt: string;

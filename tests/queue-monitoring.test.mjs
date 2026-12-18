@@ -1,4 +1,4 @@
-import { after, test } from 'node:test';
+import { afterAll as after, test } from 'vitest';
 import assert from 'node:assert/strict';
 import { createServer } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
@@ -75,7 +75,7 @@ test('acesso à fila e borda RF01 exigem queue:read custodial', () => {
 });
 
 test('filtros, paginação e atualização compartilhada da lista e das métricas', async () => {
-	for (const value of ['attention', 'stopped', 'indeterminate', 'overdue', 'invalid']) {
+	for (const value of ['stopped', 'indeterminate', 'overdue', 'invalid']) {
 		const calls = [],
 			deps = [];
 		const event = {
@@ -101,28 +101,39 @@ test('filtros, paginação e atualização compartilhada da lista e das métrica
 });
 
 test('sem inferir atraso ou somar contadores', () => {
-	assert.deepEqual(monitoringMetrics({ overdueRequests: 10 }), []);
 	assert.deepEqual(
 		monitoringMetrics({
+			overdueRequests: 10,
+			totalRequests: 0,
+			unassignedRequests: 0,
+			inProgressRequests: 0
+		}).map((i) => i.value),
+		[10]
+	);
+	assert.deepEqual(
+		monitoringMetrics({
+			overdueRequests: 2,
 			stoppedRequests: 4,
 			slaOverdueRequests: 2,
 			slaIndeterminateRequests: 0,
-			attentionRequests: 5
+			slaUnavailableRequests: 0,
+			totalRequests: 0,
+			unassignedRequests: 0,
+			inProgressRequests: 0
 		}).map((i) => i.value),
-		[4, 2, 0, 5]
+		[4, 2, 0, 0]
 	);
 	assert.equal(slaLabel(false), 'SLA sem atraso');
 	assert.equal(slaLabel(true), 'SLA em atraso');
 	assert.equal(slaLabel(null), 'SLA indeterminado');
-	assert.equal(formatDuration(-1), '—');
+	assert.equal(formatDuration(-1), '---');
 	assert.equal(hasSlaMonitoring({ overdueRequests: 10 }), false);
 	assert.equal(
 		hasSlaMonitoring({
 			overdueRequests: 10,
 			stoppedRequests: 1,
 			slaOverdueRequests: 0,
-			slaIndeterminateRequests: 2,
-			attentionRequests: 1
+			slaIndeterminateRequests: 2
 		}),
 		true
 	);
@@ -132,6 +143,7 @@ test('sem inferir atraso ou somar contadores', () => {
 	);
 	assert.equal(slaVisualState({ isSlaOverdue: false, slaClassification: 'no-limite' }), 'limit');
 	assert.equal(slaVisualState({ isSlaOverdue: null }), 'unknown');
+	assert.equal(slaVisualState({ isSlaOverdue: null, slaState: 'unavailable' }), 'unavailable');
 });
 
 const analystUser = user('Analista', queueGrant('assigned'));
@@ -158,7 +170,7 @@ function queueHtml(monitoring, metrics = {}, result, filter = 'all', user = anal
 				stoppedRequests: 0,
 				slaOverdueRequests: 0,
 				slaIndeterminateRequests: 0,
-				attentionRequests: 0,
+				slaUnavailableRequests: 0,
 				...metrics
 			}
 		},
@@ -171,7 +183,7 @@ function queueHtml(monitoring, metrics = {}, result, filter = 'all', user = anal
 	};
 	return render(Queue, { props: { data } }).body;
 }
-test('fila apresenta atenção, parada e SLA indeterminado com tempos recebidos', () => {
+test('fila apresenta parada e SLA indeterminado com tempos recebidos', () => {
 	const html = queueHtml(
 		{
 			isStopped: true,
@@ -181,17 +193,17 @@ test('fila apresenta atenção, parada e SLA indeterminado com tempos recebidos'
 			ageMilliseconds: 3600000,
 			idleMilliseconds: 60000
 		},
-		{ attentionRequests: 1 }
+		{}
 	);
 	for (const label of [
 		'Atualizar fila',
 		'Filtrar por monitoramento',
-		'Atrasados',
+		'Atrasadas',
 		'SLA indeterminado',
 		'Parada',
 		'Motivo da indeterminação',
 		'Motivo não disponível.',
-		'1 h 0 min',
+		'1 h',
 		'1 min',
 		'Ordem de entrada'
 	])
@@ -210,7 +222,7 @@ test('Visualizador recebe os indicadores RF01 sob custódia all', () => {
 			ageMilliseconds: 3600000,
 			idleMilliseconds: 60000
 		},
-		{ attentionRequests: 1 },
+		{},
 		undefined,
 		'all',
 		user('Visualizador', queueGrant('all'))
@@ -221,9 +233,7 @@ test('Visualizador recebe os indicadores RF01 sob custódia all', () => {
 	assert.doesNotMatch(html, /Requer atenção/);
 });
 
-test('capacidade ausente impede o monitoramento mesmo com queue:read', () => {
-	// A resposta comum da fila (sem os campos RF01) é a borda explícita do
-	// backend; não se usa nome de Perfil no frontend.
+test('monitoramento do item permanece visível mesmo sem métricas RF01', () => {
 	const html = queueHtml(
 		{
 			isStopped: true,
@@ -237,15 +247,15 @@ test('capacidade ausente impede o monitoramento mesmo com queue:read', () => {
 			stoppedRequests: undefined,
 			slaOverdueRequests: undefined,
 			slaIndeterminateRequests: undefined,
-			attentionRequests: undefined
+			slaUnavailableRequests: undefined
 		},
 		undefined,
 		'all',
 		adminUser
 	);
 
-	assert.doesNotMatch(html, /Filtrar por monitoramento/);
-	assert.doesNotMatch(html, /SLA indeterminado/);
+	assert.match(html, /Filtrar por monitoramento/);
+	assert.match(html, /SLA indeterminado/);
 });
 
 test('coexistência de parada e atraso mantém os dois significados', () => {
@@ -298,7 +308,7 @@ test('Administrador com a resposta comum da fila não recebe indicadores RF01', 
 			stoppedRequests: undefined,
 			slaOverdueRequests: undefined,
 			slaIndeterminateRequests: undefined,
-			attentionRequests: undefined
+			slaUnavailableRequests: undefined
 		},
 		undefined,
 		'all',
@@ -321,7 +331,7 @@ test('ausência de monitoramento, encerramento e erro de custódia', () => {
 			stoppedRequests: undefined,
 			slaOverdueRequests: undefined,
 			slaIndeterminateRequests: undefined,
-			attentionRequests: undefined
+			slaUnavailableRequests: undefined
 		}),
 		/Filtrar por monitoramento|SLA sem atraso/
 	);

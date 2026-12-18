@@ -3,8 +3,7 @@ import type { MetricItem } from '../types/metrics';
 
 const filters: { value: MonitoringFilter; label: string }[] = [
 	{ value: 'stopped', label: 'Paradas' },
-	{ value: 'overdue', label: 'SLA em atraso' },
-	{ value: 'attention', label: 'Requerem atenção' },
+	{ value: 'overdue', label: 'Atrasadas' },
 	{ value: 'indeterminate', label: 'SLA indeterminado' }
 ];
 export const monitoringOptions = [{ value: 'all', label: 'Todos' }, ...filters];
@@ -17,8 +16,9 @@ export function monitoringMetrics(data: QueueMetricsResponse): MetricItem[] {
 	const items: MetricItem[] = [
 		{ label: 'Paradas', value: data.stoppedRequests ?? '', tone: 'orange', iconName: 'pending' },
 		{
-			label: 'SLA em atraso',
-			value: data.slaOverdueRequests ?? '',
+			label: 'Atrasadas',
+			// `null` é indisponibilidade, nunca zero.
+			value: data.overdueRequests === null ? 'Indisponível' : (data.overdueRequests ?? ''),
 			tone: 'danger',
 			iconName: 'priority'
 		},
@@ -29,18 +29,24 @@ export function monitoringMetrics(data: QueueMetricsResponse): MetricItem[] {
 			iconName: 'pending'
 		},
 		{
-			label: 'Requerem atenção',
-			value: data.attentionRequests ?? '',
-			tone: 'orange',
-			iconName: 'priority'
+			label: 'SLA indisponível',
+			value: data.slaUnavailableRequests ?? '',
+			tone: 'neutral',
+			iconName: 'pending'
 		}
 	];
 	return items.filter(
-		({ value }) => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+		({ value }) =>
+			value === 'Indisponível' ||
+			(typeof value === 'number' && Number.isSafeInteger(value) && value >= 0)
 	);
 }
 
-export function slaLabel(overdue: boolean | null): string {
+export function slaLabel(
+	overdue: boolean | null,
+	state?: 'valid' | 'indeterminate' | 'unavailable'
+): string {
+	if (state === 'unavailable') return 'SLA indisponível';
 	if (overdue === true) return 'SLA em atraso';
 	if (overdue === false) return 'SLA sem atraso';
 	return 'SLA indeterminado';
@@ -53,20 +59,24 @@ export function slaLabel(overdue: boolean | null): string {
 export function slaStateLabel(signal: {
 	isSlaOverdue: boolean | null;
 	slaClassification?: string | null;
+	slaState?: 'valid' | 'indeterminate' | 'unavailable';
 }): string {
+	if (signal.slaState === 'unavailable') return 'SLA indisponível';
 	if (signal.isSlaOverdue === true) return 'SLA em atraso';
 	if (signal.slaClassification === 'no-limite') return 'SLA no limite';
 	if (signal.isSlaOverdue === false) return 'SLA sem atraso';
 	return 'SLA indeterminado';
 }
 
-export type SlaVisualState = 'ok' | 'overdue' | 'limit' | 'unknown';
+export type SlaVisualState = 'ok' | 'overdue' | 'limit' | 'unknown' | 'unavailable';
 
 /** Estado apenas para tom visual; o texto continua obrigatório. */
 export function slaVisualState(signal: {
 	isSlaOverdue: boolean | null;
 	slaClassification?: string | null;
+	slaState?: 'valid' | 'indeterminate' | 'unavailable';
 }): SlaVisualState {
+	if (signal.slaState === 'unavailable') return 'unavailable';
 	if (signal.isSlaOverdue === true) return 'overdue';
 	if (signal.slaClassification === 'no-limite') return 'limit';
 	if (signal.isSlaOverdue === false) return 'ok';
@@ -77,17 +87,10 @@ export function slaVisualState(signal: {
 export function hasSlaMonitoring(data: QueueMetricsResponse): boolean {
 	return (
 		typeof data.stoppedRequests === 'number' &&
-		typeof data.slaOverdueRequests === 'number' &&
 		typeof data.slaIndeterminateRequests === 'number' &&
-		typeof data.attentionRequests === 'number'
+		(data.overdueRequests === null || typeof data.overdueRequests === 'number')
 	);
 }
 
-export function formatDuration(ms: number): string {
-	if (!Number.isSafeInteger(ms) || ms < 0) return '—';
-	if (ms < 60000) return ms === 0 ? '0 min' : '< 1 min';
-	const minutes = Math.floor(ms / 60000);
-	return minutes < 60
-		? minutes + ' min'
-		: Math.floor(minutes / 60) + ' h ' + (minutes % 60) + ' min';
-}
+// A formatação de duração é a mesma do RF13; não há regra de SLA nela.
+export { formatDuration } from './durations';

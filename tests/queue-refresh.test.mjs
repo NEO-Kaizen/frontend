@@ -1,4 +1,4 @@
-import { after, test } from 'node:test';
+import { afterAll as after, test } from 'vitest';
 import assert from 'node:assert/strict';
 import { createServer } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
@@ -30,6 +30,13 @@ test('pendências aparecem no controle unificado', () => {
 	const body = html({ pendingCount: 3, isProtected: true });
 	assert.match(body, /Atualizar fila \| 3/);
 	assert.match(body, /Atualização automática pausada durante a interação/);
+});
+
+test('erro de comunicação tem precedência sobre o rótulo de sincronizado', () => {
+	const body = html({ lastSyncedAt: 1_700_000_000_000, error: 'Falha na conexão da fila.' });
+	assert.match(body, /Atualização indisponível/);
+	assert.doesNotMatch(body, /Fila atualizada/);
+	assert.match(body, /Falha na conexão da fila\./);
 });
 
 test('aplicação e sincronização têm estados próprios', () => {

@@ -1,4 +1,4 @@
-import { after, test } from 'node:test';
+import { afterAll as after, test } from 'vitest';
 import assert from 'node:assert/strict';
 import { createServer } from 'vite';
 
@@ -382,6 +382,32 @@ test('confirmação de outra aba sem aplicação local mantém a necessidade de 
 	assert.equal(env.applies.length, 1);
 	assert.equal(env.transport().sent.length, 0);
 	assert.equal(env.client.snapshot().pending.solicitacoesDistintas, 0);
+});
+
+test('confirmação não efetivada não marca a janela como aplicada localmente', async () => {
+	const env = setup();
+	env.client.start();
+	env.transport().open();
+	env.setProtected(true);
+
+	env.transport().message(windowFrame(RECEIPT_A, ['P1'], pending(['P1'])));
+	await flush();
+	env.transport().message({
+		v: 1,
+		tipo: 'confirmacao',
+		janelaId: RECEIPT_A,
+		efetivada: false,
+		pendentes: pending(['P1'])
+	});
+	await flush();
+
+	assert.equal(env.client.snapshot().pending.solicitacoesDistintas, 1);
+	assert.equal(env.applies.length, 0);
+
+	env.setProtected(false);
+	env.client.evaluate();
+	await flush();
+	assert.equal(env.applies.length, 1);
 });
 
 test('estado reconcilia o resumo e remove protocolo sem custódia', async () => {

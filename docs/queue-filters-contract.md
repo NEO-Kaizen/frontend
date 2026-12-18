@@ -18,6 +18,7 @@ Aplicam-se a `GET /queue` e a `GET /reports/requests.csv`.
 | `department`  | string (trim, máx. 200)                  | —           | Departamento do solicitante; comparação sem diferenciar maiúsculas.       |
 | `sortBy`      | `createdAt` \| `priority` \| `status` \| `protocol` | `createdAt` | Campo de ordenação.                                                       |
 | `sortOrder`   | `asc` \| `desc`                          | `desc`      | Direção da ordenação.                                                     |
+| `monitoring`  | `stopped` \| `overdue` \| `indeterminate` | —        | Sinais RF01; aplicado ao universo autorizado antes da paginação. `attention` foi descontinuado. |
 
 ## Envelope de `GET /queue`
 
@@ -26,6 +27,14 @@ Além de `data`, `page`, `pageSize`, `total`, `totalPages` e `assignees`, a resp
 - `departments: string[]` — departamentos distintos **globais** (não dependem dos filtros nem da paginação), já ordenados.
 
 `departments` é **obrigatório** no contrato. Durante a transição, enquanto o backend não retornar o campo, o frontend tolera a ausência e renderiza apenas a opção "Todos" no filtro de departamento.
+
+## Indicadores RF01
+
+- `overdueRequests` é a autoridade única de atraso: resultado válido e aplicável do motor de SLA. Pode ser `null` (indisponível), nunca convertido em zero.
+- `slaOverdueRequests` é alias da mesma autoridade.
+- `stoppedRequests`, `slaIndeterminateRequests` e `slaUnavailableRequests` distinguem parada, indeterminação e indisponibilidade.
+- Não existe mais `attentionRequests` nem filtro `attention`.
+- `desired_deadline` não é atraso de SLA.
 
 ## Regras
 
