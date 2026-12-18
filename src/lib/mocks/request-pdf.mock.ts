@@ -1,4 +1,4 @@
-import type { FileDownload } from '$lib/types/report';
+import type { FileDownload } from '$lib/types/attachment';
 
 export type RequestPdfMockMode = 'internal' | 'authenticated' | 'public';
 

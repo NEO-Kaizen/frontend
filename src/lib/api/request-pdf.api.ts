@@ -1,5 +1,5 @@
 import { MOCK_DOMAINS } from '$lib/mocks';
-import type { FileDownload } from '$lib/types/report';
+import type { FileDownload } from '$lib/types/attachment';
 import type { RequesterIdentity } from '$lib/types/requester-tracking';
 import { readDownloadFilename } from '$lib/utils/download';
 import { apiFetch, requesterIdentityHeaders } from './client';

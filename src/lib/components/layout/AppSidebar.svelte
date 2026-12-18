@@ -55,6 +55,7 @@
 	const FAQ_PATH = resolve('/(public)/perguntas-frequentes');
 	const QUEUE_PATH = resolve('/(admin)/fila');
 	const DASHBOARD_PATH = resolve('/(admin)/dashboard');
+	const SLA_REPORT_PATH = resolve('/(admin)/relatorios/sla');
 	const LOGS_PATH = resolve('/(admin)/historico-de-logs');
 	const USERS_PATH = resolve('/(admin)/usuarios');
 	const SETTINGS_PATH = resolve('/(admin)/configuracoes');
@@ -109,7 +110,8 @@
 		}
 
 		if (has('reports:read', currentUser)) {
-			items.push({ name: 'Dashboard', icon: 'queueChart', href: DASHBOARD_PATH });
+			items.push({ name: 'Painel Gerencial', icon: 'queueChart', href: DASHBOARD_PATH });
+			items.push({ name: 'Relatório de SLA', icon: 'schedule', href: SLA_REPORT_PATH });
 		}
 
 		if (has('audit:read', currentUser)) {
@@ -528,6 +530,14 @@
 
 		overflow-x: hidden;
 		overflow-y: auto;
+		/* A rolagem por wheel/teclado continua disponível como fallback em
+		   viewports muito baixos, mas sem exibir a barra nativa na lateral. */
+		scrollbar-width: none;
+		-ms-overflow-style: none;
+	}
+
+	.sidebar::-webkit-scrollbar {
+		display: none;
 	}
 
 	:global([data-theme='dark']) .sidebar {
@@ -1241,7 +1251,7 @@
 
 	/* Viewports baixos (ex.: notebooks com escala do sistema): aperta a
 	   densidade mantendo os mesmos eixos de ícone e a ausência de reflow. */
-	@media (hover: hover) and (pointer: fine) and (min-width: 1025px) and (max-height: 639px) {
+	@media (hover: hover) and (pointer: fine) and (min-width: 1025px) and (max-height: 720px) {
 		.sidebar {
 			padding-block: 12px;
 			gap: var(--spacing-sm);

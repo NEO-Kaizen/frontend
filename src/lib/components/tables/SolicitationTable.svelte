@@ -31,6 +31,7 @@
 		emptyMessage?: string;
 		onretry?: () => void;
 		onpagechange: (page: number) => void;
+		onselect?: (request: RequestSummary) => void;
 		// Coluna opcional "Ações" (RF09: Baixar anexos) — usada em /acompanhar,
 		// /fila e /home. Sem o snippet a tabela mantém as colunas originais.
 		rowActions?: Snippet<[RequestSummary]>;
@@ -48,6 +49,7 @@
 		emptyMessage,
 		onretry,
 		onpagechange,
+		onselect,
 		rowActions,
 		canExportPdf = false,
 		exportingProtocols = new Set<string>(),
@@ -113,7 +115,7 @@
 					{#if showPdfExport}
 						<th class="pdf-action-col"><span class="sr-only">Exportar PDF</span></th>
 					{/if}
-					<th>PROCESSO/PROTOCOLO</th>
+					<th>TÍTULO/PROTOCOLO</th>
 					<th class="status-col">STATUS</th>
 					<th class="responsavel-col">RESPONSÁVEL</th>
 					<th class="prioridade-col">PRIORIDADE</th>
@@ -168,7 +170,7 @@
 						{@const isExpanded = expandedRows.has(request.protocol)}
 						{@const detailsId = `${tableId}-details-${request.protocol}`}
 						{@const requesterAvatarUrl = resolveApiAssetUrl(request.requesterAvatarUrl)}
-						<!-- O link em PROCESSO/PROTOCOLO é a via de teclado e leitor de tela;
+						<!-- O link em TÍTULO/PROTOCOLO é a via de teclado e leitor de tela;
 						     o clique na linha inteira é só um atalho para o mouse. -->
 						<tr
 							class="data-row"
@@ -227,10 +229,25 @@
 							{/if}
 
 							<td>
-								<a class="row-link" href={resolve(detailRoute, { protocolo: request.protocol })}>
-									<span class="processo">{request.processName}</span>
-									<span class="protocolo">#{request.protocol}</span>
-								</a>
+								{#if onselect}
+									<div class="row-link">
+										<span class="processo">{request.demandTitle ?? request.processName}</span>
+										<button
+											type="button"
+											class="protocolo-action"
+											aria-haspopup="dialog"
+											onclick={() => onselect(request)}
+										>
+											<Icon iconName="visibility" iconSize="sm" />
+											<span class="protocolo">#{request.protocol}</span>
+										</button>
+									</div>
+								{:else}
+									<a class="row-link" href={resolve(detailRoute, { protocolo: request.protocol })}>
+										<span class="processo">{request.demandTitle ?? request.processName}</span>
+										<span class="protocolo">#{request.protocol}</span>
+									</a>
+								{/if}
 							</td>
 
 							<td>
@@ -322,7 +339,7 @@
 		/* Mesmo comportamento da versão anterior: abaixo desta largura a tabela
 		   não se comprime mais — o .table-scroll rola na horizontal e esconde o
 		   excedente. Deve cobrir a soma das colunas fixas (894px) + o mínimo de
-		   PROCESSO/PROTOCOLO, senão as células se sobrepõem. */
+		   TÍTULO/PROTOCOLO, senão as células se sobrepõem. */
 		min-width: 1100px;
 	}
 
@@ -450,6 +467,34 @@
 		outline: 2px solid var(--secondary-color);
 		outline-offset: 4px;
 		border-radius: var(--radius-xs);
+	}
+
+	.protocolo-action {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		padding: 0;
+		border: none;
+		background: none;
+		color: var(--secondary-color);
+		font: inherit;
+		line-height: 1.2;
+		text-align: left;
+		cursor: pointer;
+	}
+
+	.protocolo-action .protocolo {
+		color: inherit;
+	}
+
+	.protocolo-action:hover {
+		text-decoration: underline;
+	}
+
+	.protocolo-action:focus-visible {
+		outline: 2px solid var(--secondary-color);
+		outline-offset: 2px;
+		border-radius: var(--radius-sm);
 	}
 
 	.processo {

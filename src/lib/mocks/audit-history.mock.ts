@@ -7,6 +7,7 @@ import type {
 	AuditHistoryQuery,
 	AuditHistorySummary
 } from '$lib/types/audit';
+import type { AuditLogExportQuery, ExportDownload } from '$lib/types/export';
 
 // Dados fictícios do Histórico de Auditoria. Os registros já vêm em ordem
 // cronológica decrescente, como o backend ordena (`occurred_at DESC`).
@@ -19,7 +20,8 @@ const ENTITY_LABELS: Record<string, string> = {
 	request: 'Solicitações',
 	mapping: 'Mapeamento',
 	settings: 'Configuração do portal',
-	pending_item: 'Pendências'
+	pending_item: 'Pendências',
+	report: 'Relatórios'
 };
 
 function user(userId: number, displayName: string): AuditActor {
@@ -340,12 +342,22 @@ export function listAuditHistoryMock(query: AuditHistoryQuery): AuditHistoryList
 		: EVENTS;
 
 	const start = (page - 1) * limit;
+	const actors = new Map<number, string | null>();
+
+	for (const event of filtered) {
+		if (event.actor.kind === 'user' && event.actor.userId !== null) {
+			actors.set(event.actor.userId, event.actor.displayName);
+		}
+	}
 
 	return {
 		items: filtered.slice(start, start + limit).map(toSummary),
 		total: filtered.length,
 		page,
-		limit
+		limit,
+		actors: [...actors.entries()]
+			.map(([userId, displayName]) => ({ userId, displayName }))
+			.sort((a, b) => (a.displayName ?? '').localeCompare(b.displayName ?? ''))
 	};
 }
 
@@ -357,4 +369,15 @@ export function getAuditHistoryDetailMock(id: number): AuditHistoryDetail {
 	}
 
 	return event;
+}
+
+export function exportAuditLogsXlsxMock(query: AuditLogExportQuery): Promise<ExportDownload> {
+	void query;
+
+	return Promise.resolve({
+		blob: new Blob(['Arquivo XLSX demonstrativo'], {
+			type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+		}),
+		filename: 'audit-logs-demo.xlsx'
+	});
 }

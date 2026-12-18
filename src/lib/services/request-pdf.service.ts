@@ -3,7 +3,7 @@ import {
 	getRequesterRequestPdf,
 	InvalidPdfResponseError
 } from '$lib/api/request-pdf.api';
-import type { FileDownload } from '$lib/types/report';
+import type { FileDownload } from '$lib/types/attachment';
 import type { RequesterIdentity } from '$lib/types/requester-tracking';
 import { ApiError, type Result } from '$lib/types/result';
 
