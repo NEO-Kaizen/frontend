@@ -46,7 +46,7 @@
 		onretry
 	}: Props = $props();
 
-	const columnCount = 5;
+	const columnCount = 6;
 
 	// Clampa a página ao intervalo real, como na Fila.
 	const currentPage = $derived(Math.min(Math.max(page, 1), Math.max(totalPages, 1)));
