@@ -895,6 +895,9 @@ const historicalTriageProtocols = new Set<string>();
 
 interface StatusOverlay {
 	status: RequestStatus;
+	// Último status público efetivamente visitado (como `last_public_status_id`
+	// do backend). Transições para status internos preservam esse nome.
+	publicStatus?: RequestStatus;
 	lastTechnicalMessage?: string;
 	lastUpdate: string;
 }
@@ -991,6 +994,11 @@ function isValidStatusOverlay(value: unknown, statuses: PortalStatus[]): value i
 			? statuses.find((candidate) => candidate.name === record.status)
 			: undefined;
 	if (!status) return false;
+	if (record.publicStatus !== undefined) {
+		if (typeof record.publicStatus !== 'string') return false;
+		const publicStatus = statuses.find((candidate) => candidate.name === record.publicStatus);
+		if (!publicStatus?.isPublic) return false;
+	}
 	if (typeof record.lastUpdate !== 'string' || Number.isNaN(Date.parse(record.lastUpdate))) {
 		return false;
 	}
@@ -1013,6 +1021,7 @@ function loadStatusOverlay(protocol: string, statuses: PortalStatus[]): StatusOv
 			status: parsed.status,
 			lastUpdate: parsed.lastUpdate
 		};
+		if (parsed.publicStatus !== undefined) overlay.publicStatus = parsed.publicStatus;
 		if (parsed.lastTechnicalMessage !== undefined) {
 			overlay.lastTechnicalMessage = parsed.lastTechnicalMessage.trim();
 		}
@@ -1036,6 +1045,42 @@ function resolvePublicStatusName(
 	statuses: PortalStatus[]
 ): RequestStatus {
 	return displayStatusName(statusName, statuses) as RequestStatus;
+}
+
+function isPublicStatusName(statusName: string, statuses: PortalStatus[]): boolean {
+	return statuses.some((status) => status.name === statusName && status.isPublic);
+}
+
+function resolveDisplayedPublicStatus(
+	protocol: string,
+	statuses: PortalStatus[],
+	fallbackStatusName?: RequestStatus
+): RequestStatus | undefined {
+	const publicDetail = findPublicDetail(protocol);
+	if (publicDetail && isPublicStatusName(publicDetail.status, statuses)) {
+		return publicDetail.status;
+	}
+	const fallback =
+		fallbackStatusName ?? findInternalDetail(protocol)?.status ?? publicDetail?.status;
+	return fallback ? resolvePublicStatusName(fallback, statuses) : undefined;
+}
+
+function currentPublicStatusName(
+	protocol: string,
+	statuses: PortalStatus[]
+): RequestStatus | undefined {
+	return resolveDisplayedPublicStatus(protocol, statuses);
+}
+
+function resolveTransitionPublicStatus(
+	targetName: RequestStatus,
+	isPublicTransition: boolean,
+	previousPublicStatus: RequestStatus | undefined,
+	statuses: PortalStatus[]
+): RequestStatus {
+	return isPublicTransition
+		? targetName
+		: (previousPublicStatus ?? resolvePublicStatusName(targetName, statuses));
 }
 
 function findInternalDetail(protocol: string): InternalRequestDetail | undefined {
@@ -1071,7 +1116,8 @@ function syncStatusProjections(
 	statuses: PortalStatus[],
 	lastUpdate: string,
 	isPublicTransition: boolean,
-	lastTechnicalMessage?: string
+	lastTechnicalMessage?: string,
+	publicStatusName?: RequestStatus
 ): void {
 	const internal = findInternalDetail(protocol);
 	if (internal) {
@@ -1086,7 +1132,13 @@ function syncStatusProjections(
 
 	const publicDetail = findPublicDetail(protocol);
 	if (publicDetail) {
-		publicDetail.status = resolvePublicStatusName(statusName, statuses);
+		const publicStatus = isPublicTransition
+			? statusName
+			: publicStatusName && isPublicStatusName(publicStatusName, statuses)
+				? publicStatusName
+				: (currentPublicStatusName(protocol, statuses) ??
+					resolvePublicStatusName(statusName, statuses));
+		publicDetail.status = publicStatus;
 		if (isPublicTransition) publicDetail.lastUpdate = lastUpdate;
 		if (lastTechnicalMessage !== undefined)
 			publicDetail.lastTechnicalMessage = lastTechnicalMessage;
@@ -1124,13 +1176,15 @@ function applyTriageProjection(
 			: currentMessage.length > 0
 				? currentMessage
 				: undefined;
+		const previousPublicStatus = currentPublicStatusName(protocol, statuses);
 		syncStatusProjections(
 			protocol,
 			targetStatus,
 			statuses,
 			lastUpdate ?? internal.lastUpdate,
 			target.isPublic,
-			technicalMessage
+			technicalMessage,
+			resolveTransitionPublicStatus(targetStatus, target.isPublic, previousPublicStatus, statuses)
 		);
 	} else if (lastUpdate) {
 		internal.lastUpdate = lastUpdate;
@@ -1152,6 +1206,7 @@ function saveStatusOverlay(protocol: string, overlay: StatusOverlay): void {
 		status: overlay.status,
 		lastUpdate: overlay.lastUpdate
 	};
+	if (overlay.publicStatus !== undefined) value.publicStatus = overlay.publicStatus;
 	if (overlay.lastTechnicalMessage !== undefined) {
 		value.lastTechnicalMessage = overlay.lastTechnicalMessage;
 	}
@@ -1200,11 +1255,20 @@ export function hydrateRequestMock(
 			statuses,
 			overlay.lastUpdate,
 			isPublicTransition,
-			overlay.lastTechnicalMessage
+			overlay.lastTechnicalMessage,
+			overlay.publicStatus
 		);
 	}
 
 	return internal;
+}
+
+export function getMockPublicStatus(
+	protocol: string,
+	statuses: PortalStatus[] = getMockStatuses()
+): RequestStatus {
+	hydrateRequestMock(protocol, statuses);
+	return resolveDisplayedPublicStatus(protocol, statuses) ?? 'Solicitação enviada';
 }
 
 export const mockInternalRequestDetails: InternalRequestDetail[] = [
@@ -2058,6 +2122,14 @@ export async function createTriageMock(
 	else delete triage.lastTechnicalMessage;
 
 	const now = new Date().toISOString();
+	const targetName = target.name as RequestStatus;
+	const previousPublicStatus = currentPublicStatusName(protocol, statuses);
+	const nextPublicStatus = resolveTransitionPublicStatus(
+		targetName,
+		target.isPublic,
+		previousPublicStatus,
+		statuses
+	);
 	applyTriageProjection(protocol, triage, statuses, now);
 	saveTriageToSessionStorage(protocol, triage);
 	clearStatusOverlay(protocol);
@@ -2069,7 +2141,8 @@ export async function createTriageMock(
 			? previousMessage
 			: undefined;
 	saveStatusOverlay(protocol, {
-		status: target.name as RequestStatus,
+		status: targetName,
+		publicStatus: nextPublicStatus,
 		...(overlayMessage === undefined ? {} : { lastTechnicalMessage: overlayMessage }),
 		lastUpdate: now
 	});
@@ -2252,21 +2325,31 @@ export async function updateRequestStatusMock(
 
 	const previous = detail.status;
 	const now = new Date().toISOString();
+	const targetName = target.name as RequestStatus;
+	const previousPublicStatus = currentPublicStatusName(protocol, statuses);
+	const nextPublicStatus = resolveTransitionPublicStatus(
+		targetName,
+		target.isPublic,
+		previousPublicStatus,
+		statuses
+	);
 	const currentMessage =
 		typeof detail.lastTechnicalMessage === 'string' ? detail.lastTechnicalMessage.trim() : '';
 	const projectionMessage =
 		lastTechnicalMessage ?? (currentMessage.length > 0 ? currentMessage : undefined);
 	syncStatusProjections(
 		protocol,
-		target.name as RequestStatus,
+		targetName,
 		statuses,
 		now,
 		target.isPublic,
-		projectionMessage
+		projectionMessage,
+		nextPublicStatus
 	);
 	const overlayMessage = projectionMessage;
 	saveStatusOverlay(protocol, {
-		status: target.name as RequestStatus,
+		status: targetName,
+		publicStatus: nextPublicStatus,
 		...(overlayMessage === undefined ? {} : { lastTechnicalMessage: overlayMessage }),
 		lastUpdate: now
 	});

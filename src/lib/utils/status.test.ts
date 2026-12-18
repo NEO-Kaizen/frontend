@@ -21,4 +21,29 @@ describe('opções de status derivadas do catálogo', () => {
 		expect(isTerminalStatus(19, DEFAULT_STATUSES)).toBe(true);
 		expect(isRestrictedStatus(19, DEFAULT_STATUSES)).toBe(false);
 	});
+
+	it('reflete renomear, desativar e restringir o 19 nas opções de Triagem', () => {
+		const renamed = DEFAULT_STATUSES.map((status) =>
+			status.id === 19 ? { ...status, name: 'Demanda repetida' } : status
+		);
+		expect(triageExitOptions(renamed)).toContainEqual({
+			value: '19',
+			label: 'Demanda repetida'
+		});
+
+		const disabled = renamed.map((status) =>
+			status.id === 19 ? { ...status, isActive: false } : status
+		);
+		expect(triageExitOptions(disabled).some((option) => option.value === '19')).toBe(false);
+
+		const restricted = renamed.map((status) =>
+			status.id === 19 ? { ...status, isRestricted: true } : status
+		);
+		expect(triageExitOptions(restricted).some((option) => option.value === '19')).toBe(false);
+
+		const free = renamed.map((status) =>
+			status.id === 19 ? { ...status, triageMode: 'free' as const } : status
+		);
+		expect(triageExitOptions(free).some((option) => option.value === '19')).toBe(false);
+	});
 });

@@ -1,5 +1,6 @@
 import {
 	getMockClosureRef,
+	getMockPublicStatus,
 	hasHistoricalTriage,
 	hydrateRequestMock,
 	mockInternalRequestDetails,
@@ -11,7 +12,6 @@ import { getMockSessionUser } from './auth.mock';
 import { can } from '$lib/utils/permission-checks';
 import { isValidJustification } from '$lib/utils/validations';
 import { getMockSolicitationMode, getMockStatuses } from './portal-config.mock';
-import { displayStatusName } from '$lib/utils/status';
 import type {
 	PublicRequestDetails,
 	PublicVerifyPayload,
@@ -26,7 +26,7 @@ import type {
 	PendingItem,
 	RespondPendingItemBody
 } from '$lib/types/pendency';
-import type { InternalAttachment, InternalRequestDetail, RequestStatus } from '$lib/types/request';
+import type { InternalAttachment, InternalRequestDetail } from '$lib/types/request';
 import type { PortalStatus } from '$lib/types/portal-config';
 import type { MockAttachmentMeta } from './pendency.mock';
 import { ApiError } from '$lib/types/result';
@@ -157,7 +157,7 @@ function toPublicDetailsFromFixture(
 ): PublicRequestDetails {
 	return {
 		protocol: fixture.protocol,
-		status: displayStatusName(fixture.status, statuses) as RequestStatus,
+		status: getMockPublicStatus(fixture.protocol, statuses),
 		openedAt: fixture.openedAt,
 		lastUpdate: fixture.lastExternalUpdateAt ?? fixture.lastUpdate,
 		meeting: fixture.meeting,

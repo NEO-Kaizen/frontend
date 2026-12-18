@@ -10,6 +10,9 @@
   e gargalos, com mock de API próprio, sem backend.
 - `npm run test:e2e:sla` — roda somente a suíte RF10 (#367), com mock HTTP e
   build de preview, sem backend.
+- `npm run test:e2e:duplicate-triage` — roda a suíte da #418 (Status 19
+  `Duplicada` como saída de Triagem), com mock HTTP stateful próprio, sem
+  backend.
 - `npm run test:e2e:ui` — UI mode das demais suítes.
 - `npm run test:e2e:rf16:ui` — UI mode da suíte RF16.
 - `npm run test:e2e:sla:ui` — UI mode da suíte RF10.
@@ -98,6 +101,25 @@ pelo `playwright.sla-policy.config.ts`; o mesmo job `e2e` do CI executa
 As demais suítes usam `E2E_API_URL` (padrão `http://localhost:3000`), que pode
 apontar para o backend real. A suíte RF16 é excluída do `playwright.config.ts`
 principal e executada pelo `playwright.rf16.config.ts`.
+
+## #418 — Triagem com Status 19 (`Duplicada`)
+
+A suíte `tests/e2e/duplicate-triage.spec.ts` usa mock HTTP stateful próprio
+(`tests/e2e/support/duplicate-triage.ts`) para `/auth/me`, `/portal-config`,
+`/portal-config/statuses`, fila, detalhe interno, triagem e acompanhamento.
+Cobre: oferta de `Duplicada` pelo catálogo, rascunho com `exitStatus: 19`,
+conclusão enviando o id numérico, renomear/desativar o status em
+`/configuracoes`, projeção interna/fila/acompanhamento e ausência da opção no
+Mapeamento.
+
+Variáveis:
+
+- `E2E_DUPLICATE_API_URL` — origem do mock de API; padrão
+  `http://localhost:43175`.
+- `E2E_DUPLICATE_FRONTEND_PORT` — porta do app; padrão `5197`.
+
+A suíte roda por `playwright.duplicate-triage.config.ts` (integra o job `e2e`
+do CI) e está no `testIgnore` do `playwright.config.ts` principal.
 
 ## Decisões do RF16
 
