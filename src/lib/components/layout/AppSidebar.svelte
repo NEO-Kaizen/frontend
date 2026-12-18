@@ -530,6 +530,14 @@
 
 		overflow-x: hidden;
 		overflow-y: auto;
+		/* A rolagem por wheel/teclado continua disponível como fallback em
+		   viewports muito baixos, mas sem exibir a barra nativa na lateral. */
+		scrollbar-width: none;
+		-ms-overflow-style: none;
+	}
+
+	.sidebar::-webkit-scrollbar {
+		display: none;
 	}
 
 	:global([data-theme='dark']) .sidebar {
@@ -1243,7 +1251,7 @@
 
 	/* Viewports baixos (ex.: notebooks com escala do sistema): aperta a
 	   densidade mantendo os mesmos eixos de ícone e a ausência de reflow. */
-	@media (hover: hover) and (pointer: fine) and (min-width: 1025px) and (max-height: 639px) {
+	@media (hover: hover) and (pointer: fine) and (min-width: 1025px) and (max-height: 720px) {
 		.sidebar {
 			padding-block: 12px;
 			gap: var(--spacing-sm);

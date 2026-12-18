@@ -155,10 +155,11 @@ A busca fica na barra lateral e é exibida quando o usuário é visitante ou pos
     nos dois estados, os rótulos não quebram nem encolhem e os blocos de texto
     preservam o espaço, evitando deslocamento dos botões sob o cursor;
   - no desktop a densidade é compacta (padding vertical de 16px, gap de 12px e
-    linhas de 36px), com uma faixa ainda mais densa para alturas até 639px
+    linhas de 36px), com uma faixa ainda mais densa para alturas até 720px
     (linhas de 32px, gaps menores e padding vertical de 12px), para que o
     conteúdo caiba sem rolagem em viewports usuais; o `overflow-y` permanece
-    apenas como fallback para telas muito baixas/zoom.
+    apenas como fallback para telas muito baixas/zoom, com a barra de rolagem
+    nativa oculta visualmente (`scrollbar-width: none` / `::-webkit-scrollbar`).
 - **Touch acima de 1024px (sem hover):** a sidebar permanece expandida e sticky
   como fallback funcional; não há expansão por hover nesse cenário.
 - **Mobile/tablet (até 1024px):**
