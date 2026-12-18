@@ -5,6 +5,7 @@
 	import { SvelteMap } from 'svelte/reactivity';
 	import { fade, fly } from 'svelte/transition';
 	import Button from '$lib/components/Button.svelte';
+	import ExportPdfButton from '$lib/components/ExportPdfButton.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import Modal from '$lib/components/Modal.svelte';
 	import {
@@ -12,8 +13,13 @@
 		canAccessCurrentResponsible,
 		canAccessResponsible
 	} from '$lib/utils/permission-checks';
-	import { canAccessConversation, canWriteConversation } from '$lib/services/access.service';
+	import {
+		canAccessConversation,
+		canExportInternalPdf,
+		canWriteConversation
+	} from '$lib/services/access.service';
 	import { getInternalNotes } from '$lib/services/internal-note.service';
+	import { exportInternalRequestPdf } from '$lib/services/request-pdf.service';
 	import {
 		buildCreatePendingItemsPayload,
 		findOpenBatch,
@@ -24,6 +30,8 @@
 	import { updateInternalRequest } from '$lib/services/request.service';
 	import { notificationState } from '$lib/states/notification.svelte';
 	import { toastState } from '$lib/states/toast.svelte';
+	import { notifyError } from '$lib/utils/feedback';
+	import { startDownload } from '$lib/utils/download';
 	import type {
 		InternalNotesResponse,
 		MappingHistoryEntry,
@@ -212,6 +220,7 @@
 	// `isEditMode` fica no topo porque a aba ativa deriva dele (edição trava
 	// a aba em `informacoes` para não perder o rascunho).
 	let isEditMode = $state(false);
+	let isExportingPdf = $state(false);
 
 	// Lotes visuais do histórico (uma pendência = um `batchId`, §5) a partir da
 	// listagem do server load. O badge conta itens `responded` — respostas
@@ -323,6 +332,8 @@
 	]);
 
 	const currentUser = $derived(page.data.user);
+	// Exportação interna segue a mesma chave da fila e da home (`queue:export`).
+	const canExportPdf = $derived(canExportInternalPdf(currentUser));
 	// Responsável do mapeamento do primeiro GET da solicitação + `/auth/me`
 	// (via `page.data.user`) — nunca do GET do mapeamento.
 	const mappingAssigneeId = $derived(solicitation.mappingAssignee?.id ?? null);
@@ -613,6 +624,25 @@
 		Object.assign(errors, next);
 	}
 
+	async function handleExportPdf(): Promise<void> {
+		if (!canExportPdf || isExportingPdf) return;
+
+		isExportingPdf = true;
+
+		try {
+			const result = await exportInternalRequestPdf(solicitation.protocol);
+
+			if (!result.ok) {
+				notifyError(result.error.message);
+				return;
+			}
+
+			startDownload(result.data.blob, result.data.filename);
+		} finally {
+			isExportingPdf = false;
+		}
+	}
+
 	async function handleSave(): Promise<void> {
 		if (!draft || isSaving) return;
 		const validation = validateEditDraft(draft);
@@ -892,6 +922,10 @@
 					<Icon iconName="edit" iconSize="sm" />
 					<span>Editar</span>
 				</button>
+			{/if}
+
+			{#if canExportPdf && !isEditMode && !isPendencyMode}
+				<ExportPdfButton loading={isExportingPdf} onExport={() => void handleExportPdf()} />
 			{/if}
 		</div>
 	</div>
