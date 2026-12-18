@@ -105,11 +105,12 @@ export const DEFAULT_CATEGORIES: PortalCategory[] = [
 	}
 ];
 
-// Status padrão do ciclo de vida das solicitações (Card 6) — 17 linhas v4
-// (amend Anexo A). `18 Fora do escopo, 19 Duplicada` removidos (eram saídas
-// `isTriageExit` de `contract-triage_04.md`). `isCore` 7 vitais `1,3,4,6,7,16,17`,
-// `isTerminal` só `16,17`, `isRestricted` só `11 Priorizado none/none`,
-// `isPaused` (RF13) só `4 Pendente de informações`.
+// Status padrão do ciclo de vida das solicitações (Card 6) — 18 linhas v4:
+// ids 1–17 + o 19 `Duplicada` restaurado como saída configurável de Triagem
+// (spec backend#350 / issue backend#351). O id 18 `Fora do escopo` permanece
+// ausente. `isCore` continua com 7 vitais `1,3,4,6,7,16,17`; `isTerminal` é
+// `16,17,19`; `isRestricted` só `11 Priorizado none/none`; `isPaused` (RF13) só
+// `4 Pendente de informações`. O 19 não é a Marcação de duplicidade do RF25.
 // Valor de `isPaused` de um Status criado na tela de Configurações (RF13): novo
 // Status conta como tempo ativo até o Administrador marcá-lo como pausa.
 export const DEFAULT_NEW_STATUS_PAUSED = false;
@@ -351,6 +352,20 @@ export const DEFAULT_STATUSES: PortalStatus[] = [
 		mappingMode: 'conclusion_only',
 		isRestricted: false,
 		tone: 'error',
+		isActive: true
+	},
+	{
+		id: 19,
+		name: 'Duplicada',
+		isCore: false,
+		isPublic: false,
+		isTerminal: true,
+		isPaused: false,
+		isDuplicateCorpusEligible: false,
+		triageMode: 'conclusion_only',
+		mappingMode: 'none',
+		isRestricted: false,
+		tone: 'neutral',
 		isActive: true
 	}
 ];

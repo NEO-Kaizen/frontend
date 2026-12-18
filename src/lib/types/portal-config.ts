@@ -144,7 +144,7 @@ export type ThemePalette = keyof PortalTheme;
 
 // Status do ciclo de vida da solicitação (Card 6) — v4 (amend §Tipos).
 // `isCore` substitui PROTECTED_STATUS_NAMES (8→7), `isTerminal` encerra a
-// solicitação (qualquer status pode ser terminal; por padrão só 16,17), `isPublic`
+// solicitação (qualquer status pode ser terminal; por padrão 16,17,19), `isPublic`
 // substitui visibility (false = só equipe, solicitante vê último público),
 // `triageMode/mappingMode` normalizam Acessível+Apenas, `isRestricted` substitui
 // allowedRoles. A ordem de exibição é a ordem do array (sem `order` explícito);
