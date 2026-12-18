@@ -410,6 +410,15 @@ test.describe('RF15 — Relatório de SLA e gargalos', () => {
 		await expect(alert.getByRole('button', { name: 'Tentar novamente' })).toHaveCount(0);
 		await expect(page.getByRole('button', { name: 'Exportar', exact: true })).toBeDisabled();
 
+		// Com o ponteiro no canto superior esquerdo, a sidebar fixa expande por hover
+		// e cobre o link; tira o mouse antes de clicar.
+		await page.mouse.move(1000, 600);
+		await expect
+			.poll(() =>
+				page.locator('#app-sidebar').evaluate((element) => element.getBoundingClientRect().width)
+			)
+			.toBeLessThan(100);
+
 		await alert.getByRole('link', { name: 'Limpar filtros' }).click();
 		await expect(page).toHaveURL(new RegExp(`${REPORT_PATH}$`));
 		await expect(accumulationTable(page)).toBeVisible();
