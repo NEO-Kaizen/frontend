@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { loginMock } from './auth.mock';
 import { savePrioritizationMock } from './prioritization.mock';
-import { assignAnalystMock, createTriageMock } from './requests.mock';
+import { assignAnalystMock, createTriageMock, getInternalRequestMock } from './requests.mock';
 import type { CreateTriagePayload } from '$lib/types/triage';
 
 function triagePayload(): CreateTriagePayload {
@@ -39,6 +39,22 @@ describe('requests.mock — RF29', () => {
 		const triage = await createTriageMock('MAAT-8K3P-9X2M', triagePayload());
 
 		expect(triage.exitStatus).toBe(9);
+	});
+
+	it('createTriageMock aceita a saída numérica 19 e move o status interno para Duplicada', async () => {
+		await savePrioritizationMock('MAAT-8K3P-9X2M', { impacto_operacional: 4 });
+
+		const triage = await createTriageMock('MAAT-8K3P-9X2M', {
+			...triagePayload(),
+			exitStatus: 19,
+			result: 'Demanda já atendida em outra solicitação.'
+		});
+
+		expect(triage.exitStatus).toBe(19);
+		expect(triage.lastTechnicalMessage).toBeUndefined();
+		const internal = await getInternalRequestMock('MAAT-8K3P-9X2M');
+		expect(internal.status).toBe('Duplicada');
+		expect(internal.triage?.exitStatus).toBe(19);
 	});
 
 	it('RN09: fixture interna MAAT-6H3P-8VXM está Elegível e designar mapeamento avança o status', async () => {

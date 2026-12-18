@@ -4,6 +4,7 @@ import {
 	saveCategories,
 	saveStatuses,
 	loadDuplicateDetectionStrict,
+	loadPortalConfigStrict,
 	saveDuplicateDetection
 } from './portal-config.service';
 import { DEFAULT_PORTAL_CONFIG } from './portal-defaults';
@@ -63,6 +64,58 @@ describe('portal-config.service — allowlists e duplicidade', () => {
 			statuses: Array<Record<string, unknown>>;
 		};
 		expect(sent.statuses[0]).toMatchObject({ isDuplicateCorpusEligible: true });
+	});
+
+	it('preserva o 19 restaurado com nome customizado vindo do backend sem recriar o 18', async () => {
+		const restored = {
+			id: 19,
+			name: 'Duplicada da casa',
+			isCore: false,
+			isPublic: false,
+			isTerminal: true,
+			isPaused: false,
+			isDuplicateCorpusEligible: false,
+			triageMode: 'conclusion_only' as const,
+			mappingMode: 'none' as const,
+			isRestricted: false,
+			tone: 'neutral' as const,
+			isActive: true
+		};
+		mocks.fetchPortalConfig.mockResolvedValue({
+			...DEFAULT_PORTAL_CONFIG,
+			statuses: [...statuses().filter((status) => status.id !== 19), restored]
+		});
+
+		const result = await loadPortalConfigStrict();
+
+		expect(result.ok).toBe(true);
+		if (!result.ok) return;
+		expect(result.data.statuses.map((status) => status.id)).toEqual([
+			1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 19
+		]);
+		expect(result.data.statuses.find((status) => status.id === 19)).toEqual(restored);
+	});
+
+	it('salva o 19 renomeado e desativado sem tratá-lo como status vital', async () => {
+		const pristine = statuses();
+		const payload = pristine.map((status) =>
+			status.id === 19 ? { ...status, name: 'Duplicada revisada', isActive: false } : status
+		);
+		mocks.updateStatuses.mockResolvedValue({ statuses: payload });
+
+		const result = await saveStatuses({ statuses: payload }, { statuses: pristine });
+
+		expect(result.ok).toBe(true);
+		const sent = mocks.updateStatuses.mock.calls[0][0] as { statuses: PortalStatus[] };
+		expect(sent.statuses.find((status) => status.id === 19)).toMatchObject({
+			name: 'Duplicada revisada',
+			isActive: false,
+			isCore: false,
+			isTerminal: true,
+			triageMode: 'conclusion_only',
+			mappingMode: 'none'
+		});
+		expect(sent.statuses.some((status) => status.id === 18)).toBe(false);
 	});
 
 	it('lê a configuração de duplicidade válida', async () => {
