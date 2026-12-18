@@ -13,6 +13,16 @@ const AUDIT_HISTORY_PATH = '/audit-history';
 const AUDIT_EXPORT_PATH = '/audit-history/export.xlsx';
 const FALLBACK_EXPORT_FILENAME = 'audit-logs.xlsx';
 
+// Só envia o que está preenchido: o backend rejeita chaves desconhecidas e
+// valores vazios em datas.
+function buildAuditParams(query: object): URLSearchParams {
+	const params = new URLSearchParams();
+	for (const [key, value] of Object.entries(query)) {
+		if (value !== undefined && value !== '') params.set(key, String(value));
+	}
+	return params;
+}
+
 export async function listAuditHistory(
 	query: AuditHistoryQuery,
 	fetchImpl?: typeof fetch
@@ -22,21 +32,7 @@ export async function listAuditHistory(
 		return listAuditHistoryMock(query);
 	}
 
-	const params = new URLSearchParams();
-
-	if (query.page !== undefined) {
-		params.set('page', String(query.page));
-	}
-
-	if (query.limit !== undefined) {
-		params.set('limit', String(query.limit));
-	}
-
-	if (query.entityType) {
-		params.set('entityType', query.entityType);
-	}
-
-	const queryString = params.toString();
+	const queryString = buildAuditParams(query).toString();
 
 	return apiClient<AuditHistoryListResponse>(
 		queryString ? `${AUDIT_HISTORY_PATH}?${queryString}` : AUDIT_HISTORY_PATH,
@@ -63,22 +59,15 @@ export async function getAuditLogsXlsx(query: AuditLogExportQuery): Promise<Expo
 		return exportAuditLogsXlsxMock(query);
 	}
 
-	const params = new URLSearchParams();
+	const { fields, presetId, ...filters } = query;
+	const params = buildAuditParams(filters);
 
-	if (query.entityType) {
-		params.set('entityType', query.entityType);
+	if (fields && fields.length > 0) {
+		params.set('fields', fields.join(','));
 	}
 
-	if (query.actorId !== undefined) {
-		params.set('actorId', String(query.actorId));
-	}
-
-	if (query.fields && query.fields.length > 0) {
-		params.set('fields', query.fields.join(','));
-	}
-
-	if (query.presetId !== undefined) {
-		params.set('presetId', String(query.presetId));
+	if (presetId !== undefined) {
+		params.set('presetId', String(presetId));
 	}
 
 	return fetchExportDownload(AUDIT_EXPORT_PATH, params, FALLBACK_EXPORT_FILENAME);

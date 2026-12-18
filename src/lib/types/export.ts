@@ -71,6 +71,12 @@ export interface QueueExportQuery extends QueueFilterQuery {
 export interface AuditLogExportQuery {
 	entityType?: string;
 	actorId?: number;
+	from?: string;
+	to?: string;
+	user?: string;
+	actionType?: string;
+	search?: string;
+	order?: 'asc' | 'desc';
 	fields?: string[];
 	presetId?: number;
 }
