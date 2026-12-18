@@ -43,7 +43,7 @@ export interface AuditHistoryListResponse {
 	total: number;
 	page: number;
 	limit: number;
-	actors?: AuditActorOption[];
+	actors: AuditActorOption[];
 }
 
 // Detalhe completo do evento — alimenta o modal aberto ao clicar no log.

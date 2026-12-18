@@ -40,15 +40,3 @@ const FIELDS_BY_RESOURCE: Record<ExportResource, readonly ExportFieldDefinition[
 export function getExportFields(resource: ExportResource): readonly ExportFieldDefinition[] {
 	return FIELDS_BY_RESOURCE[resource];
 }
-
-/**
- * Campos que o perfil pode exportar. Campos sensíveis são exclusivos de
- * perfis com a capacidade administrativa — a mesma regra aplicada no backend
- * (`resolveFields`).
- */
-export function getVisibleExportFields(
-	resource: ExportResource,
-	canViewSensitiveFields: boolean
-): readonly ExportFieldDefinition[] {
-	return getExportFields(resource).filter((field) => !field.sensitive || canViewSensitiveFields);
-}

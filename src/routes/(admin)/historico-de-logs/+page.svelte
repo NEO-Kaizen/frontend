@@ -52,7 +52,7 @@
 		const actors = new SvelteMap<string, string>();
 		const sourceActors = result.ok ? result.data.actors : undefined;
 
-		if (sourceActors && sourceActors.length > 0) {
+		if (sourceActors) {
 			for (const actor of sourceActors) {
 				actors.set(String(actor.userId), actor.displayName ?? `Usuário ${actor.userId}`);
 			}

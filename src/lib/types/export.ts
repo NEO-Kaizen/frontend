@@ -39,8 +39,8 @@ export interface ExportDownload {
 	filename: string;
 }
 
-// `filters` é um record livre no backend; aqui só lemos as chaves conhecidas
-// de cada recurso para reidratar o formulário de exportação.
+// `filters` é um record JSON validado pelo schema do recurso no backend; aqui
+// só lemos as chaves conhecidas de cada recurso para reidratar o formulário.
 export interface ExportPresetConfig {
 	filters?: Record<string, unknown>;
 	fields?: string[];

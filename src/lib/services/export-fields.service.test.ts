@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { getVisibleExportFields } from './export-fields';
+﻿import { describe, expect, it } from 'vitest';
+import { getVisibleExportFields } from './export-fields.service';
 
 describe('export-fields', () => {
 	it('oculta campos sensíveis de logs para perfis sem capacidade administrativa', () => {

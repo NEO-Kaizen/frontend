@@ -26,7 +26,8 @@
 	} from '$lib/types/export';
 	import type { Result } from '$lib/types/result';
 	import { startDownload } from '$lib/utils/download';
-	import { getExportFields, getVisibleExportFields } from '$lib/constants/export-fields';
+	import { getExportFields } from '$lib/constants/export-fields';
+	import { getVisibleExportFields } from '$lib/services/export-fields.service';
 
 	interface Props {
 		resource: ExportResource;
@@ -442,6 +443,12 @@
 		margin: 0;
 		font: var(--label);
 		color: var(--gray);
+	}
+
+	.form-error {
+		margin: 0;
+		font: var(--label);
+		color: var(--status-red);
 	}
 
 	.actions {
