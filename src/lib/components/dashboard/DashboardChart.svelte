@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
 	import type { Chart, ChartConfiguration, ChartType } from 'chart.js';
+	import { buildDoughnutLegendLabels, createDoughnutValuesPlugin } from '$lib/utils/chart-doughnut';
 
 	type DashboardChartType = Extract<ChartType, 'bar' | 'line' | 'doughnut'>;
 
@@ -34,6 +35,8 @@
 	function buildConfiguration(): ChartConfiguration<DashboardChartType, number[], string> {
 		return {
 			type,
+			// Rosca: números visíveis dentro das fatias, sem depender do tooltip.
+			plugins: type === 'doughnut' ? [createDoughnutValuesPlugin<DashboardChartType>()] : [],
 			data: {
 				labels,
 				datasets: [
@@ -42,7 +45,7 @@
 						backgroundColor: colors,
 						borderColor: colors,
 						borderWidth: type === 'line' ? 2 : 1,
-						tension: type === 'line' ? 0.3 : 0,
+						tension: 0,
 						fill: type === 'line'
 					}
 				]
@@ -57,7 +60,13 @@
 					legend: {
 						display: type === 'doughnut',
 						position: 'bottom',
-						labels: { color: textColor }
+						labels: {
+							color: textColor,
+							// Rosca: legenda com quantidade e percentual de cada fatia.
+							...(type === 'doughnut' && {
+								generateLabels: (instance) => buildDoughnutLegendLabels(instance, textColor)
+							})
+						}
 					},
 					tooltip: { enabled: true }
 				},
@@ -128,7 +137,7 @@
 		</tr>
 	</thead>
 	<tbody>
-		{#each labels as label, index (label)}
+		{#each labels as label, index (index)}
 			<tr>
 				<th scope="row">{label}</th>
 				<td>{values[index] ?? 0}</td>

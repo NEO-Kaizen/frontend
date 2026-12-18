@@ -30,6 +30,7 @@
 		emptyMessage?: string;
 		onretry?: () => void;
 		onpagechange: (page: number) => void;
+		onselect?: (request: RequestSummary) => void;
 		// Coluna opcional "Ações" (RF09: Baixar anexos) — usada em /acompanhar,
 		// /fila e /home. Sem o snippet a tabela mantém as colunas originais.
 		rowActions?: Snippet<[RequestSummary]>;
@@ -44,6 +45,7 @@
 		emptyMessage,
 		onretry,
 		onpagechange,
+		onselect,
 		rowActions
 	}: Props = $props();
 
@@ -204,10 +206,25 @@
 							</td>
 
 							<td>
-								<a class="row-link" href={resolve(detailRoute, { protocolo: request.protocol })}>
-									<span class="processo">{request.demandTitle ?? request.processName}</span>
-									<span class="protocolo">#{request.protocol}</span>
-								</a>
+								{#if onselect}
+									<div class="row-link">
+										<span class="processo">{request.demandTitle ?? request.processName}</span>
+										<button
+											type="button"
+											class="protocolo-action"
+											aria-haspopup="dialog"
+											onclick={() => onselect(request)}
+										>
+											<Icon iconName="visibility" iconSize="sm" />
+											<span class="protocolo">#{request.protocol}</span>
+										</button>
+									</div>
+								{:else}
+									<a class="row-link" href={resolve(detailRoute, { protocolo: request.protocol })}>
+										<span class="processo">{request.demandTitle ?? request.processName}</span>
+										<span class="protocolo">#{request.protocol}</span>
+									</a>
+								{/if}
 							</td>
 
 							<td>
@@ -421,6 +438,34 @@
 		outline: 2px solid var(--secondary-color);
 		outline-offset: 4px;
 		border-radius: var(--radius-xs);
+	}
+
+	.protocolo-action {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		padding: 0;
+		border: none;
+		background: none;
+		color: var(--secondary-color);
+		font: inherit;
+		line-height: 1.2;
+		text-align: left;
+		cursor: pointer;
+	}
+
+	.protocolo-action .protocolo {
+		color: inherit;
+	}
+
+	.protocolo-action:hover {
+		text-decoration: underline;
+	}
+
+	.protocolo-action:focus-visible {
+		outline: 2px solid var(--secondary-color);
+		outline-offset: 2px;
+		border-radius: var(--radius-sm);
 	}
 
 	.processo {
