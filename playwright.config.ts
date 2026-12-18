@@ -14,7 +14,8 @@ export default defineConfig({
 		'**/sla-policy.spec.ts',
 		'**/session-idle.spec.ts',
 		'**/users-authority.spec.ts',
-		'**/sla-report.spec.ts'
+		'**/sla-report.spec.ts',
+		'**/duplicate-triage.spec.ts'
 	],
 	fullyParallel: false,
 	forbidOnly: !!process.env.CI,

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createEmptyTriageAssessment, type TriageAssessment } from '$lib/types/triage';
 import type { PortalStatus } from '$lib/types/portal-config';
 import {
+	toTriagePayload,
 	validateTriageDraft,
 	validateTriageField,
 	type TriageValidationContext
@@ -27,7 +28,17 @@ function status(overrides: Partial<PortalStatus>): PortalStatus {
 
 const ELIGIBLE = status({});
 const BACKLOG = status({ id: 5, name: 'Backlog', tone: 'info' });
+const DUPLICATE = status({
+	id: 19,
+	name: 'Duplicada',
+	tone: 'neutral',
+	isTerminal: true,
+	mappingMode: 'none'
+});
 const context: TriageValidationContext = { statuses: [ELIGIBLE, BACKLOG] };
+const duplicateContext: TriageValidationContext = {
+	statuses: [ELIGIBLE, BACKLOG, DUPLICATE]
+};
 
 function draft(overrides: Partial<TriageAssessment>): TriageAssessment {
 	return {
@@ -80,6 +91,61 @@ describe('validateTriageDraft — RF29 não aderente + Elegível', () => {
 		);
 
 		expect(errors['exitStatus']).toBeUndefined();
+	});
+});
+
+describe('Triagem com Duplicada (19) — #418', () => {
+	it('aceita o 19 ativo como saída de Triagem sem exigir retorno ao solicitante', () => {
+		const errors = validateTriageDraft(
+			draft({
+				adherentToScope: 'Sim',
+				preliminaryComplexity: 'Baixa',
+				perceivedRisks: 'Baixo',
+				exitStatus: 19
+			}),
+			duplicateContext
+		);
+
+		expect(errors['exitStatus']).toBeUndefined();
+		expect(errors['lastTechnicalMessage']).toBeUndefined();
+	});
+
+	it('envia o 19 numérico e omite retorno ao solicitante de status interno', () => {
+		const payload = toTriagePayload(
+			draft({
+				adherentToScope: 'Sim',
+				preliminaryComplexity: 'Baixa',
+				perceivedRisks: 'Baixo',
+				exitStatus: 19,
+				lastTechnicalMessage: 'Texto que não deve vazar para status interno.'
+			}),
+			duplicateContext.statuses
+		);
+
+		expect(payload.exitStatus).toBe(19);
+		expect(payload).not.toHaveProperty('lastTechnicalMessage');
+	});
+
+	it('recusa o 19 inativo ou restrito como saída de Triagem', () => {
+		const base = draft({
+			adherentToScope: 'Sim',
+			preliminaryComplexity: 'Baixa',
+			perceivedRisks: 'Baixo',
+			exitStatus: 19
+		});
+		const inactive = validateTriageDraft(base, {
+			statuses: [ELIGIBLE, BACKLOG, { ...DUPLICATE, isActive: false }]
+		});
+		const restricted = validateTriageDraft(base, {
+			statuses: [
+				ELIGIBLE,
+				BACKLOG,
+				{ ...DUPLICATE, isRestricted: true, triageMode: 'none', mappingMode: 'none' }
+			]
+		});
+
+		expect(inactive['exitStatus']).toBeDefined();
+		expect(restricted['exitStatus']).toBeDefined();
 	});
 });
 

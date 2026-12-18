@@ -895,6 +895,9 @@ const historicalTriageProtocols = new Set<string>();
 
 interface StatusOverlay {
 	status: RequestStatus;
+	// Último status público efetivamente visitado (como `last_public_status_id`
+	// do backend). Transições para status internos preservam esse nome.
+	publicStatus?: RequestStatus;
 	lastTechnicalMessage?: string;
 	lastUpdate: string;
 }
@@ -991,6 +994,11 @@ function isValidStatusOverlay(value: unknown, statuses: PortalStatus[]): value i
 			? statuses.find((candidate) => candidate.name === record.status)
 			: undefined;
 	if (!status) return false;
+	if (record.publicStatus !== undefined) {
+		if (typeof record.publicStatus !== 'string') return false;
+		const publicStatus = statuses.find((candidate) => candidate.name === record.publicStatus);
+		if (!publicStatus?.isPublic) return false;
+	}
 	if (typeof record.lastUpdate !== 'string' || Number.isNaN(Date.parse(record.lastUpdate))) {
 		return false;
 	}
@@ -1013,6 +1021,7 @@ function loadStatusOverlay(protocol: string, statuses: PortalStatus[]): StatusOv
 			status: parsed.status,
 			lastUpdate: parsed.lastUpdate
 		};
+		if (parsed.publicStatus !== undefined) overlay.publicStatus = parsed.publicStatus;
 		if (parsed.lastTechnicalMessage !== undefined) {
 			overlay.lastTechnicalMessage = parsed.lastTechnicalMessage.trim();
 		}
@@ -1036,6 +1045,22 @@ function resolvePublicStatusName(
 	statuses: PortalStatus[]
 ): RequestStatus {
 	return displayStatusName(statusName, statuses) as RequestStatus;
+}
+
+function isPublicStatusName(statusName: string, statuses: PortalStatus[]): boolean {
+	return statuses.some((status) => status.name === statusName && status.isPublic);
+}
+
+function currentPublicStatusName(
+	protocol: string,
+	statuses: PortalStatus[]
+): RequestStatus | undefined {
+	const publicDetail = findPublicDetail(protocol);
+	if (publicDetail && isPublicStatusName(publicDetail.status, statuses)) {
+		return publicDetail.status;
+	}
+	const internal = findInternalDetail(protocol);
+	return internal ? resolvePublicStatusName(internal.status, statuses) : undefined;
 }
 
 function findInternalDetail(protocol: string): InternalRequestDetail | undefined {
@@ -1071,7 +1096,8 @@ function syncStatusProjections(
 	statuses: PortalStatus[],
 	lastUpdate: string,
 	isPublicTransition: boolean,
-	lastTechnicalMessage?: string
+	lastTechnicalMessage?: string,
+	publicStatusName?: RequestStatus
 ): void {
 	const internal = findInternalDetail(protocol);
 	if (internal) {
@@ -1086,7 +1112,13 @@ function syncStatusProjections(
 
 	const publicDetail = findPublicDetail(protocol);
 	if (publicDetail) {
-		publicDetail.status = resolvePublicStatusName(statusName, statuses);
+		const publicStatus = isPublicTransition
+			? statusName
+			: publicStatusName && isPublicStatusName(publicStatusName, statuses)
+				? publicStatusName
+				: (currentPublicStatusName(protocol, statuses) ??
+					resolvePublicStatusName(statusName, statuses));
+		publicDetail.status = publicStatus;
 		if (isPublicTransition) publicDetail.lastUpdate = lastUpdate;
 		if (lastTechnicalMessage !== undefined)
 			publicDetail.lastTechnicalMessage = lastTechnicalMessage;
@@ -1124,13 +1156,15 @@ function applyTriageProjection(
 			: currentMessage.length > 0
 				? currentMessage
 				: undefined;
+		const previousPublicStatus = currentPublicStatusName(protocol, statuses);
 		syncStatusProjections(
 			protocol,
 			targetStatus,
 			statuses,
 			lastUpdate ?? internal.lastUpdate,
 			target.isPublic,
-			technicalMessage
+			technicalMessage,
+			target.isPublic ? targetStatus : previousPublicStatus
 		);
 	} else if (lastUpdate) {
 		internal.lastUpdate = lastUpdate;
@@ -1152,6 +1186,7 @@ function saveStatusOverlay(protocol: string, overlay: StatusOverlay): void {
 		status: overlay.status,
 		lastUpdate: overlay.lastUpdate
 	};
+	if (overlay.publicStatus !== undefined) value.publicStatus = overlay.publicStatus;
 	if (overlay.lastTechnicalMessage !== undefined) {
 		value.lastTechnicalMessage = overlay.lastTechnicalMessage;
 	}
@@ -1200,11 +1235,25 @@ export function hydrateRequestMock(
 			statuses,
 			overlay.lastUpdate,
 			isPublicTransition,
-			overlay.lastTechnicalMessage
+			overlay.lastTechnicalMessage,
+			overlay.publicStatus
 		);
 	}
 
 	return internal;
+}
+
+export function getMockPublicStatus(
+	protocol: string,
+	statuses: PortalStatus[] = getMockStatuses()
+): RequestStatus {
+	const internal = hydrateRequestMock(protocol, statuses);
+	const publicDetail = findPublicDetail(protocol);
+	if (publicDetail && isPublicStatusName(publicDetail.status, statuses)) {
+		return publicDetail.status;
+	}
+	if (internal) return resolvePublicStatusName(internal.status, statuses);
+	return (publicDetail?.status as RequestStatus | undefined) ?? 'Solicitação enviada';
 }
 
 export const mockInternalRequestDetails: InternalRequestDetail[] = [
@@ -2058,6 +2107,7 @@ export async function createTriageMock(
 	else delete triage.lastTechnicalMessage;
 
 	const now = new Date().toISOString();
+	const previousPublicStatus = currentPublicStatusName(protocol, statuses);
 	applyTriageProjection(protocol, triage, statuses, now);
 	saveTriageToSessionStorage(protocol, triage);
 	clearStatusOverlay(protocol);
@@ -2070,6 +2120,9 @@ export async function createTriageMock(
 			: undefined;
 	saveStatusOverlay(protocol, {
 		status: target.name as RequestStatus,
+		publicStatus: target.isPublic
+			? (target.name as RequestStatus)
+			: (previousPublicStatus ?? resolvePublicStatusName(target.name as RequestStatus, statuses)),
 		...(overlayMessage === undefined ? {} : { lastTechnicalMessage: overlayMessage }),
 		lastUpdate: now
 	});
@@ -2252,6 +2305,7 @@ export async function updateRequestStatusMock(
 
 	const previous = detail.status;
 	const now = new Date().toISOString();
+	const previousPublicStatus = currentPublicStatusName(protocol, statuses);
 	const currentMessage =
 		typeof detail.lastTechnicalMessage === 'string' ? detail.lastTechnicalMessage.trim() : '';
 	const projectionMessage =
@@ -2262,11 +2316,15 @@ export async function updateRequestStatusMock(
 		statuses,
 		now,
 		target.isPublic,
-		projectionMessage
+		projectionMessage,
+		target.isPublic ? (target.name as RequestStatus) : previousPublicStatus
 	);
 	const overlayMessage = projectionMessage;
 	saveStatusOverlay(protocol, {
 		status: target.name as RequestStatus,
+		publicStatus: target.isPublic
+			? (target.name as RequestStatus)
+			: (previousPublicStatus ?? resolvePublicStatusName(target.name as RequestStatus, statuses)),
 		...(overlayMessage === undefined ? {} : { lastTechnicalMessage: overlayMessage }),
 		lastUpdate: now
 	});
