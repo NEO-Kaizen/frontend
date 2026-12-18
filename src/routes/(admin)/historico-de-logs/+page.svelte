@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { goto, invalidateAll } from '$app/navigation';
+	import { onDestroy } from 'svelte';
 	import { navigating, page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { SvelteURLSearchParams } from 'svelte/reactivity';
@@ -37,9 +38,39 @@
 	let dateError = $state('');
 	let filterReset = $state(0);
 	const filters = $derived(data.filters);
-	const formKey = $derived(JSON.stringify([filters, filterReset]));
+	const formKey = $derived(
+		JSON.stringify([
+			filters.from,
+			filters.to,
+			filters.actionType,
+			filters.entityType,
+			filters.order,
+			filterReset
+		])
+	);
 	let unappliedFormKey = $state('');
 	const hasUnappliedFilters = $derived(unappliedFormKey === formKey);
+
+	const advancedFilterKeys = ['from', 'to', 'actionType', 'entityType', 'order'] as const;
+
+	let searchTerm = $state('');
+	let userTerm = $state('');
+	let isFilterPanelOpen = $state(false);
+	let isQuickSearchPending = $state(false);
+	let isQuickSearchDirty = $state(false);
+	let quickSearchRevision = 0;
+	let quickSearchTimer: ReturnType<typeof setTimeout> | undefined;
+
+	$effect(() => {
+		if (isQuickSearchDirty) return;
+
+		searchTerm = filters.search ?? '';
+		userTerm = filters.user ?? '';
+	});
+
+	onDestroy(() => {
+		if (quickSearchTimer !== undefined) clearTimeout(quickSearchTimer);
+	});
 
 	let selectedAuditId = $state<number | null>(null);
 
@@ -81,12 +112,70 @@
 		return params;
 	}
 
+	function scheduleQuickSearch() {
+		if (quickSearchTimer !== undefined) clearTimeout(quickSearchTimer);
+
+		const revision = ++quickSearchRevision;
+		isQuickSearchDirty = true;
+		isQuickSearchPending = true;
+
+		quickSearchTimer = setTimeout(() => {
+			const params = new SvelteURLSearchParams(page.url.searchParams);
+			const search = searchTerm.trim();
+			const user = userTerm.trim();
+
+			if (search) params.set('search', search);
+			else params.delete('search');
+
+			if (user) params.set('user', user);
+			else params.delete('user');
+
+			params.delete('page');
+
+			const query = params.toString();
+			quickSearchTimer = undefined;
+
+			if (query === page.url.searchParams.toString()) {
+				if (revision === quickSearchRevision) {
+					isQuickSearchPending = false;
+					const currentSearch = page.url.searchParams.get('search') ?? '';
+					const currentUser = page.url.searchParams.get('user') ?? '';
+					if (searchTerm === currentSearch && userTerm === currentUser) {
+						isQuickSearchDirty = false;
+					}
+				}
+				return;
+			}
+
+			// eslint-disable-next-line svelte/no-navigation-without-resolve
+			void goto(query ? `${logsPath}?${query}` : logsPath, {
+				keepFocus: true,
+				noScroll: true,
+				replaceState: true
+			}).then(
+				() => {
+					if (revision === quickSearchRevision) {
+						isQuickSearchPending = false;
+						isQuickSearchDirty = false;
+					}
+				},
+				() => {
+					if (revision === quickSearchRevision) {
+						isQuickSearchPending = false;
+					}
+				}
+			);
+		}, 700);
+	}
+
 	function trackFilterChanges(event: Event & { currentTarget: HTMLFormElement }) {
 		dateError = '';
+
 		const params = readFilterForm(event.currentTarget);
-		const hasChanges = Object.entries(filters).some(
-			([name, value]) => params.get(name) !== (value ?? null)
+		const hasChanges = advancedFilterKeys.some(
+			(name) => params.get(name) !== (filters[name] ?? null)
 		);
+
 		unappliedFormKey = hasChanges ? formKey : '';
 	}
 
@@ -94,28 +183,98 @@
 		event.preventDefault();
 		exportError = '';
 		dateError = '';
-		const params = readFilterForm(event.currentTarget);
-		const from = params.get('from');
-		const to = params.get('to');
+
+		const formParams = readFilterForm(event.currentTarget);
+		const from = formParams.get('from');
+		const to = formParams.get('to');
 
 		if (from && to && from > to) {
 			dateError = 'A data final deve ser igual ou posterior à data inicial.';
 			return;
 		}
 
+		quickSearchRevision += 1;
+		if (quickSearchTimer !== undefined) clearTimeout(quickSearchTimer);
+		quickSearchTimer = undefined;
+		isQuickSearchPending = false;
+		isQuickSearchDirty = true;
+
+		const params = new SvelteURLSearchParams(page.url.searchParams);
+
+		for (const [name, value] of [
+			['search', searchTerm.trim()],
+			['user', userTerm.trim()]
+		] as const) {
+			if (value) params.set(name, value);
+			else params.delete(name);
+		}
+
+		for (const name of advancedFilterKeys) {
+			const value = formParams.get(name);
+			if (value) params.set(name, value);
+			else params.delete(name);
+		}
+
+		params.delete('page');
+
 		if (params.get('order') === 'desc') params.delete('order');
+
 		const query = params.toString();
 		unappliedFormKey = '';
+		isFilterPanelOpen = false;
+
+		const revision = quickSearchRevision;
 		// eslint-disable-next-line svelte/no-navigation-without-resolve
-		void goto(query ? `${logsPath}?${query}` : logsPath, { noScroll: true });
+		void goto(query ? `${logsPath}?${query}` : logsPath, { noScroll: true }).then(
+			() => {
+				if (revision === quickSearchRevision) isQuickSearchDirty = false;
+			},
+			() => {
+				if (revision === quickSearchRevision) isQuickSearchPending = false;
+			}
+		);
+	}
+
+	function cancelFilters() {
+		dateError = '';
+		filterReset += 1;
+		unappliedFormKey = '';
+		isFilterPanelOpen = false;
+	}
+
+	function toggleFilterPanel() {
+		if (isFilterPanelOpen) {
+			cancelFilters();
+			return;
+		}
+
+		isFilterPanelOpen = true;
 	}
 
 	function clearFilters() {
+		quickSearchRevision += 1;
+		if (quickSearchTimer !== undefined) clearTimeout(quickSearchTimer);
+		quickSearchTimer = undefined;
+		isQuickSearchPending = false;
+		isQuickSearchDirty = true;
+
+		searchTerm = '';
+		userTerm = '';
 		exportError = '';
 		dateError = '';
 		filterReset += 1;
 		unappliedFormKey = '';
-		void goto(logsPath, { noScroll: true });
+		isFilterPanelOpen = false;
+
+		const revision = quickSearchRevision;
+		void goto(logsPath, { noScroll: true }).then(
+			() => {
+				if (revision === quickSearchRevision) isQuickSearchDirty = false;
+			},
+			() => {
+				if (revision === quickSearchRevision) isQuickSearchPending = false;
+			}
+		);
 	}
 
 	async function downloadWorkbook() {
@@ -155,36 +314,91 @@
 	</header>
 
 	<section class="logs-card">
+		<div class="toolbar">
+			<div class="quick-search-fields">
+				<label>
+					Buscar nos logs
+					<input
+						type="search"
+						name="search"
+						value={searchTerm}
+						maxlength="200"
+						placeholder="Nome, código ou descrição"
+						oninput={(event) => {
+							searchTerm = event.currentTarget.value;
+							scheduleQuickSearch();
+						}}
+					/>
+				</label>
+
+				<label>
+					Usuário
+					<input
+						type="search"
+						name="user"
+						value={userTerm}
+						maxlength="200"
+						placeholder="Nome do usuário"
+						oninput={(event) => {
+							userTerm = event.currentTarget.value;
+							scheduleQuickSearch();
+						}}
+					/>
+				</label>
+			</div>
+
+			<div class="toolbar-actions">
+				<Button
+					variant="outline"
+					aria-expanded={isFilterPanelOpen}
+					aria-controls="advanced-filters"
+					onclick={toggleFilterPanel}
+				>
+					Filtros
+				</Button>
+
+				<Button
+					variant="outline"
+					loading={isExporting}
+					disabled={isFetching ||
+						isQuickSearchPending ||
+						hasUnappliedFilters ||
+						!result.ok ||
+						!data.canExport}
+					onclick={() => void downloadWorkbook()}
+				>
+					Exportar Excel
+				</Button>
+			</div>
+
+			{#if isQuickSearchPending}
+				<p class="search-hint" role="status">Pesquisando em instantes...</p>
+			{/if}
+
+			{#if exportError}
+				<p class="export-error" role="alert">{exportError}</p>
+			{/if}
+		</div>
+
 		{#key formKey}
-			<form class="toolbar" onsubmit={applyFilters} oninput={trackFilterChanges}>
+			<form
+				id="advanced-filters"
+				class="toolbar filter-panel"
+				onsubmit={applyFilters}
+				oninput={trackFilterChanges}
+				hidden={!isFilterPanelOpen}
+			>
 				<div class="filter-fields">
-					<label>
-						Buscar nos logs
-						<input
-							type="search"
-							name="search"
-							value={filters.search ?? ''}
-							maxlength="200"
-							placeholder="Nome, código ou descrição"
-						/>
-					</label>
-					<label>
-						Usuário
-						<input
-							name="user"
-							value={filters.user ?? ''}
-							maxlength="200"
-							placeholder="Nome do usuário"
-						/>
-					</label>
 					<label>
 						Data inicial
 						<input type="date" name="from" value={filters.from ?? ''} />
 					</label>
+
 					<label>
 						Data final
 						<input type="date" name="to" value={filters.to ?? ''} />
 					</label>
+
 					<label>
 						Tipo de ação
 						<select name="actionType" value={filters.actionType ?? ''}>
@@ -197,6 +411,7 @@
 							{/each}
 						</select>
 					</label>
+
 					<label>
 						Tipo de log
 						<select name="entityType" value={filters.entityType ?? ''}>
@@ -206,6 +421,7 @@
 							{/each}
 						</select>
 					</label>
+
 					<label>
 						Ordenar por data
 						<select name="order" value={filters.order}>
@@ -214,23 +430,22 @@
 						</select>
 					</label>
 				</div>
+
 				{#if dateError}
 					<p class="filter-error" role="alert">{dateError}</p>
 				{/if}
+
 				<div class="filter-actions">
-					<Button type="submit" disabled={isFetching}>Aplicar filtros</Button>
-					<Button variant="outline" onclick={clearFilters}>Limpar filtros</Button>
-					<Button
-						variant="outline"
-						loading={isExporting}
-						disabled={isFetching || hasUnappliedFilters || !result.ok || !data.canExport}
-						onclick={() => void downloadWorkbook()}>Exportar Excel</Button
-					>
+					<Button type="submit" disabled={isFetching}>Aplicar</Button>
+					<Button type="button" variant="outline" onclick={cancelFilters}>Cancelar</Button>
+					<Button type="button" variant="outline" onclick={clearFilters}>Limpar filtros</Button>
 				</div>
+
 				{#if hasUnappliedFilters}
-					<p class="export-hint" role="status">Aplique os filtros para exportar os resultados.</p>
+					<p class="export-hint" role="status">
+						Aplique os filtros para atualizar os resultados e exportar.
+					</p>
 				{/if}
-				{#if exportError}<p class="export-error" role="alert">{exportError}</p>{/if}
 			</form>
 		{/key}
 
@@ -454,5 +669,50 @@
 
 			align-items: flex-start;
 		}
+	}
+
+	.quick-search-fields {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+		gap: var(--spacing-sm);
+	}
+
+	.quick-search-fields label {
+		display: grid;
+		gap: var(--spacing-xs);
+		min-width: 0;
+		font: var(--label);
+	}
+
+	.quick-search-fields input {
+		width: 100%;
+		min-height: 40px;
+		padding: var(--spacing-xs) var(--spacing-sm);
+		border: var(--border-default);
+		border-radius: var(--radius-sm);
+		background-color: var(--white);
+		color: var(--text-color-primary);
+		font: var(--paragrafo);
+	}
+
+	.toolbar-actions {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--spacing-sm);
+	}
+
+	.filter-panel {
+		border-top: var(--border-default);
+	}
+
+	.filter-panel[hidden] {
+		display: none;
+	}
+
+	.search-hint {
+		margin: 0;
+		font: var(--label);
+		color: var(--gray);
 	}
 </style>
