@@ -1,6 +1,6 @@
 // Contrato RF15 (#373) — Relatório de SLA e gargalos, Fase A:
-// GET /reports/sla, /reports/sla/requests, /reports/sla.csv e /reports/sla.xlsx.
-// O backend devolve tudo calculado:
+// GET /reports/sla e /reports/sla.csv; o XLSX é montado no navegador a partir
+// do CSV. O backend devolve tudo calculado:
 // a UI não soma intervalos, não calcula percentis e não mapeia Status para
 // etapa. Durações em milissegundos inteiros; datas em ISO 8601 UTC.
 
