@@ -15,6 +15,7 @@
 	import { page as appPage } from '$app/state';
 	import { SvelteSet } from 'svelte/reactivity';
 	import type { Snippet } from 'svelte';
+	import ExportPdfButton from '$lib/components/ExportPdfButton.svelte';
 
 	const statuses = $derived(appPage.data.portalConfig.statuses);
 
@@ -34,6 +35,9 @@
 		// Coluna opcional "Ações" (RF09: Baixar anexos) — usada em /acompanhar,
 		// /fila e /home. Sem o snippet a tabela mantém as colunas originais.
 		rowActions?: Snippet<[RequestSummary]>;
+		canExportPdf?: boolean;
+		exportingProtocols?: ReadonlySet<string>;
+		onExportPdf?: (protocol: string) => void;
 	};
 
 	let {
@@ -46,10 +50,14 @@
 		onretry,
 		onpagechange,
 		onselect,
-		rowActions
+		rowActions,
+		canExportPdf = false,
+		exportingProtocols = new Set<string>(),
+		onExportPdf
 	}: Props = $props();
 
-	const columnCount = $derived(rowActions ? 8 : 7);
+	const showPdfExport = $derived(canExportPdf && onExportPdf !== undefined);
+	const columnCount = $derived((rowActions ? 8 : 7) + (showPdfExport ? 1 : 0));
 
 	const tableId = $props.id();
 
@@ -61,7 +69,7 @@
 	// células de chevron e ações também entram: o preenchimento em volta do
 	// botão não deve navegar.
 	const INTERACTIVE_SELECTOR =
-		'a, button, input, select, textarea, [role="menu"], td.expand-col, td.actions-col';
+		'a, button, input, select, textarea, [role="menu"], td.expand-col, td.actions-col, td.pdf-action-col';
 
 	function toggleDetails(protocol: string): void {
 		if (expandedRows.has(protocol)) expandedRows.delete(protocol);
@@ -104,6 +112,9 @@
 					<th class="expand-col"><span class="sr-only">Detalhes</span></th>
 					<th class="data-col">DATA</th>
 					<th class="solicitante-col">SOLICITANTE</th>
+					{#if showPdfExport}
+						<th class="pdf-action-col"><span class="sr-only">Exportar PDF</span></th>
+					{/if}
 					<th>TÍTULO/PROTOCOLO</th>
 					<th class="status-col">STATUS</th>
 					<th class="responsavel-col">RESPONSÁVEL</th>
@@ -204,6 +215,18 @@
 									>
 								</div>
 							</td>
+
+							{#if showPdfExport}
+								<td class="pdf-action-col">
+									<ExportPdfButton
+										iconOnly
+										ariaLabel={`Exportar PDF da solicitação ${request.protocol}`}
+										loading={exportingProtocols.has(request.protocol)}
+										disabled={isFetching || exportingProtocols.has(request.protocol)}
+										onExport={() => onExportPdf?.(request.protocol)}
+									/>
+								</td>
+							{/if}
 
 							<td>
 								{#if onselect}
@@ -377,6 +400,12 @@
 
 	.solicitante-col {
 		width: 200px;
+	}
+
+	.pdf-action-col {
+		width: 56px;
+		padding-inline: var(--spacing-sm);
+		text-align: center;
 	}
 
 	/* STATUS: 130px do badge (max-width) + 48px de padding. */
