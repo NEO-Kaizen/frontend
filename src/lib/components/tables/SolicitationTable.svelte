@@ -104,7 +104,7 @@
 					<th class="expand-col"><span class="sr-only">Detalhes</span></th>
 					<th class="data-col">DATA</th>
 					<th class="solicitante-col">SOLICITANTE</th>
-					<th>PROCESSO/PROTOCOLO</th>
+					<th>TÍTULO/PROTOCOLO</th>
 					<th class="status-col">STATUS</th>
 					<th class="responsavel-col">RESPONSÁVEL</th>
 					<th class="prioridade-col">PRIORIDADE</th>
@@ -159,7 +159,7 @@
 						{@const isExpanded = expandedRows.has(request.protocol)}
 						{@const detailsId = `${tableId}-details-${request.protocol}`}
 						{@const requesterAvatarUrl = resolveApiAssetUrl(request.requesterAvatarUrl)}
-						<!-- O link em PROCESSO/PROTOCOLO é a via de teclado e leitor de tela;
+						<!-- O link em TÍTULO/PROTOCOLO é a via de teclado e leitor de tela;
 						     o clique na linha inteira é só um atalho para o mouse. -->
 						<tr
 							class="data-row"
@@ -208,7 +208,7 @@
 							<td>
 								{#if onselect}
 									<div class="row-link">
-										<span class="processo">{request.processName}</span>
+										<span class="processo">{request.demandTitle ?? request.processName}</span>
 										<button
 											type="button"
 											class="protocolo-action"
@@ -221,7 +221,7 @@
 									</div>
 								{:else}
 									<a class="row-link" href={resolve(detailRoute, { protocolo: request.protocol })}>
-										<span class="processo">{request.processName}</span>
+										<span class="processo">{request.demandTitle ?? request.processName}</span>
 										<span class="protocolo">#{request.protocol}</span>
 									</a>
 								{/if}
@@ -316,7 +316,7 @@
 		/* Mesmo comportamento da versão anterior: abaixo desta largura a tabela
 		   não se comprime mais — o .table-scroll rola na horizontal e esconde o
 		   excedente. Deve cobrir a soma das colunas fixas (894px) + o mínimo de
-		   PROCESSO/PROTOCOLO, senão as células se sobrepõem. */
+		   TÍTULO/PROTOCOLO, senão as células se sobrepõem. */
 		min-width: 1100px;
 	}
 

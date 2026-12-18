@@ -132,9 +132,10 @@ describe('SolicitationTable — estados da busca', () => {
 			}
 		});
 
-		expect(
-			screen.getByRole('link', { name: /Processo fictício.*#MAAT-8K3P-9X2M/ })
-		).toHaveAttribute('href', '/protocolo/MAAT-8K3P-9X2M');
+		expect(screen.getByRole('link', { name: /Demanda fictícia.*#MAAT-8K3P-9X2M/ })).toHaveAttribute(
+			'href',
+			'/protocolo/MAAT-8K3P-9X2M'
+		);
 		expect(screen.queryByText(/Carregando solicitações/)).not.toBeInTheDocument();
 	});
 
@@ -150,6 +151,9 @@ describe('SolicitationTable — estados da busca', () => {
 				onpagechange: vi.fn()
 			}
 		});
+
+		expect(screen.getByText('Demanda fictícia')).toBeInTheDocument();
+		expect(screen.queryByText('Processo fictício')).not.toBeInTheDocument();
 
 		const protocolButton = screen.getByRole('button', { name: '#MAAT-8K3P-9X2M' });
 
@@ -182,11 +186,18 @@ describe('SolicitationTable — layout das linhas', () => {
 			'Detalhes',
 			'DATA',
 			'SOLICITANTE',
-			'PROCESSO/PROTOCOLO',
+			'TÍTULO/PROTOCOLO',
 			'STATUS',
 			'RESPONSÁVEL',
 			'PRIORIDADE'
 		]);
+	});
+
+	it('usa o Nome do Processo Atual como fallback quando não há Título Resumido', () => {
+		renderRows([{ ...request, demandTitle: undefined }]);
+
+		expect(screen.getByText('Processo fictício')).toBeInTheDocument();
+		expect(screen.queryByText('Demanda fictícia')).not.toBeInTheDocument();
 	});
 
 	it('mostra e oculta o mapeador pelo chevron sem abrir a solicitação', async () => {
