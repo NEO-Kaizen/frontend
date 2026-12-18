@@ -34,12 +34,14 @@ async function selectOption(page: Page, label: string, option: string): Promise<
 }
 
 // O primeiro clique pode ocorrer antes da hidratação do SvelteKit; repetir o
-// clique até o alvo aparecer evita depender de tempo fixo.
+// clique até o alvo aparecer evita depender de tempo fixo. Se o alvo já abriu,
+// não clica de novo (o gatilho pode ficar oculto/substituído pelo editor).
 async function clickUntilVisible(trigger: Locator, target: Locator): Promise<void> {
 	await expect(async () => {
-		await trigger.click();
-		await expect(target).toBeVisible({ timeout: 1000 });
-	}).toPass({ timeout: 15_000 });
+		if (await target.isVisible().catch(() => false)) return;
+		await trigger.click({ timeout: 1000 });
+		await expect(target).toBeVisible({ timeout: 2000 });
+	}).toPass({ timeout: 20_000 });
 }
 
 async function openTriage(page: Page): Promise<void> {
