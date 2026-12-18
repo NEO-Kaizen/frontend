@@ -33,6 +33,17 @@ export function readDownloadFilename(response: Response, fallback: string): stri
 	return disposition.match(/filename\s*=\s*"([^"]+)"/i)?.[1] ?? fallback;
 }
 
+// Conteúdo de texto de um Blob. Usa FileReader em vez de `blob.text()`, que o
+// jsdom dos testes não implementa.
+export function readBlobAsText(blob: Blob): Promise<string> {
+	return new Promise((resolve, reject) => {
+		const reader = new FileReader();
+		reader.onload = () => resolve(String(reader.result));
+		reader.onerror = () => reject(reader.error);
+		reader.readAsText(blob);
+	});
+}
+
 export function formatBytes(bytes: number): string {
 	if (bytes < 1024) return `${bytes} B`;
 	if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;

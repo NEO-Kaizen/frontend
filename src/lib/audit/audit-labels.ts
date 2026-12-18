@@ -19,7 +19,8 @@ export const AUDIT_ENTITY_OPTIONS: readonly AuditEntityOption[] = [
 	{ value: 'request', label: 'Solicitações' },
 	{ value: 'mapping', label: 'Mapeamento' },
 	{ value: 'settings', label: 'Configuração do portal' },
-	{ value: 'pending_item', label: 'Pendências' }
+	{ value: 'pending_item', label: 'Pendências' },
+	{ value: 'report', label: 'Relatórios' }
 ];
 
 export function isAuditEntityType(value: string): value is AuditEntityType {
@@ -67,7 +68,9 @@ const ACTION_LABELS: Record<string, string> = {
 	'pending_item.respond': 'Pendência respondida',
 	'pending_item.attach': 'Anexo adicionado à pendência',
 	'pending_item.validate': 'Pendência validada',
-	'pending_item.reopen': 'Pendência reaberta'
+	'pending_item.reopen': 'Pendência reaberta',
+	'report.export_queue': 'Fila exportada (Excel)',
+	'report.export_audit_logs': 'Histórico de logs exportado (Excel)'
 };
 
 export const AUDIT_ACTION_OPTIONS = Object.entries(ACTION_LABELS)

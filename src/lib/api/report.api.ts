@@ -1,37 +1,27 @@
-import { apiFetch } from './client';
 import { MOCK_DOMAINS } from '$lib/mocks';
 import { appendQueueFilterParams } from '$lib/utils/queue-filters';
-import type { QueueFilterQuery } from '$lib/types/queue';
-import type { QueueCsvDownload } from '$lib/types/report';
+import type { ExportDownload, QueueExportQuery } from '$lib/types/export';
+import { fetchExportDownload } from './export-download';
 
-const QUEUE_EXPORT_PATH = '/reports/requests.csv';
-const FALLBACK_FILENAME = 'solicitacoes.csv';
+const QUEUE_XLSX_PATH = '/reports/requests.xlsx';
+const FALLBACK_XLSX_FILENAME = 'solicitacoes.xlsx';
 
-function buildQuery(filters: QueueFilterQuery): string {
-	const params = new URLSearchParams();
-
-	appendQueueFilterParams(params, filters);
-
-	const query = params.toString();
-	return query ? `${QUEUE_EXPORT_PATH}?${query}` : QUEUE_EXPORT_PATH;
-}
-
-function readFilename(response: Response): string {
-	const disposition = response.headers.get('content-disposition');
-	const match = disposition?.match(/filename="([^"]+)"/i);
-	return match?.[1] ?? FALLBACK_FILENAME;
-}
-
-export async function getQueueCsv(filters: QueueFilterQuery): Promise<QueueCsvDownload> {
+export async function getQueueXlsx(query: QueueExportQuery): Promise<ExportDownload> {
 	if (import.meta.env.DEV && MOCK_DOMAINS && MOCK_DOMAINS.reports) {
-		const { exportQueueCsvMock } = await import('$lib/mocks/reports.mock');
-		return exportQueueCsvMock(filters);
+		const { exportQueueXlsxMock } = await import('$lib/mocks/reports.mock');
+		return exportQueueXlsxMock(query);
 	}
 
-	const response = await apiFetch(buildQuery(filters));
+	const params = new URLSearchParams();
+	appendQueueFilterParams(params, query);
 
-	return {
-		blob: await response.blob(),
-		filename: readFilename(response)
-	};
+	if (query.fields && query.fields.length > 0) {
+		params.set('fields', query.fields.join(','));
+	}
+
+	if (query.presetId !== undefined) {
+		params.set('presetId', String(query.presetId));
+	}
+
+	return fetchExportDownload(QUEUE_XLSX_PATH, params, FALLBACK_XLSX_FILENAME);
 }

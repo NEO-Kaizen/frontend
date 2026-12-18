@@ -3,9 +3,11 @@
 	import { onDestroy } from 'svelte';
 	import { navigating, page } from '$app/state';
 	import { resolve } from '$app/paths';
-	import { SvelteURLSearchParams } from 'svelte/reactivity';
+	import { SvelteMap, SvelteURLSearchParams } from 'svelte/reactivity';
 
 	import Button from '$lib/components/Button.svelte';
+	import ExportDialog from '$lib/components/ExportDialog.svelte';
+	import Icon from '$lib/components/Icon.svelte';
 	import NotFoundState from '$lib/components/NotFoundState.svelte';
 	import Pagination from '$lib/components/tables/Pagination.svelte';
 	import {
@@ -13,8 +15,11 @@
 		AUDIT_ENTITY_OPTIONS,
 		getActionLabel
 	} from '$lib/audit/audit-labels';
-	import { exportAuditHistory } from '$lib/services/audit-history.service';
+	import { exportAuditLogsXlsx } from '$lib/services/audit-history.service';
+	import { has } from '$lib/services/access.service';
+	import { canViewSensitiveExportFields } from '$lib/utils/permission-checks';
 
+	import type { ExportFilterField, ExportFilterOption } from '$lib/types/export';
 	import LogDetailModal from './components/LogDetailModal.svelte';
 	import LogsTable from './components/LogsTable.svelte';
 	import type { PageProps } from './$types';
@@ -32,9 +37,11 @@
 	const currentPage = $derived(result.ok ? result.data.page : data.page);
 	const totalPages = $derived(limit > 0 ? Math.ceil(total / limit) : 0);
 	const loadError = $derived(result.ok ? '' : result.error.message);
+	const canExport = $derived(has('audit:read', data.user));
+	const canViewSensitiveFields = $derived(canViewSensitiveExportFields(data.user));
 
-	let isExporting = $state(false);
-	let exportError = $state('');
+	let isExportDialogOpen = $state(false);
+
 	let dateError = $state('');
 	let filterReset = $state(0);
 	const filters = $derived(data.filters);
@@ -71,6 +78,45 @@
 	onDestroy(() => {
 		if (quickSearchTimer !== undefined) clearTimeout(quickSearchTimer);
 	});
+
+	const entityOptions = [
+		{ value: 'all', label: 'Todos os tipos' },
+		...AUDIT_ENTITY_OPTIONS.map((option) => ({ value: option.value, label: option.label }))
+	];
+
+	// A lista do backend traz os atores distintos visíveis para o recorte atual
+	// (independente da página); o fallback cobre mocks/respostas antigas sem `actors`.
+	const actorOptions = $derived.by<ExportFilterOption[]>(() => {
+		const actors = new SvelteMap<string, string>();
+		const sourceActors = result.ok ? result.data.actors : undefined;
+
+		if (sourceActors) {
+			for (const actor of sourceActors) {
+				actors.set(String(actor.userId), actor.displayName ?? `Usuário ${actor.userId}`);
+			}
+		} else {
+			for (const log of logs) {
+				if (log.actor.kind === 'user' && log.actor.userId !== null) {
+					actors.set(
+						String(log.actor.userId),
+						log.actor.displayName ?? `Usuário ${log.actor.userId}`
+					);
+				}
+			}
+		}
+
+		return [
+			{ value: 'all', label: 'Todos os usuários' },
+			...[...actors.entries()]
+				.sort((a, b) => a[1].localeCompare(b[1]))
+				.map(([value, label]) => ({ value, label }))
+		];
+	});
+
+	const exportFilterFields = $derived<ExportFilterField[]>([
+		{ key: 'entityType', label: 'Tipo de log', kind: 'select', options: entityOptions },
+		{ key: 'actorId', label: 'Usuário (ator)', kind: 'select', options: actorOptions }
+	]);
 
 	let selectedAuditId = $state<number | null>(null);
 
@@ -181,7 +227,6 @@
 
 	function applyFilters(event: SubmitEvent & { currentTarget: HTMLFormElement }) {
 		event.preventDefault();
-		exportError = '';
 		dateError = '';
 
 		const formParams = readFilterForm(event.currentTarget);
@@ -260,7 +305,6 @@
 
 		searchTerm = '';
 		userTerm = '';
-		exportError = '';
 		dateError = '';
 		filterReset += 1;
 		unappliedFormKey = '';
@@ -276,28 +320,6 @@
 			}
 		);
 	}
-
-	async function downloadWorkbook() {
-		isExporting = true;
-		exportError = '';
-		try {
-			const download = await exportAuditHistory(filters);
-			if (!download.ok) {
-				exportError = download.error.message;
-				return;
-			}
-			const objectUrl = URL.createObjectURL(download.data);
-			const link = document.createElement('a');
-			link.href = objectUrl;
-			link.download = 'historico-de-logs.xlsx';
-			document.body.append(link);
-			link.click();
-			link.remove();
-			setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
-		} finally {
-			isExporting = false;
-		}
-	}
 </script>
 
 <svelte:head>
@@ -306,11 +328,20 @@
 
 <main class="content-container logs-page">
 	<header class="page-header">
-		<h1>Histórico de Logs</h1>
+		<div class="page-heading">
+			<h1>Histórico de Logs</h1>
 
-		<p class="page-subtitle">
-			Acompanhe os eventos administrativos registrados em {data.portalConfig.platformName}.
-		</p>
+			<p class="page-subtitle">
+				Acompanhe os eventos administrativos registrados em {data.portalConfig.platformName}.
+			</p>
+		</div>
+
+		{#if canExport}
+			<Button variant="outline" disabled={total === 0} onclick={() => (isExportDialogOpen = true)}>
+				<Icon iconName="download" />
+				Exportar Excel
+			</Button>
+		{/if}
 	</header>
 
 	<section class="logs-card">
@@ -356,27 +387,10 @@
 				>
 					Filtros
 				</Button>
-
-				<Button
-					variant="outline"
-					loading={isExporting}
-					disabled={isFetching ||
-						isQuickSearchPending ||
-						hasUnappliedFilters ||
-						!result.ok ||
-						!data.canExport}
-					onclick={() => void downloadWorkbook()}
-				>
-					Exportar Excel
-				</Button>
 			</div>
 
 			{#if isQuickSearchPending}
 				<p class="search-hint" role="status">Pesquisando em instantes...</p>
-			{/if}
-
-			{#if exportError}
-				<p class="export-error" role="alert">{exportError}</p>
 			{/if}
 		</div>
 
@@ -486,6 +500,23 @@
 	<LogDetailModal auditId={selectedAuditId} onclose={() => (selectedAuditId = null)} />
 {/if}
 
+{#if isExportDialogOpen && data.user}
+	<ExportDialog
+		resource="audit_logs"
+		{canViewSensitiveFields}
+		filterFields={exportFilterFields}
+		initialFilters={{ entityType: filters.entityType ?? 'all', actorId: 'all' }}
+		onExport={(selection) =>
+			exportAuditLogsXlsx({
+				entityType: selection.filters.entityType,
+				actorId: selection.filters.actorId ? Number(selection.filters.actorId) : undefined,
+				fields: selection.fields,
+				presetId: selection.presetId
+			})}
+		onclose={() => (isExportDialogOpen = false)}
+	/>
+{/if}
+
 <style>
 	.logs-page {
 		display: flex;
@@ -494,6 +525,13 @@
 	}
 
 	.page-header {
+		display: flex;
+		align-items: flex-start;
+		justify-content: space-between;
+		gap: var(--spacing-sm);
+	}
+
+	.page-heading {
 		display: flex;
 		flex-direction: column;
 		gap: var(--spacing-sm);
@@ -580,7 +618,6 @@
 		font: var(--label);
 	}
 
-	.export-error,
 	.filter-error {
 		margin: 0;
 		color: var(--status-red);
@@ -664,6 +701,20 @@
 	}
 
 	@media (max-width: 800px) {
+		.page-header {
+			flex-direction: column;
+		}
+
+		.page-header :global(button) {
+			width: 100%;
+		}
+
+		.toolbar {
+			flex-direction: column;
+
+			align-items: stretch;
+		}
+
 		.table-footer {
 			flex-direction: column;
 

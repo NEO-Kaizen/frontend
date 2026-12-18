@@ -5,7 +5,7 @@
 
 // Entidades auditáveis — chaves do auditCatalog do backend.
 export type AuditEntityType =
-	'user' | 'prioritization' | 'request' | 'mapping' | 'settings' | 'pending_item';
+	'user' | 'prioritization' | 'request' | 'mapping' | 'settings' | 'pending_item' | 'report';
 
 // Ator do evento. `kind: "system"` equivale a ação sem ator humano e a UI
 // renderiza como "Sistema"; `displayName` já vem resolvido pelo backend.
@@ -38,6 +38,11 @@ export interface AuditHistorySummary {
 	occurred_at: string;
 }
 
+export interface AuditActorOption {
+	userId: number;
+	displayName: string | null;
+}
+
 // Envelope da listagem. O backend não envia totalPages: o total de páginas é
 // derivado com Math.ceil(total / limit).
 export interface AuditHistoryListResponse {
@@ -45,6 +50,7 @@ export interface AuditHistoryListResponse {
 	total: number;
 	page: number;
 	limit: number;
+	actors: AuditActorOption[];
 }
 
 // Detalhe completo do evento — alimenta o modal aberto ao clicar no log.

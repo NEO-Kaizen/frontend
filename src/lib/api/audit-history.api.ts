@@ -1,4 +1,5 @@
-import { apiClient, apiFetch } from './client';
+import { apiClient } from './client';
+import { fetchExportDownload } from './export-download';
 import { MOCK_DOMAINS } from '$lib/mocks';
 
 import type {
@@ -6,30 +7,22 @@ import type {
 	AuditHistoryListResponse,
 	AuditHistoryQuery
 } from '$lib/types/audit';
+import type { AuditLogExportQuery, ExportDownload } from '$lib/types/export';
 
 const AUDIT_HISTORY_PATH = '/audit-history';
-const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+const AUDIT_EXPORT_PATH = '/audit-history/export.xlsx';
+const FALLBACK_EXPORT_FILENAME = 'audit-logs.xlsx';
 
 function buildAuditParams(query: AuditHistoryQuery): URLSearchParams {
 	const params = new URLSearchParams();
-	for (const [key, value] of Object.entries(query)) {
-		if (value !== undefined) params.set(key, String(value));
-	}
-	return params;
-}
 
-export async function getAuditHistoryWorkbook(
-	filters: Omit<AuditHistoryQuery, 'page' | 'limit'>
-): Promise<Blob> {
-	const params = buildAuditParams(filters);
-	params.set('format', 'xlsx');
-	const response = await apiFetch(`${AUDIT_HISTORY_PATH}?${params}`, {
-		headers: { Accept: XLSX_TYPE }
-	});
-	if (response.headers.get('content-type')?.split(';')[0] !== XLSX_TYPE) {
-		throw new Error('Formato de exportação inválido.');
+	for (const [key, value] of Object.entries(query)) {
+		if (value !== undefined) {
+			params.set(key, String(value));
+		}
 	}
-	return response.blob();
+
+	return params;
 }
 
 export async function listAuditHistory(
@@ -60,4 +53,31 @@ export async function getAuditHistoryDetail(
 	}
 
 	return apiClient<AuditHistoryDetail>(`${AUDIT_HISTORY_PATH}/${id}`, {}, fetchImpl);
+}
+
+export async function getAuditLogsXlsx(query: AuditLogExportQuery): Promise<ExportDownload> {
+	if (import.meta.env.DEV && MOCK_DOMAINS && MOCK_DOMAINS.auditHistory) {
+		const { exportAuditLogsXlsxMock } = await import('$lib/mocks/audit-history.mock');
+		return exportAuditLogsXlsxMock(query);
+	}
+
+	const params = new URLSearchParams();
+
+	if (query.entityType) {
+		params.set('entityType', query.entityType);
+	}
+
+	if (query.actorId !== undefined) {
+		params.set('actorId', String(query.actorId));
+	}
+
+	if (query.fields && query.fields.length > 0) {
+		params.set('fields', query.fields.join(','));
+	}
+
+	if (query.presetId !== undefined) {
+		params.set('presetId', String(query.presetId));
+	}
+
+	return fetchExportDownload(AUDIT_EXPORT_PATH, params, FALLBACK_EXPORT_FILENAME);
 }
