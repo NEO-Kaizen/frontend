@@ -2,6 +2,7 @@ import { expect, test, type BrowserContext, type Locator, type Page } from '@pla
 import {
 	DUPLICATE_SESSION_COOKIE,
 	DuplicateTriageMockApi,
+	E2E_DUPLICATE_API_ORIGIN,
 	E2E_DUPLICATE_FRONTEND_ORIGIN,
 	E2E_SESSION_VALUE,
 	MAPPING_PROTOCOL,
@@ -101,6 +102,25 @@ test.describe('#418 — Triagem oferece e conclui com Duplicada (19)', () => {
 		page,
 		context
 	}) => {
+		const catalogResponse = await context.request.get(
+			`${E2E_DUPLICATE_API_ORIGIN.origin}/portal-config`
+		);
+		expect(catalogResponse.status()).toBe(200);
+		const catalog = (await catalogResponse.json()) as {
+			statuses: Array<Record<string, unknown>>;
+		};
+		expect(catalog.statuses.find((status) => status.id === 19)).toMatchObject({
+			name: 'Duplicada',
+			isTerminal: true,
+			isPublic: false,
+			isCore: false,
+			isRestricted: false,
+			triageMode: 'conclusion_only',
+			mappingMode: 'none',
+			isDuplicateCorpusEligible: false,
+			isActive: true
+		});
+
 		await openAuthenticated(page, context, `/fila/${TRIAGE_PROTOCOL}`);
 		await openTriage(page);
 

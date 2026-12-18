@@ -82,4 +82,21 @@ describe('StatusCard — Status 19 Duplicada', () => {
 		const [draft] = mocks.saveStatuses.mock.calls[0] as [StatusesSection];
 		expect(draft.statuses.find((status) => status.id === 19)?.isActive).toBe(false);
 	});
+
+	it('exibe o 19 como terminal e o inclui no filtro de status terminais', async () => {
+		renderCard();
+
+		expect(
+			within(duplicateRow()).getByRole('button', { name: 'Terminal de Duplicada' })
+		).toHaveAttribute('aria-pressed', 'true');
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Filtro terminal: Todas' }));
+		expect(screen.getByRole('button', { name: 'Filtro terminal: Sim' })).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: 'Editar nome de Duplicada' })).toBeInTheDocument();
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Filtro terminal: Sim' }));
+		expect(
+			screen.queryByRole('button', { name: 'Editar nome de Duplicada' })
+		).not.toBeInTheDocument();
+	});
 });

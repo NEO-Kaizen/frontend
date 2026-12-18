@@ -11,7 +11,8 @@ import {
 	getMockPublicStatus,
 	mockInternalRequestDetails,
 	mockRequestDetails,
-	mockRequests
+	mockRequests,
+	updateRequestStatusMock
 } from './requests.mock';
 
 const PROTOCOL = 'MAAT-8K3P-9X2M';
@@ -85,6 +86,25 @@ describe('#418 — projeção do mock ao concluir Triagem com Duplicada (19)', (
 
 	it('não expõe um status interno quando a projeção pública não tem status público direto', () => {
 		expect(getMockPublicStatus('MAAT-1Q9Z-5RKC')).toBe('Em mapeamento');
+	});
+
+	it('reconhece o 19 como terminal e bloqueia troca de status sem override', async () => {
+		await createTriageMock(PROTOCOL, payload());
+		const internal = mockInternalRequestDetails.find((item) => item.protocol === PROTOCOL);
+		if (!internal) throw new Error('Fixture interna ausente.');
+		internal.assignee = { id: '1', name: 'Ana Souza', email: 'analista@maat.com.br' };
+		await loginMock({ email: 'analista@maat.com.br', password: 'admin' });
+
+		await expect(
+			updateRequestStatusMock(PROTOCOL, {
+				targetStatus: 3,
+				justification: 'Tentativa de alterar status terminal.',
+				lastTechnicalMessage: 'Mensagem fictícia de retorno.'
+			})
+		).rejects.toMatchObject({
+			status: 403,
+			message: 'Não é possível alterar o status de uma solicitação finalizada.'
+		});
 	});
 
 	it('exibe o nome vigente do catálogo no detalhe interno sem alterar o status público', async () => {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_STATUSES } from '$lib/config/portal-defaults';
 import {
+	isClosingStatus,
 	isRestrictedStatus,
 	isTerminalStatus,
 	isTriageExitStatus,
@@ -19,7 +20,13 @@ describe('opções de status derivadas do catálogo', () => {
 	it('reconhece o 19 como saída de Triagem terminal e não restrita', () => {
 		expect(isTriageExitStatus(19, DEFAULT_STATUSES)).toBe(true);
 		expect(isTerminalStatus(19, DEFAULT_STATUSES)).toBe(true);
+		expect(isClosingStatus('Duplicada', DEFAULT_STATUSES)).toBe(true);
 		expect(isRestrictedStatus(19, DEFAULT_STATUSES)).toBe(false);
+
+		const renamed = DEFAULT_STATUSES.map((status) =>
+			status.id === 19 ? { ...status, name: 'Demanda repetida' } : status
+		);
+		expect(isClosingStatus('Demanda repetida', renamed)).toBe(true);
 	});
 
 	it('reflete renomear, desativar e restringir o 19 nas opções de Triagem', () => {
