@@ -155,3 +155,7 @@ jobs:
         # Roda também se a suíte anterior falhar, para reportar as duas no log.
         if: ${{ !cancelled() }}
         run: npm run test:e2e:sla
+
+      - name: E2E RF15 (mock de API do relatório de SLA)
+        if: ${{ !cancelled() }}
+        run: npm run test:e2e:rf15
