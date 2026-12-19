@@ -226,6 +226,27 @@ export type DemandFormData = {
 	complementary: ComplementaryData;
 };
 
+// ---- Rascunho retom?vel (GET/PUT /requests/draft) ----
+// Contrato do backend: os anexos s?o apenas metadados; o bin?rio n?o ?
+// serializado e precisa ser reanexado no envio final.
+export type RequestDraftFile = Pick<DemandFile, 'id' | 'fileName' | 'mimeType' | 'sizeBytes'>;
+
+export interface RequestDraftPayload {
+	version: 1;
+	identification: IdentificationData;
+	demand: DemandData;
+	operational: OperationalData;
+	complementary: Omit<ComplementaryData, 'files'> & { files: RequestDraftFile[] };
+	currentStep: number;
+	completedSteps: number[];
+	visitedSteps: number[];
+}
+
+export interface RequestDraftResponse {
+	draft: RequestDraftPayload | null;
+	updatedAt: string | null;
+}
+
 // Erros de validação por campo de etapa.
 export type StepFieldErrors = Partial<Record<string, string>>;
 
