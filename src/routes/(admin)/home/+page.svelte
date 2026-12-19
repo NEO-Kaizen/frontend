@@ -3,7 +3,11 @@
 	import SolicitationTable from '$lib/components/tables/SolicitationTable.svelte';
 	import RequestRowActions from '$lib/components/RequestRowActions.svelte';
 	import { listQueueRequests } from '$lib/services/request.service';
-	import { can } from '$lib/services/access.service';
+	import { exportInternalRequestPdf } from '$lib/services/request-pdf.service';
+	import { notifyError } from '$lib/utils/feedback';
+	import { startDownload } from '$lib/utils/download';
+	import { SvelteSet } from 'svelte/reactivity';
+	import { can, canExportInternalPdf } from '$lib/services/access.service';
 	import type { QueueResponse } from '$lib/types/queue';
 	import type { RequestSummary } from '$lib/types/request';
 	import type { Result } from '$lib/types/result';
@@ -15,6 +19,8 @@
 	let currentPage = $state(1);
 	let isFetching = $state(false);
 	let requestToken = 0;
+	const canExportPdf = $derived(canExportInternalPdf(data.user));
+	const exportingProtocols = new SvelteSet<string>();
 
 	const isOwnQueue = $derived(
 		can('queue:read', 'assigned', data.user) && !can('queue:read', 'all', data.user)
@@ -75,6 +81,25 @@
 		currentPage = pageNumber;
 		isFetching = false;
 	}
+
+	async function handleExportPdf(protocol: string): Promise<void> {
+		if (!canExportPdf || isFetching || exportingProtocols.has(protocol)) return;
+
+		exportingProtocols.add(protocol);
+
+		try {
+			const result = await exportInternalRequestPdf(protocol);
+
+			if (!result.ok) {
+				notifyError(result.error.message);
+				return;
+			}
+
+			startDownload(result.data.blob, result.data.filename);
+		} finally {
+			exportingProtocols.delete(protocol);
+		}
+	}
 </script>
 
 <svelte:head>
@@ -91,6 +116,9 @@
 			page={currentPage}
 			{result}
 			{isFetching}
+			{canExportPdf}
+			{exportingProtocols}
+			onExportPdf={handleExportPdf}
 			detailRoute="/(admin)/fila/[protocolo]"
 			{emptyTitle}
 			{emptyMessage}

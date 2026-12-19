@@ -6,8 +6,13 @@
 - `npm run test:e2e:rf16` — roda somente a suíte RF16, com mock de API próprio.
 - `npm run test:e2e:rf23` — roda somente a suíte RF23 (#346/#347), com mock de
   API e relógio controlado, sem backend.
+- `npm run test:e2e:rf15` — roda somente a suíte RF15 (#373), relatório de SLA
+  e gargalos, com mock de API próprio, sem backend.
 - `npm run test:e2e:sla` — roda somente a suíte RF10 (#367), com mock HTTP e
   build de preview, sem backend.
+- `npm run test:e2e:duplicate-triage` — roda a suíte da #418 (Status 19
+  `Duplicada` como saída de Triagem), com mock HTTP stateful próprio, sem
+  backend.
 - `npm run test:e2e:ui` — UI mode das demais suítes.
 - `npm run test:e2e:rf16:ui` — UI mode da suíte RF16.
 - `npm run test:e2e:sla:ui` — UI mode da suíte RF10.
@@ -50,6 +55,28 @@ que `npm run test:e2e` não a colete com as portas/API erradas. O job `e2e` do
 CI instala o Chromium uma vez e executa `npm run test:e2e:rf23` e depois a
 suíte RF10.
 
+## RF15 (#373)
+
+A suíte `tests/e2e/sla-report.spec.ts` sobe um mock HTTP próprio (padrão
+`http://localhost:43174`) que responde `/auth/me`, `/reports/sla` e
+`/reports/sla.csv` com massa fictícia (o XLSX é gerado no navegador a partir do
+CSV). O valor do cookie `session_id` escolhe o perfil (`gestor`,
+`visualizador` ou `analista`). Cobre: seções e destaque do maior acúmulo,
+período que muda só os tempos, categoria que muda tempos e acúmulo, 422 com
+mensagem do servidor, janela com as mais antigas da linha aberta pelo número em
+andamento (com e sem link para a fila), exportação CSV e XLSX pela janela de formato com
+os filtros aplicados e bloqueio de perfil sem `reports:read`.
+
+Variáveis:
+
+- `E2E_RF15_API_PORT` — porta do mock de API; padrão `43174`.
+- `E2E_RF15_FRONTEND_PORT` — porta do app; padrão `5198`.
+
+A suíte roda pelo `playwright.rf15.config.ts` e está no `testIgnore` do
+`playwright.config.ts` principal. O config também neutraliza `API_INTERNAL_URL`
+e desliga os mocks internos de dev, para que um `.env` local não leve os fetches
+para o backend real.
+
 ## RF10 (#367)
 
 A suíte `tests/e2e/sla-policy.spec.ts` usa um mock HTTP stateful para `/auth/me`,
@@ -74,6 +101,25 @@ pelo `playwright.sla-policy.config.ts`; o mesmo job `e2e` do CI executa
 As demais suítes usam `E2E_API_URL` (padrão `http://localhost:3000`), que pode
 apontar para o backend real. A suíte RF16 é excluída do `playwright.config.ts`
 principal e executada pelo `playwright.rf16.config.ts`.
+
+## #418 — Triagem com Status 19 (`Duplicada`)
+
+A suíte `tests/e2e/duplicate-triage.spec.ts` usa mock HTTP stateful próprio
+(`tests/e2e/support/duplicate-triage.ts`) para `/auth/me`, `/portal-config`,
+`/portal-config/statuses`, fila, detalhe interno, triagem e acompanhamento.
+Cobre: oferta de `Duplicada` pelo catálogo, rascunho com `exitStatus: 19`,
+conclusão enviando o id numérico, renomear/desativar o status em
+`/configuracoes`, projeção interna/fila/acompanhamento e ausência da opção no
+Mapeamento.
+
+Variáveis:
+
+- `E2E_DUPLICATE_API_URL` — origem do mock de API; padrão
+  `http://localhost:43175`.
+- `E2E_DUPLICATE_FRONTEND_PORT` — porta do app; padrão `5197`.
+
+A suíte roda por `playwright.duplicate-triage.config.ts` (integra o job `e2e`
+do CI) e está no `testIgnore` do `playwright.config.ts` principal.
 
 ## Decisões do RF16
 

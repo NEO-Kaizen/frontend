@@ -26,7 +26,7 @@
 	import AssignAction from './AssignAction.svelte';
 	import FloatingPrioritizationPanel from './prioritization/FloatingPrioritizationPanel.svelte';
 	import QuickActions from './QuickActions.svelte';
-	import SlaPanel from './sla/SlaPanel.svelte';
+	import SlaModal from './sla/SlaModal.svelte';
 	import SpecTabs from './SpecTabs.svelte';
 	import StatusChangeModal from './status/StatusChangeModal.svelte';
 
@@ -393,6 +393,7 @@
 
 	let isAssignModalOpen = $state(false);
 	let statusModalProtocol = $state<string | null>(null);
+	let showSlaModal = $state(false);
 
 	function handleOpenCalculator() {
 		if (!canCalculate) {
@@ -469,6 +470,8 @@
 			}
 
 			statusModalProtocol = solicitation.protocol;
+		} else if (key === 'sla') {
+			showSlaModal = true;
 		}
 	}
 </script>
@@ -536,14 +539,6 @@
 
 <div class="solicitation-specs-page">
 	{@render headerSnippet()}
-
-	<SlaPanel
-		protocol={solicitation.protocol}
-		{assigneeId}
-		{mappingAssigneeId}
-		isTerminal={currentStatusIsTerminal}
-		refreshKey={statusTimeRefreshKey}
-	/>
 
 	{#if pendencyError}
 		<p class="pendency-feedback pendency-error" role="alert">{pendencyError}</p>
@@ -613,6 +608,17 @@
 		onPositionChange={handleCalculatorPositionChange}
 		onSave={handleCalculatorSave}
 	/>
+
+	{#if showSlaModal}
+		<SlaModal
+			protocol={solicitation.protocol}
+			{assigneeId}
+			{mappingAssigneeId}
+			isTerminal={currentStatusIsTerminal}
+			refreshKey={statusTimeRefreshKey}
+			onclose={() => (showSlaModal = false)}
+		/>
+	{/if}
 
 	{#if isAssignModalOpen && canAssign}
 		<AssignAction

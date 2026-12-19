@@ -68,7 +68,18 @@
 	});
 
 	$effect(() => {
+		const currentAnchor = anchor;
+		const modal = isModal;
 		updatePopoverPosition();
+
+		if (modal || !currentAnchor || typeof ResizeObserver === 'undefined') return;
+
+		const sidebar = currentAnchor.closest<HTMLElement>('#app-sidebar');
+		if (!sidebar) return;
+
+		const observer = new ResizeObserver(() => updatePopoverPosition());
+		observer.observe(sidebar);
+		return () => observer.disconnect();
 	});
 
 	function handleResize(): void {

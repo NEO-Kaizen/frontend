@@ -88,7 +88,7 @@ export type QueueFiltersState = {
 	sortBy: QueueSortField;
 	sortOrder: QueueSortOrder;
 	/** Filtro RF01 de monitoramento; `all` não vai para a URL. */
-	monitoring: string;
+	monitoring?: string;
 };
 
 export interface QueueItem extends RequestSummary {

@@ -1,3 +1,4 @@
+import { getActorLabel } from '$lib/audit/audit-labels';
 import { ApiError } from '$lib/types/result';
 
 import type {
@@ -7,11 +8,14 @@ import type {
 	AuditHistoryQuery,
 	AuditHistorySummary
 } from '$lib/types/audit';
+import type { AuditLogExportQuery, ExportDownload } from '$lib/types/export';
 
 // Dados fictícios do Histórico de Auditoria. Os registros já vêm em ordem
 // cronológica decrescente, como o backend ordena (`occurred_at DESC`).
 // Snapshots anteriores ao rename mantêm "Gestor" (nome da época) — inclusive
 // em `new_value` e no ator "Gestor Teste": a auditoria não reescreve o passado.
+
+const dateFormatter = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo' });
 
 const ENTITY_LABELS: Record<string, string> = {
 	user: 'Usuários',
@@ -19,7 +23,8 @@ const ENTITY_LABELS: Record<string, string> = {
 	request: 'Solicitações',
 	mapping: 'Mapeamento',
 	settings: 'Configuração do portal',
-	pending_item: 'Pendências'
+	pending_item: 'Pendências',
+	report: 'Relatórios'
 };
 
 function user(userId: number, displayName: string): AuditActor {
@@ -326,26 +331,70 @@ function toSummary(event: AuditHistoryDetail): AuditHistorySummary {
 		audit_id: event.audit_id,
 		entity_type: event.entity_type,
 		entity_type_label: ENTITY_LABELS[event.entity_type] ?? event.entity_type,
+		description:
+			event.note?.trim() ||
+			`${ENTITY_LABELS[event.entity_type] ?? event.entity_type} · ${event.entity_id}`,
 		action_type: event.action_type,
 		actor: event.actor,
 		occurred_at: event.occurred_at
 	};
 }
 
+type AuditMockFilters = Omit<AuditHistoryQuery, 'page' | 'limit' | 'entityType'> & {
+	entityType?: string;
+};
+
+function filterEvents(query: AuditMockFilters): AuditHistoryDetail[] {
+	const user = query.user?.toLowerCase();
+	const search = query.search?.toLowerCase();
+	const direction = query.order === 'asc' ? 1 : -1;
+	return EVENTS.filter((event) => {
+		const actor = getActorLabel(event.actor);
+		const date = dateFormatter.format(new Date(event.occurred_at));
+		return (
+			(!query.entityType || event.entity_type === query.entityType) &&
+			(!query.actionType || event.action_type === query.actionType) &&
+			(!query.from || date >= query.from) &&
+			(!query.to || date <= query.to) &&
+			(!user || actor.toLowerCase().includes(user)) &&
+			(!search ||
+				[
+					actor,
+					event.action_type,
+					event.entity_type,
+					event.entity_id,
+					event.note,
+					String(event.audit_id)
+				].some((value) => value?.toLowerCase().includes(search)))
+		);
+	}).sort(
+		(left, right) =>
+			direction *
+			(left.occurred_at.localeCompare(right.occurred_at) || left.audit_id - right.audit_id)
+	);
+}
+
 export function listAuditHistoryMock(query: AuditHistoryQuery): AuditHistoryListResponse {
 	const page = query.page ?? 1;
 	const limit = query.limit ?? 20;
-	const filtered = query.entityType
-		? EVENTS.filter((event) => event.entity_type === query.entityType)
-		: EVENTS;
-
+	const filtered = filterEvents(query);
 	const start = (page - 1) * limit;
+	const actors = new Map<number, string | null>();
+
+	for (const event of filtered) {
+		if (event.actor.kind === 'user' && event.actor.userId !== null) {
+			actors.set(event.actor.userId, event.actor.displayName);
+		}
+	}
 
 	return {
 		items: filtered.slice(start, start + limit).map(toSummary),
 		total: filtered.length,
 		page,
-		limit
+		limit,
+		actors: [...actors.entries()]
+			.map(([userId, displayName]) => ({ userId, displayName }))
+			.sort((a, b) => (a.displayName ?? '').localeCompare(b.displayName ?? ''))
 	};
 }
 
@@ -357,4 +406,15 @@ export function getAuditHistoryDetailMock(id: number): AuditHistoryDetail {
 	}
 
 	return event;
+}
+
+export function exportAuditLogsXlsxMock(query: AuditLogExportQuery): Promise<ExportDownload> {
+	const count = filterEvents(query).length;
+
+	return Promise.resolve({
+		blob: new Blob([`Arquivo XLSX demonstrativo (${count} registros)`], {
+			type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+		}),
+		filename: 'audit-logs-demo.xlsx'
+	});
 }

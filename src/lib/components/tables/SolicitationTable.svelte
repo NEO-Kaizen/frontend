@@ -18,6 +18,7 @@
 	import { page as appPage } from '$app/state';
 	import { SvelteSet } from 'svelte/reactivity';
 	import type { Snippet } from 'svelte';
+	import ExportPdfButton from '$lib/components/ExportPdfButton.svelte';
 
 	const statuses = $derived(appPage.data.portalConfig.statuses);
 
@@ -37,9 +38,13 @@
 		showMonitoring?: boolean;
 		onretry?: () => void;
 		onpagechange: (page: number) => void;
+		onselect?: (request: RequestSummary) => void;
 		// Coluna opcional "Ações" (RF09: Baixar anexos) — usada em /acompanhar,
 		// /fila e /home. Sem o snippet a tabela mantém as colunas originais.
 		rowActions?: Snippet<[RequestSummary]>;
+		canExportPdf?: boolean;
+		exportingProtocols?: ReadonlySet<string>;
+		onExportPdf?: (protocol: string) => void;
 	};
 
 	let {
@@ -52,10 +57,15 @@
 		showMonitoring = true,
 		onretry,
 		onpagechange,
-		rowActions
+		onselect,
+		rowActions,
+		canExportPdf = false,
+		exportingProtocols = new Set<string>(),
+		onExportPdf
 	}: Props = $props();
 
-	const columnCount = $derived(rowActions ? 8 : 7);
+	const showPdfExport = $derived(canExportPdf && onExportPdf !== undefined);
+	const columnCount = $derived((rowActions ? 8 : 7) + (showPdfExport ? 1 : 0));
 
 	const tableId = $props.id();
 
@@ -67,7 +77,7 @@
 	// células de chevron e ações também entram: o preenchimento em volta do
 	// botão não deve navegar.
 	const INTERACTIVE_SELECTOR =
-		'a, button, input, select, textarea, label, summary, details, [role="menu"], [role="button"], [role="link"], [contenteditable="true"], td.expand-col, td.actions-col';
+		'a, button, input, select, textarea, label, summary, details, [role="menu"], [role="button"], [role="link"], [contenteditable="true"], td.expand-col, td.actions-col, td.pdf-action-col';
 
 	function toggleDetails(protocol: string): void {
 		if (expandedRows.has(protocol)) expandedRows.delete(protocol);
@@ -112,7 +122,10 @@
 					<th class="expand-col"><span class="sr-only">Detalhes</span></th>
 					<th class="data-col">DATA</th>
 					<th class="solicitante-col">SOLICITANTE</th>
-					<th>PROCESSO/PROTOCOLO</th>
+					{#if showPdfExport}
+						<th class="pdf-action-col"><span class="sr-only">Exportar PDF</span></th>
+					{/if}
+					<th>TÍTULO/PROTOCOLO</th>
 					<th class="status-col">STATUS</th>
 					<th class="responsavel-col">RESPONSÁVEL</th>
 					<th class="prioridade-col">PRIORIDADE</th>
@@ -167,7 +180,7 @@
 						{@const isExpanded = expandedRows.has(request.protocol)}
 						{@const detailsId = `${tableId}-details-${request.protocol}`}
 						{@const requesterAvatarUrl = resolveApiAssetUrl(request.requesterAvatarUrl)}
-						<!-- O link em PROCESSO/PROTOCOLO é a via de teclado e leitor de tela;
+						<!-- O link em TÍTULO/PROTOCOLO é a via de teclado e leitor de tela;
 						     o clique na linha inteira é só um atalho para o mouse. -->
 						<tr
 							class="data-row"
@@ -213,11 +226,38 @@
 								</div>
 							</td>
 
+							{#if showPdfExport}
+								<td class="pdf-action-col">
+									<ExportPdfButton
+										iconOnly
+										ariaLabel={`Exportar PDF da solicitação ${request.protocol}`}
+										loading={exportingProtocols.has(request.protocol)}
+										disabled={isFetching || exportingProtocols.has(request.protocol)}
+										onExport={() => onExportPdf?.(request.protocol)}
+									/>
+								</td>
+							{/if}
+
 							<td>
-								<a class="row-link" href={resolve(detailRoute, { protocolo: request.protocol })}>
-									<span class="processo">{request.processName}</span>
-									<span class="protocolo">#{request.protocol}</span>
-								</a>
+								{#if onselect}
+									<div class="row-link">
+										<span class="processo">{request.demandTitle ?? request.processName}</span>
+										<button
+											type="button"
+											class="protocolo-action"
+											aria-haspopup="dialog"
+											onclick={() => onselect(request)}
+										>
+											<Icon iconName="visibility" iconSize="sm" />
+											<span class="protocolo">#{request.protocol}</span>
+										</button>
+									</div>
+								{:else}
+									<a class="row-link" href={resolve(detailRoute, { protocolo: request.protocol })}>
+										<span class="processo">{request.demandTitle ?? request.processName}</span>
+										<span class="protocolo">#{request.protocol}</span>
+									</a>
+								{/if}
 
 								{#if internalQueue && showMonitoring && request.monitoring}
 									{@const signal = request.monitoring}
@@ -358,7 +398,7 @@
 		/* Mesmo comportamento da versão anterior: abaixo desta largura a tabela
 		   não se comprime mais — o .table-scroll rola na horizontal e esconde o
 		   excedente. Deve cobrir a soma das colunas fixas (894px) + o mínimo de
-		   PROCESSO/PROTOCOLO, senão as células se sobrepõem. */
+		   TÍTULO/PROTOCOLO, senão as células se sobrepõem. */
 		min-width: 1100px;
 	}
 
@@ -421,6 +461,12 @@
 		width: 200px;
 	}
 
+	.pdf-action-col {
+		width: 56px;
+		padding-inline: var(--spacing-sm);
+		text-align: center;
+	}
+
 	/* STATUS: 130px do badge (max-width) + 48px de padding. */
 	.status-col {
 		width: 180px;
@@ -480,6 +526,34 @@
 		outline: 2px solid var(--secondary-color);
 		outline-offset: 4px;
 		border-radius: var(--radius-xs);
+	}
+
+	.protocolo-action {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		padding: 0;
+		border: none;
+		background: none;
+		color: var(--secondary-color);
+		font: inherit;
+		line-height: 1.2;
+		text-align: left;
+		cursor: pointer;
+	}
+
+	.protocolo-action .protocolo {
+		color: inherit;
+	}
+
+	.protocolo-action:hover {
+		text-decoration: underline;
+	}
+
+	.protocolo-action:focus-visible {
+		outline: 2px solid var(--secondary-color);
+		outline-offset: 2px;
+		border-radius: var(--radius-sm);
 	}
 
 	.processo {

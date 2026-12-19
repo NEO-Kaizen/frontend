@@ -76,6 +76,15 @@ export function isRootActor(user: SessionUser | null | undefined): boolean {
 	return user?.isRoot === true;
 }
 
+/**
+ * Campos sensíveis da exportação de logs são liberados pela capacidade
+ * administrativa `user:manage` (Administrador/Admin Root na matriz base),
+ * espelhando `canViewSensitiveExportFields` do backend.
+ */
+export function canViewSensitiveExportFields(user: SessionUser | null | undefined): boolean {
+	return can('user:manage', 'global', user);
+}
+
 function containsAll(
 	targetGrants: readonly Permission[] | undefined,
 	actorGrants: readonly Permission[] | undefined

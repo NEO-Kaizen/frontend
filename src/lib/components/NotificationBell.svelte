@@ -92,63 +92,53 @@
 	title={isError ? 'Não foi possível carregar as notificações' : 'Notificações'}
 	onclick={handleClick}
 >
-	<Icon iconName="notifications" />
-	{#if isLoading}
-		<span
-			class="badge-skeleton neo-skeleton-pulse"
-			data-testid="notification-badge-skeleton"
-			aria-hidden="true"
-		></span>
-	{:else if isError}
-		<span class="badge-error" data-testid="notification-badge-error" aria-hidden="true">!</span>
-	{:else if hasUnread}
-		<span class="badge" data-testid="notification-badge" role="status" aria-live="polite"
-			>{displayCount}</span
-		>
-	{/if}
+	<span class="notification-bell__icon">
+		<span class="notification-bell__glyph">
+			<Icon iconName="notifications" />
+			{#if isLoading}
+				<span
+					class="badge-skeleton neo-skeleton-pulse"
+					data-testid="notification-badge-skeleton"
+					aria-hidden="true"
+				></span>
+			{:else if isError}
+				<span class="badge-error" data-testid="notification-badge-error" aria-hidden="true">!</span>
+			{:else if hasUnread}
+				<span class="badge" data-testid="notification-badge" role="status" aria-live="polite"
+					>{displayCount}</span
+				>
+			{/if}
+		</span>
+	</span>
+	<span class="notification-bell__label" aria-hidden="true">Notificações</span>
 </button>
 
 <style>
-	.notification-bell {
+	/* O layout da linha (largura, altura, espaçamento e estados de hover/foco)
+	   é compartilhado com os demais controles da sidebar em AppSidebar. */
+	.notification-bell__glyph {
 		position: relative;
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		width: 40px;
-		height: 40px;
-		border: var(--border-default);
-		border-radius: 100%;
-		background-color: transparent;
-		color: var(--primary-color);
-		cursor: pointer;
-		transition: background-color var(--motion-duration) var(--motion-easing);
-	}
-
-	.notification-bell:hover,
-	.notification-bell:focus-visible {
-		background-color: var(--tint);
+		width: 20px;
+		height: 20px;
 	}
 
 	.badge-skeleton {
 		position: absolute;
-		top: -4px;
-		right: -4px;
+		top: -7px;
+		right: -9px;
 		width: var(--notification-badge-skeleton-width);
 		height: var(--notification-badge-skeleton-height);
 		border-radius: 999px;
 		background-color: var(--white-gray);
 	}
 
-	@media (prefers-reduced-motion: reduce) {
-		.notification-bell {
-			transition: none;
-		}
-	}
-
 	.badge {
 		position: absolute;
-		top: -4px;
-		right: -4px;
+		top: -7px;
+		right: -9px;
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
@@ -165,8 +155,8 @@
 
 	.badge-error {
 		position: absolute;
-		top: -4px;
-		right: -4px;
+		top: -7px;
+		right: -9px;
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;

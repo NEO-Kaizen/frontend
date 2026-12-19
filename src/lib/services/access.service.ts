@@ -196,3 +196,11 @@ export function canWriteConversation(
 ): boolean {
 	return canAccessResponsible('conversation:write', user, responsibleId);
 }
+
+export function canExportInternalPdf(user: SessionUser | null | undefined): boolean {
+	return has('queue:export', user);
+}
+
+export function canExportRequesterPdf(user: SessionUser | null | undefined): boolean {
+	return has('request:track', user) && !hasAny(OPERATIONAL_AREA_KEYS, user);
+}

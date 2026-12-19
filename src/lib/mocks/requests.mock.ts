@@ -544,6 +544,7 @@ function registerCreatedRequest(protocol: string, payload: CreateRequestPayload)
 		corporateEmail: requester.corporateEmail,
 		requesterUserId: getMockSessionUser()?.id,
 		createdAt: now,
+		demandTitle: payload.demand.title,
 		processName: payload.demand.processName,
 		priority: null,
 		status: 'Solicitação enviada',
@@ -628,6 +629,7 @@ function toRequestSummary(request: MockRequest): RequestSummary {
 	return {
 		protocol: request.protocol,
 		createdAt: request.createdAt,
+		demandTitle: request.demandTitle,
 		processName: request.processName,
 		priority: request.priority,
 		status: request.status,
@@ -893,6 +895,9 @@ const historicalTriageProtocols = new Set<string>();
 
 interface StatusOverlay {
 	status: RequestStatus;
+	// Último status público efetivamente visitado (como `last_public_status_id`
+	// do backend). Transições para status internos preservam esse nome.
+	publicStatus?: RequestStatus;
 	lastTechnicalMessage?: string;
 	lastUpdate: string;
 }
@@ -989,6 +994,11 @@ function isValidStatusOverlay(value: unknown, statuses: PortalStatus[]): value i
 			? statuses.find((candidate) => candidate.name === record.status)
 			: undefined;
 	if (!status) return false;
+	if (record.publicStatus !== undefined) {
+		if (typeof record.publicStatus !== 'string') return false;
+		const publicStatus = statuses.find((candidate) => candidate.name === record.publicStatus);
+		if (!publicStatus?.isPublic) return false;
+	}
 	if (typeof record.lastUpdate !== 'string' || Number.isNaN(Date.parse(record.lastUpdate))) {
 		return false;
 	}
@@ -1011,6 +1021,7 @@ function loadStatusOverlay(protocol: string, statuses: PortalStatus[]): StatusOv
 			status: parsed.status,
 			lastUpdate: parsed.lastUpdate
 		};
+		if (parsed.publicStatus !== undefined) overlay.publicStatus = parsed.publicStatus;
 		if (parsed.lastTechnicalMessage !== undefined) {
 			overlay.lastTechnicalMessage = parsed.lastTechnicalMessage.trim();
 		}
@@ -1034,6 +1045,42 @@ function resolvePublicStatusName(
 	statuses: PortalStatus[]
 ): RequestStatus {
 	return displayStatusName(statusName, statuses) as RequestStatus;
+}
+
+function isPublicStatusName(statusName: string, statuses: PortalStatus[]): boolean {
+	return statuses.some((status) => status.name === statusName && status.isPublic);
+}
+
+function resolveDisplayedPublicStatus(
+	protocol: string,
+	statuses: PortalStatus[],
+	fallbackStatusName?: RequestStatus
+): RequestStatus | undefined {
+	const publicDetail = findPublicDetail(protocol);
+	if (publicDetail && isPublicStatusName(publicDetail.status, statuses)) {
+		return publicDetail.status;
+	}
+	const fallback =
+		fallbackStatusName ?? findInternalDetail(protocol)?.status ?? publicDetail?.status;
+	return fallback ? resolvePublicStatusName(fallback, statuses) : undefined;
+}
+
+function currentPublicStatusName(
+	protocol: string,
+	statuses: PortalStatus[]
+): RequestStatus | undefined {
+	return resolveDisplayedPublicStatus(protocol, statuses);
+}
+
+function resolveTransitionPublicStatus(
+	targetName: RequestStatus,
+	isPublicTransition: boolean,
+	previousPublicStatus: RequestStatus | undefined,
+	statuses: PortalStatus[]
+): RequestStatus {
+	return isPublicTransition
+		? targetName
+		: (previousPublicStatus ?? resolvePublicStatusName(targetName, statuses));
 }
 
 function findInternalDetail(protocol: string): InternalRequestDetail | undefined {
@@ -1069,7 +1116,8 @@ function syncStatusProjections(
 	statuses: PortalStatus[],
 	lastUpdate: string,
 	isPublicTransition: boolean,
-	lastTechnicalMessage?: string
+	lastTechnicalMessage?: string,
+	publicStatusName?: RequestStatus
 ): void {
 	const internal = findInternalDetail(protocol);
 	if (internal) {
@@ -1084,7 +1132,13 @@ function syncStatusProjections(
 
 	const publicDetail = findPublicDetail(protocol);
 	if (publicDetail) {
-		publicDetail.status = resolvePublicStatusName(statusName, statuses);
+		const publicStatus = isPublicTransition
+			? statusName
+			: publicStatusName && isPublicStatusName(publicStatusName, statuses)
+				? publicStatusName
+				: (currentPublicStatusName(protocol, statuses) ??
+					resolvePublicStatusName(statusName, statuses));
+		publicDetail.status = publicStatus;
 		if (isPublicTransition) publicDetail.lastUpdate = lastUpdate;
 		if (lastTechnicalMessage !== undefined)
 			publicDetail.lastTechnicalMessage = lastTechnicalMessage;
@@ -1122,13 +1176,15 @@ function applyTriageProjection(
 			: currentMessage.length > 0
 				? currentMessage
 				: undefined;
+		const previousPublicStatus = currentPublicStatusName(protocol, statuses);
 		syncStatusProjections(
 			protocol,
 			targetStatus,
 			statuses,
 			lastUpdate ?? internal.lastUpdate,
 			target.isPublic,
-			technicalMessage
+			technicalMessage,
+			resolveTransitionPublicStatus(targetStatus, target.isPublic, previousPublicStatus, statuses)
 		);
 	} else if (lastUpdate) {
 		internal.lastUpdate = lastUpdate;
@@ -1150,6 +1206,7 @@ function saveStatusOverlay(protocol: string, overlay: StatusOverlay): void {
 		status: overlay.status,
 		lastUpdate: overlay.lastUpdate
 	};
+	if (overlay.publicStatus !== undefined) value.publicStatus = overlay.publicStatus;
 	if (overlay.lastTechnicalMessage !== undefined) {
 		value.lastTechnicalMessage = overlay.lastTechnicalMessage;
 	}
@@ -1198,11 +1255,20 @@ export function hydrateRequestMock(
 			statuses,
 			overlay.lastUpdate,
 			isPublicTransition,
-			overlay.lastTechnicalMessage
+			overlay.lastTechnicalMessage,
+			overlay.publicStatus
 		);
 	}
 
 	return internal;
+}
+
+export function getMockPublicStatus(
+	protocol: string,
+	statuses: PortalStatus[] = getMockStatuses()
+): RequestStatus {
+	hydrateRequestMock(protocol, statuses);
+	return resolveDisplayedPublicStatus(protocol, statuses) ?? 'Solicitação enviada';
 }
 
 export const mockInternalRequestDetails: InternalRequestDetail[] = [
@@ -1601,6 +1667,76 @@ export const mockInternalRequestDetails: InternalRequestDetail[] = [
 		lastExternalUpdateAt: '2026-08-31T16:45:00.000Z',
 		internalObservations: null,
 		triage: null
+	},
+	{
+		// Fixture interna da RF29 (cenário RN09): Elegível na fila e no detalhe
+		// público, agora acessível também no detalhe interno para exercitar a
+		// designação de mapeamento → Aguardando mapeamento.
+		protocol: 'MAAT-6H3P-8VXM',
+		status: 'Elegível',
+		priority: 'Alta',
+		prioritization: { score: null, maxScore: 50, label: null, notes: {}, justification: '' },
+		assignee: {
+			id: MOCK_ASSIGNEES.anaSouza,
+			name: 'Ana Souza',
+			email: 'ana.souza@maat.com.br'
+		},
+		mappingAssignee: null,
+		assigneeDeadline: null,
+		correctionAlert: null,
+		requester: {
+			fullName: 'Juliana Alves',
+			corporateEmail: 'juliana.alves@maat.com.br',
+			area: 'Operações',
+			department: 'Atendimento ao cliente',
+			manager: 'Ana Souza',
+			additionalContact: 'Ramal 4210'
+		},
+		demand: {
+			title: 'Melhoria no processo de atendimento',
+			requestType: 'Melhoria de processo',
+			category: 'Melhoria de processo',
+			processName: 'Melhoria no processo de atendimento',
+			description:
+				'Redesenhar o fluxo de atendimento ao cliente para reduzir retrabalho entre as áreas.',
+			justification: 'Reduzir retrabalho e tempo de resposta no atendimento ao cliente.',
+			problem: 'O fluxo atual tem etapas duplicadas e respostas lentas ao solicitante.',
+			expectedResult: 'Fluxo enxuto, com tempos de resposta previsíveis e rastreáveis.'
+		},
+		operational: {
+			processDescription: 'Atendimento multicanal com triagem manual e repasses entre áreas.',
+			processSteps:
+				'1. Recebimento da demanda\n2. Triagem manual\n3. Repasse entre áreas\n4. Resposta ao solicitante',
+			systemsUsed: 'CRM interno, planilhas de acompanhamento',
+			executionFrequency: 'Diária',
+			volumetry: '120',
+			peopleInvolved: 6,
+			averageExecutionTime: '30 minutos',
+			monthlyEffortHours: 40,
+			hasManualControls: 'Controle manual de prazos em planilha compartilhada.',
+			mainRisks: 'Demandas represadas e comunicação inconsistente com o solicitante.',
+			clientImpact: 'Alto',
+			operationalImpact: 'Alto',
+			desiredDeadline: '2026-10-10',
+			perceivedCriticality: 'Alta'
+		},
+		complementary: {
+			hasProcessDocumentation: 'Fluxo atual documentado na base de conhecimento.',
+			hasSimilarSolution: false,
+			dependsOnOtherAreas: 'Suporte',
+			handlesRestrictedInfo: 'Não'
+		},
+		schedulePreferences: [],
+		mappingDate: '2026-09-08',
+		meeting: {
+			scheduledFor: '2026-09-10T09:00:00.000Z',
+			link: 'https://meet.maat.com.br/melhoria-atendimento'
+		},
+		attachments: [],
+		openedAt: '2026-08-30T08:40:00.000Z',
+		lastUpdate: '2026-09-02T14:20:00.000Z',
+		internalObservations: null,
+		triage: null
 	}
 ];
 
@@ -1717,25 +1853,31 @@ export function reopenOwnedRequestMock(protocol: string, userId: string, closure
 	}
 }
 
-export function getInternalRequestMock(protocol: string): Promise<InternalRequestDetail> {
-	const normalized = protocol.toLowerCase().trim();
-	const detail = hydrateRequestMock(protocol);
-	if (!detail) {
-		return Promise.reject(new ApiError(404, 'Solicitação não encontrada.'));
-	}
-
-	const savedNotes = getSavedPrioritizationNotes(normalized);
+// Priorização efetiva do mock: notas salvas pela calculadora na sessão têm
+// precedência sobre o score da fixture (mesma resolução do detalhe interno).
+function resolveMockPrioritization(protocol: string, detail: InternalRequestDetail) {
+	const savedNotes = getSavedPrioritizationNotes(protocol);
 	const hasEvaluation = Object.keys(savedNotes).length > 0;
 	const computed = hasEvaluation ? computePrioritizationResult(savedNotes) : null;
 
-	const savedJustification = getSavedPrioritizationJustification(normalized);
-	const prioritization = {
+	const savedJustification = getSavedPrioritizationJustification(protocol);
+
+	return {
 		score: computed ? computed.score : detail.prioritization.score,
 		maxScore: 50 as const,
 		label: computed ? computed.classification : detail.prioritization.label,
 		notes: hasEvaluation ? savedNotes : detail.prioritization.notes,
 		justification: hasEvaluation ? savedJustification : detail.prioritization.justification
 	};
+}
+
+export function getInternalRequestMock(protocol: string): Promise<InternalRequestDetail> {
+	const detail = hydrateRequestMock(protocol);
+	if (!detail) {
+		return Promise.reject(new ApiError(404, 'Solicitação não encontrada.'));
+	}
+
+	const prioritization = resolveMockPrioritization(protocol, detail);
 
 	return delay(MOCK_LATENCY_MS).then(() => structuredClone({ ...detail, prioritization }));
 }
@@ -1951,6 +2093,26 @@ export async function createTriageMock(
 		throw new ApiError(422, 'Status de saída interno não aceita retorno ao solicitante.');
 	}
 
+	// RF29 (mock): não aderente ao escopo não pode ter saída Elegível — mesmo
+	// 422 `fields.exitStatus` do backend, resolvido pelo nome no catálogo.
+	if (payload.adherentToScope === 'Não' && target.name === 'Elegível') {
+		throw new ApiError(422, 'Validação falhou', 'validation_error', {
+			exitStatus: 'Solicitação não aderente ao escopo não pode ter saída Elegível.'
+		});
+	}
+
+	// RF29 (mock): sem priorização vigente, a triagem não é gravada (409).
+	// Resolve as notas salvas na sessão, como o detalhe interno — a fixture
+	// pode ter score null mesmo com a priorização salva pela calculadora.
+	const prioritization = resolveMockPrioritization(protocol, detail);
+	if (prioritization.score === null || prioritization.score === undefined) {
+		throw new ApiError(
+			409,
+			'Conclua a priorização antes de finalizar a triagem.',
+			'request_triage_conflict'
+		);
+	}
+
 	const triage: TriageAssessment = {
 		...structuredClone(payload),
 		id: crypto.randomUUID(),
@@ -1960,6 +2122,14 @@ export async function createTriageMock(
 	else delete triage.lastTechnicalMessage;
 
 	const now = new Date().toISOString();
+	const targetName = target.name as RequestStatus;
+	const previousPublicStatus = currentPublicStatusName(protocol, statuses);
+	const nextPublicStatus = resolveTransitionPublicStatus(
+		targetName,
+		target.isPublic,
+		previousPublicStatus,
+		statuses
+	);
 	applyTriageProjection(protocol, triage, statuses, now);
 	saveTriageToSessionStorage(protocol, triage);
 	clearStatusOverlay(protocol);
@@ -1971,7 +2141,8 @@ export async function createTriageMock(
 			? previousMessage
 			: undefined;
 	saveStatusOverlay(protocol, {
-		status: target.name as RequestStatus,
+		status: targetName,
+		publicStatus: nextPublicStatus,
 		...(overlayMessage === undefined ? {} : { lastTechnicalMessage: overlayMessage }),
 		lastUpdate: now
 	});
@@ -2049,12 +2220,19 @@ export async function assignAnalystMock(
 		detail.assignee = null;
 		detail.assigneeDeadline = assigneeDeadline && assigneeDeadline !== '' ? assigneeDeadline : null;
 
+		// RF29/RN09 (mock): designar o mapeamento em solicitação Elegível
+		// avança automaticamente para Aguardando mapeamento (idempotente).
+		if (detail.status === 'Elegível') {
+			detail.status = 'Aguardando mapeamento';
+		}
+
 		// A fila representa o responsável pela Triagem — sem triagem, fica sem responsável.
 		const queueItem = mockRequests.find((r) => r.protocol.toLowerCase().trim() === normalized);
 
 		if (queueItem) {
 			queueItem.assigneeId = null;
 			queueItem.assignee = null;
+			queueItem.status = detail.status;
 		}
 	} else {
 		// Exclusividade: responsável pela Triagem anula o do Mapeamento.
@@ -2147,21 +2325,31 @@ export async function updateRequestStatusMock(
 
 	const previous = detail.status;
 	const now = new Date().toISOString();
+	const targetName = target.name as RequestStatus;
+	const previousPublicStatus = currentPublicStatusName(protocol, statuses);
+	const nextPublicStatus = resolveTransitionPublicStatus(
+		targetName,
+		target.isPublic,
+		previousPublicStatus,
+		statuses
+	);
 	const currentMessage =
 		typeof detail.lastTechnicalMessage === 'string' ? detail.lastTechnicalMessage.trim() : '';
 	const projectionMessage =
 		lastTechnicalMessage ?? (currentMessage.length > 0 ? currentMessage : undefined);
 	syncStatusProjections(
 		protocol,
-		target.name as RequestStatus,
+		targetName,
 		statuses,
 		now,
 		target.isPublic,
-		projectionMessage
+		projectionMessage,
+		nextPublicStatus
 	);
 	const overlayMessage = projectionMessage;
 	saveStatusOverlay(protocol, {
-		status: target.name as RequestStatus,
+		status: targetName,
+		publicStatus: nextPublicStatus,
 		...(overlayMessage === undefined ? {} : { lastTechnicalMessage: overlayMessage }),
 		lastUpdate: now
 	});

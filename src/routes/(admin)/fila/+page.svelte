@@ -4,8 +4,9 @@
 	import { resolve } from '$app/paths';
 	import { env } from '$env/dynamic/public';
 	import { onMount } from 'svelte';
-	import { SvelteURLSearchParams } from 'svelte/reactivity';
+	import { SvelteSet, SvelteURLSearchParams } from 'svelte/reactivity';
 
+	import ExportDialog from '$lib/components/ExportDialog.svelte';
 	import QueueRefresh from '$lib/components/QueueRefresh.svelte';
 	import {
 		acquireSlaQueueClient,
@@ -21,22 +22,25 @@
 	import RequestRowActions from '$lib/components/RequestRowActions.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import Icon from '$lib/components/Icon.svelte';
-	import { exportQueueCsv } from '$lib/services/report.service';
-	import { canMonitorSlaQueue, has } from '$lib/services/access.service';
+	import QuickViewModal from './components/QuickViewModal.svelte';
+	import { exportQueueXlsx } from '$lib/services/report.service';
+	import { canExportInternalPdf, canMonitorSlaQueue, has } from '$lib/services/access.service';
+	import { exportInternalRequestPdf } from '$lib/services/request-pdf.service';
 	import { notifyError } from '$lib/utils/feedback';
-	import { triggerBlobDownload } from '$lib/utils/download-file';
+	import { canViewSensitiveExportFields } from '$lib/utils/permission-checks';
+	import { startDownload } from '$lib/utils/download';
 	import {
 		ALL_FILTER,
 		DEFAULT_SORT_BY,
 		DEFAULT_SORT_ORDER,
+		MAX_SEARCH_LENGTH,
 		parseQueueFilterQuery
 	} from '$lib/utils/queue-filters';
 
+	import type { ExportFilterField } from '$lib/types/export';
 	import type { MetricItem } from '$lib/types/metrics';
 	import type {
-		MonitoringFilter,
 		PriorityFilter,
-		QueueFilterQuery,
 		QueueFiltersState,
 		QueueSortField,
 		QueueSortOrder
@@ -60,9 +64,13 @@
 	const slaLastSyncedAt = $derived(slaSnapshot?.lastSyncedAt ?? null);
 
 	const isFetching = $derived(navigatingQueue || isRetrying || slaApplying);
-	let isExporting = $state(false);
+	let isExportDialogOpen = $state(false);
+	let selectedRequest = $state<RequestSummary | null>(null);
 
 	const canExport = $derived(has('queue:export', data.user));
+	const canExportPdf = $derived(canExportInternalPdf(data.user));
+	const exportingProtocols = new SvelteSet<string>();
+	const canViewSensitiveFields = $derived(canViewSensitiveExportFields(data.user));
 	const hasExportableRows = $derived(data.result.ok && data.result.data.total > 0);
 
 	// A borda é a custódia existente de `queue:read`; o backend decide o universo.
@@ -180,6 +188,24 @@
 
 		return [{ value: ALL_FILTER, label: 'Todos' }, ...unique];
 	});
+
+	const exportFilterFields = $derived<ExportFilterField[]>([
+		{
+			key: 'search',
+			label: 'Busca',
+			kind: 'text',
+			placeholder: 'Protocolo, processo ou solicitante',
+			maxlength: MAX_SEARCH_LENGTH
+		},
+		{ key: 'status', label: 'Status', kind: 'select', options: statusOptions },
+		{ key: 'priority', label: 'Prioridade', kind: 'select', options: priorityOptions },
+		{ key: 'assigneeId', label: 'Responsável', kind: 'select', options: assigneeOptions },
+		{ key: 'department', label: 'Departamento', kind: 'select', options: departmentOptions },
+		{ key: 'createdFrom', label: 'Data inicial', kind: 'date' },
+		{ key: 'createdTo', label: 'Data final', kind: 'date' },
+		{ key: 'sortBy', label: 'Ordenar por', kind: 'select', options: sortByOptions },
+		{ key: 'sortOrder', label: 'Direção', kind: 'select', options: sortOrderOptions }
+	]);
 
 	const metrics = $derived.by<MetricItem[]>(() => {
 		if (!data.metricsResult.ok) {
@@ -346,14 +372,14 @@
 		dateTo = next.dateTo;
 		sortBy = next.sortBy;
 		sortOrder = next.sortOrder;
-		monitoring = next.monitoring;
+		monitoring = next.monitoring ?? ALL_FILTER;
 
 		const target = `${queuePath}${buildQueueParams({
 			page: null,
 			status: next.status,
 			priority: next.priority,
-			assigneeId: next.assignee,
-			monitoring: next.monitoring,
+			assigneeId: next.assignee ?? ALL_FILTER,
+			monitoring: next.monitoring ?? ALL_FILTER,
 			department: next.department,
 			createdFrom: next.dateFrom || null,
 			createdTo: next.dateTo || null,
@@ -417,36 +443,27 @@
 		}
 	}
 
-	function currentExportFilters(): QueueFilterQuery {
-		const filters: QueueFilterQuery = {};
-
-		if (activeSearch) filters.search = activeSearch;
-		if (status !== ALL_FILTER) filters.status = status as RequestStatus;
-		if (priority !== ALL_FILTER) filters.priority = priority as PriorityFilter;
-		if (assigneeId !== ALL_FILTER) filters.assigneeId = assigneeId;
-		if (department !== ALL_FILTER) filters.department = department;
-		if (dateFrom) filters.createdFrom = dateFrom;
-		if (dateTo) filters.createdTo = dateTo;
-		if (sortBy !== DEFAULT_SORT_BY) filters.sortBy = sortBy;
-		if (sortOrder !== DEFAULT_SORT_ORDER) filters.sortOrder = sortOrder;
-		if (monitoring !== ALL_FILTER) filters.monitoring = monitoring as MonitoringFilter;
-
-		return filters;
+	function openQuickView(request: RequestSummary) {
+		selectedRequest = request;
 	}
 
-	async function handleExport(): Promise<void> {
-		if (isExporting || isFetching || !canExport || !hasExportableRows) return;
+	async function handleExportPdf(protocol: string): Promise<void> {
+		if (!canExportPdf || isFetching || exportingProtocols.has(protocol)) return;
 
-		isExporting = true;
-		const result = await exportQueueCsv(currentExportFilters());
-		isExporting = false;
+		exportingProtocols.add(protocol);
 
-		if (!result.ok) {
-			notifyError(result.error.message);
-			return;
+		try {
+			const result = await exportInternalRequestPdf(protocol);
+
+			if (!result.ok) {
+				notifyError(result.error.message);
+				return;
+			}
+
+			startDownload(result.data.blob, result.data.filename);
+		} finally {
+			exportingProtocols.delete(protocol);
 		}
-
-		triggerBlobDownload(result.data.blob, result.data.filename);
 	}
 </script>
 
@@ -474,14 +491,11 @@
 		{#if canExport}
 			<Button
 				variant="outline"
-				loading={isExporting}
-				disabled={isFetching || !hasExportableRows}
-				onclick={() => void handleExport()}
+				disabled={!hasExportableRows}
+				onclick={() => (isExportDialogOpen = true)}
 			>
-				{#if !isExporting}
-					<Icon iconName="download" />
-				{/if}
-				{isExporting ? 'Preparando CSV' : 'Exportar CSV'}
+				<Icon iconName="download" />
+				Exportar Excel
 			</Button>
 		{/if}
 	</header>
@@ -537,16 +551,65 @@
 		result={data.result}
 		{isFetching}
 		showMonitoring={canMonitorSla}
+		{canExportPdf}
+		{exportingProtocols}
+		onExportPdf={handleExportPdf}
 		detailRoute="/(admin)/fila/[protocolo]"
 		emptyMessage="Ajuste a busca ou os filtros e tente novamente."
 		onretry={() => void retryQueue()}
 		onpagechange={goToPage}
+		onselect={openQuickView}
 	>
 		{#snippet rowActions(request: RequestSummary)}
 			<RequestRowActions protocol={request.protocol} />
 		{/snippet}
 	</SolicitationTable>
 </main>
+
+{#if isExportDialogOpen && data.user}
+	<ExportDialog
+		resource="queue"
+		{canViewSensitiveFields}
+		filterFields={exportFilterFields}
+		initialFilters={{
+			search: activeSearch,
+			status,
+			priority,
+			assigneeId,
+			department,
+			createdFrom: dateFrom,
+			createdTo: dateTo,
+			sortBy,
+			sortOrder
+		}}
+		onExport={(selection) => {
+			let createdFrom = selection.filters.createdFrom;
+			let createdTo = selection.filters.createdTo;
+			if (createdFrom && createdTo && createdFrom > createdTo) {
+				[createdFrom, createdTo] = [createdTo, createdFrom];
+			}
+
+			return exportQueueXlsx({
+				search: selection.filters.search,
+				status: selection.filters.status as RequestStatus | undefined,
+				priority: selection.filters.priority as PriorityFilter | undefined,
+				assigneeId: selection.filters.assigneeId,
+				department: selection.filters.department,
+				createdFrom,
+				createdTo,
+				sortBy: selection.filters.sortBy as QueueSortField | undefined,
+				sortOrder: selection.filters.sortOrder as QueueSortOrder | undefined,
+				fields: selection.fields,
+				presetId: selection.presetId
+			});
+		}}
+		onclose={() => (isExportDialogOpen = false)}
+	/>
+{/if}
+
+{#if selectedRequest}
+	<QuickViewModal request={selectedRequest} onclose={() => (selectedRequest = null)} />
+{/if}
 
 <style>
 	.queue-page {

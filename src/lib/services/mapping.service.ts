@@ -47,10 +47,14 @@ export function normalizeParticipants(
 // Monta o payload do PUT a partir do rascunho do formulário. O frontend envia
 // somente conclusão (`completeMapping: true`); o backend valida, persiste e
 // muda o status para o `targetStatus` — o frontend nunca altera status
-// diretamente. v4 inclui `targetStatus/mappingAssigneeId/justification/
-// lastTechnicalMessage` quando em conclusão. Quando `targetStatus !== 6` a
-// reunião é travada: os campos de reunião vão como `null` (valores preservados
-// só no draft).
+// diretamente. v4 inclui `targetStatus/justification/lastTechnicalMessage`
+// quando em conclusão. Quando `targetStatus !== 6` a reunião é travada: os
+// campos de reunião vão como `null` (valores preservados só no draft).
+// RF29: `mappingAssigneeId` é omitido — o formulário não designa o
+// responsável (isso acontece no modal de atribuição, via rota interna, único
+// gatilho da RN09) e campo ausente mantém o designado atual no backend;
+// enviar o valor do draft (ou `null`) só pelo round-trip poderia limpar uma
+// designação feita depois que o formulário foi carregado.
 export function buildMappingPayload(draft: MappingDraft): MappingPayload {
 	const targetStatus = draft.targetStatus ? Number(draft.targetStatus) : null;
 	const isScheduled = targetStatus === MAPPING_SCHEDULED_STATUS_ID;
@@ -68,7 +72,6 @@ export function buildMappingPayload(draft: MappingDraft): MappingPayload {
 		notes: isScheduled ? emptyToNull(draft.notes ?? '') : null,
 		completeMapping: true,
 		...(targetStatus === null ? {} : { targetStatus }),
-		mappingAssigneeId: draft.mappingAssigneeId?.trim() ? draft.mappingAssigneeId.trim() : null,
 		// `justification` e `lastTechnicalMessage` são omitidas (não `null`)
 		// quando vazias: o schema do backend aceita ausência, mas rejeita
 		// `null` em `justification`. No destino 6 a justificativa é dispensada

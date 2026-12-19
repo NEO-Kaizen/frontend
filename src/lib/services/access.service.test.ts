@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
 	can,
+	canExportInternalPdf,
+	canExportRequesterPdf,
 	canAccessConversation,
 	canWriteConversation,
 	getHomePath,
@@ -39,6 +41,32 @@ function captureRedirect(action: () => void): { status: number; location: string
 	}
 	throw new Error('Nenhum redirecionamento foi capturado');
 }
+
+describe('exportação de PDF', () => {
+	it('permite exportação interna somente com queue:export', () => {
+		const autorizado = user([permission('queue:export', 'all')]);
+		const semPermissao = user([permission('queue:read', 'assigned')]);
+
+		expect(canExportInternalPdf(autorizado)).toBe(true);
+		expect(canExportInternalPdf(semPermissao)).toBe(false);
+		expect(canExportInternalPdf(null)).toBe(false);
+	});
+
+	it('permite PDF do solicitante sem permissões operacionais', () => {
+		const solicitante = user([permission('request:track', 'own')], {
+			profile: { id: '1', name: 'Solicitante', isRoot: false }
+		});
+
+		const usuarioOperacional = user([
+			permission('request:track', 'own'),
+			permission('queue:read', 'assigned')
+		]);
+
+		expect(canExportRequesterPdf(solicitante)).toBe(true);
+		expect(canExportRequesterPdf(usuarioOperacional)).toBe(false);
+		expect(canExportRequesterPdf(null)).toBe(false);
+	});
+});
 
 describe('guard — matriz de permissões', () => {
 	it('redireciona usuário sem sessão para o login com returnTo', () => {

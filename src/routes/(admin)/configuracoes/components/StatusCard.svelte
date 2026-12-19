@@ -442,7 +442,7 @@
 			class:selected={isTerminalFilter !== 'all'}
 			aria-label="Filtro terminal: {BOOLEAN_FILTER_LABELS[isTerminalFilter]}"
 			onclick={() => cycleBooleanFilter('isTerminal')}
-			title="Filtra status que encerram a solicitação (só Concluído/Cancelado)"
+			title="Filtra status que encerram a solicitação (ex.: Concluído, Cancelado, Duplicada)"
 		>
 			Terminal: {BOOLEAN_FILTER_LABELS[isTerminalFilter]}
 		</button>

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import Button from '$lib/components/Button.svelte';
+	import Modal from '$lib/components/Modal.svelte';
 	import { toastState } from '$lib/states/toast.svelte';
 	import { getSlaState, pauseSla, resumeSla } from '$lib/services/sla.service';
 	import type { SlaServiceError } from '$lib/services/sla.service';
@@ -16,8 +17,8 @@
 	import { formatDateTime } from '$lib/utils/dates';
 	import { formatDuration } from '$lib/utils/durations';
 	import { canAccessCurrentResponsible } from '$lib/utils/permission-checks';
-	import SlaPauseModal from './SlaPauseModal.svelte';
-	import SlaResumeModal from './SlaResumeModal.svelte';
+	import SlaPauseForm from './SlaPauseForm.svelte';
+	import SlaResumeForm from './SlaResumeForm.svelte';
 
 	interface Props {
 		protocol: string;
@@ -25,29 +26,44 @@
 		mappingAssigneeId: string | null;
 		isTerminal: boolean;
 		refreshKey?: number;
+		onclose: () => void;
 	}
 
-	let { protocol, assigneeId, mappingAssigneeId, isTerminal, refreshKey = 0 }: Props = $props();
+	let {
+		protocol,
+		assigneeId,
+		mappingAssigneeId,
+		isTerminal,
+		refreshKey = 0,
+		onclose
+	}: Props = $props();
+
+	type Step = 'state' | 'pause' | 'resume';
+
+	const MODAL_TITLES: Record<Step, string> = {
+		state: 'Prazo de Atendimento',
+		pause: 'Pausar SLA',
+		resume: 'Retomar SLA'
+	};
 
 	const currentUser = $derived(page.data.user);
 
+	let step = $state<Step>('state');
 	let slaState = $state<SlaPauseStateResponse | null>(null);
 	let isLoading = $state(true);
 	let loadError = $state<SlaServiceError | null>(null);
 	let isSubmitting = $state(false);
 	let submitError = $state<string | null>(null);
-	let showPauseModal = $state(false);
-	let showResumeModal = $state(false);
 	let locallyClosed = $state(false);
 
 	// Descarta respostas de carregamentos anteriores sem bloquear a nova consulta.
 	let generation = 0;
 	let loadedSignature: string | null = null;
 
+	const modalTitle = $derived(MODAL_TITLES[step]);
 	const canManageSla = $derived(
 		canAccessCurrentResponsible('request:sla_pause', currentUser, assigneeId, mappingAssigneeId)
 	);
-	const isHidden = $derived(loadError?.status === 403 || loadError?.status === 404);
 	const isPaused = $derived(slaState?.isPaused === true);
 	const currentPause = $derived(slaState?.currentPause ?? null);
 	const showActions = $derived(Boolean(slaState) && canManageSla && !isTerminal && !locallyClosed);
@@ -93,12 +109,12 @@
 
 		if (result.ok) {
 			slaState = result.data;
-			showPauseModal = false;
+			returnToState();
 			toastState.add('SLA pausado com sucesso.', 'success');
 			return;
 		}
 
-		await handleMutationError(result.error, () => (showPauseModal = false));
+		await handleMutationError(result.error);
 	}
 
 	function handleResumePayload(payload: ResumeSlaPayload): void {
@@ -115,18 +131,15 @@
 
 		if (result.ok) {
 			slaState = result.data;
-			showResumeModal = false;
+			returnToState();
 			toastState.add('SLA retomado com sucesso.', 'success');
 			return;
 		}
 
-		await handleMutationError(result.error, () => (showResumeModal = false));
+		await handleMutationError(result.error);
 	}
 
-	async function handleMutationError(
-		error: SlaServiceError,
-		closeModal: () => void
-	): Promise<void> {
+	async function handleMutationError(error: SlaServiceError): Promise<void> {
 		const shouldSync =
 			error.status === 403 ||
 			error.status === 404 ||
@@ -141,7 +154,7 @@
 		}
 
 		submitError = null;
-		closeModal();
+		returnToState();
 
 		if (error.code === 'sla_request_closed') {
 			locallyClosed = true;
@@ -153,24 +166,27 @@
 
 	function openPause(): void {
 		submitError = null;
-		showPauseModal = true;
+		step = 'pause';
 	}
 
 	function openResume(): void {
 		submitError = null;
-		showResumeModal = true;
+		step = 'resume';
 	}
 
-	function closePause(): void {
+	function returnToState(): void {
 		if (isSubmitting) return;
-		showPauseModal = false;
+		step = 'state';
 		submitError = null;
 	}
 
-	function closeResume(): void {
+	function handleModalClose(): void {
 		if (isSubmitting) return;
-		showResumeModal = false;
-		submitError = null;
+		if (step !== 'state') {
+			returnToState();
+			return;
+		}
+		onclose();
 	}
 
 	function pauseReasonLabel(pause: SlaCurrentPause): string {
@@ -197,215 +213,206 @@
 	}
 </script>
 
-{#if !isHidden}
-	<section class="sla-panel" aria-labelledby="sla-panel-title" aria-busy={isLoading && !slaState}>
-		<header class="section-header">
-			<div>
-				<h3 id="sla-panel-title" class="section-title">Prazo de SLA</h3>
+<Modal title={modalTitle} size="lg" trapFocus onclose={handleModalClose}>
+	{#if step === 'pause'}
+		<SlaPauseForm
+			busy={isSubmitting}
+			serverError={submitError}
+			onCancel={returnToState}
+			onSubmit={handlePausePayload}
+		/>
+	{:else if step === 'resume'}
+		<SlaResumeForm
+			busy={isSubmitting}
+			serverError={submitError}
+			onCancel={returnToState}
+			onSubmit={handleResumePayload}
+		/>
+	{:else}
+		<div class="sla-modal" aria-busy={isLoading && !slaState}>
+			<div class="section-header">
 				<p class="section-subtitle">
 					Pausas registradas para dependências que suspendem o prazo do SLA.
 				</p>
+
+				{#if slaState}
+					<span class="status-badge" class:is-paused={isPaused}>
+						{isPaused ? 'Pausado' : 'Em andamento'}
+					</span>
+				{/if}
 			</div>
 
-			{#if slaState}
-				<span class="status-badge" class:is-paused={isPaused}>
-					{isPaused ? 'Pausado' : 'Em andamento'}
-				</span>
-			{/if}
-		</header>
+			{#if isLoading && !slaState}
+				<div class="state" role="status" aria-live="polite" aria-busy="true">
+					<span class="spinner" aria-hidden="true"></span>
+					<p>Carregando SLA…</p>
+				</div>
+			{:else if loadError}
+				<div class="state state-error" role="alert">
+					<p>{loadError.message}</p>
+					<Button variant="outline-neutral" onclick={() => void loadSla()}>Tentar novamente</Button>
+				</div>
+			{:else if slaState}
+				<div class="sla-content">
+					<div class="overview">
+						<div class="metric">
+							<span class="metric-label">Tempo pausado (corrido)</span>
+							<strong class="metric-value">
+								{formatDuration(slaState.totalPausedMinutes * 60_000)}
+							</strong>
+							<span class="metric-detail">{pauseCountLabel(history.length)}</span>
+						</div>
 
-		{#if isLoading && !slaState}
-			<div class="state" role="status" aria-live="polite" aria-busy="true">
-				<span class="spinner" aria-hidden="true"></span>
-				<p>Carregando SLA…</p>
-			</div>
-		{:else if loadError}
-			<div class="state state-error" role="alert">
-				<p>{loadError.message}</p>
-				<Button variant="outline-neutral" onclick={() => void loadSla()}>Tentar novamente</Button>
-			</div>
-		{:else if slaState}
-			<div class="sla-content">
-				<div class="overview">
-					<div class="metric">
-						<span class="metric-label">Tempo pausado (corrido)</span>
-						<strong class="metric-value">
-							{formatDuration(slaState.totalPausedMinutes * 60_000)}
-						</strong>
-						<span class="metric-detail">{pauseCountLabel(history.length)}</span>
+						<div class="overview-meta">
+							<span>Calculado em {formatDateTime(slaState.calculatedAt)}</span>
+							{#if isLoading}
+								<span class="refreshing" role="status">Atualizando…</span>
+							{/if}
+						</div>
 					</div>
 
-					<div class="overview-meta">
-						<span>Calculado em {formatDateTime(slaState.calculatedAt)}</span>
-						{#if isLoading}
-							<span class="refreshing" role="status">Atualizando…</span>
+					{#if currentPause}
+						<div class="current-pause">
+							<div class="current-header">
+								<h4>Pausa em andamento</h4>
+								<span>Desde {formatDateTime(currentPause.startedAt)}</span>
+							</div>
+
+							<dl class="details">
+								<div>
+									<dt>Motivo</dt>
+									<dd>{pauseReasonLabel(currentPause)}</dd>
+								</div>
+								<div>
+									<dt>Aberta por</dt>
+									<dd>{actorLabel(currentPause.createdBy)}</dd>
+								</div>
+								<div>
+									<dt>Status na pausa</dt>
+									<dd>{statusSnapshotLabel(currentPause.statusAtPause)}</dd>
+								</div>
+								{#if hasText(currentPause.supplierName)}
+									<div>
+										<dt>Fornecedor ou terceiro</dt>
+										<dd>{currentPause.supplierName}</dd>
+									</div>
+								{/if}
+								{#if hasText(currentPause.externalProtocol)}
+									<div>
+										<dt>Protocolo externo</dt>
+										<dd>{currentPause.externalProtocol}</dd>
+									</div>
+								{/if}
+								<div class="detail-wide">
+									<dt>Justificativa</dt>
+									<dd>{currentPause.justification}</dd>
+								</div>
+								<div class="detail-wide">
+									<dt>Dependência</dt>
+									<dd>{currentPause.dependencyDescription}</dd>
+								</div>
+							</dl>
+						</div>
+					{:else}
+						<p class="no-current-pause" role="status">Nenhuma pausa em andamento.</p>
+					{/if}
+
+					<div class="history-section">
+						<h4>Histórico de pausas</h4>
+
+						{#if history.length === 0}
+							<p class="empty-history" role="status">
+								Ainda não há pausas encerradas para esta solicitação.
+							</p>
+						{:else}
+							<ol class="history-list">
+								{#each history as entry (entry.pauseId)}
+									<li class="history-item">
+										<div class="history-header">
+											<div>
+												<strong>{pauseReasonLabel(entry)}</strong>
+												<span class="history-duration">
+													{formatDuration(entry.durationMinutes * 60_000)}
+												</span>
+											</div>
+											<span class="history-period">
+												{formatDateTime(entry.startedAt)} — {formatDateTime(entry.endedAt)}
+											</span>
+										</div>
+
+										<dl class="details">
+											<div>
+												<dt>Aberta por</dt>
+												<dd>{actorLabel(entry.createdBy)}</dd>
+											</div>
+											<div>
+												<dt>Encerrada por</dt>
+												<dd>{actorLabel(entry.endedBy)}</dd>
+											</div>
+											<div>
+												<dt>Status na pausa</dt>
+												<dd>{statusSnapshotLabel(entry.statusAtPause)}</dd>
+											</div>
+											{#if hasText(entry.supplierName)}
+												<div>
+													<dt>Fornecedor ou terceiro</dt>
+													<dd>{entry.supplierName}</dd>
+												</div>
+											{/if}
+											{#if hasText(entry.externalProtocol)}
+												<div>
+													<dt>Protocolo externo</dt>
+													<dd>{entry.externalProtocol}</dd>
+												</div>
+											{/if}
+											<div class="detail-wide">
+												<dt>Justificativa</dt>
+												<dd>{entry.justification}</dd>
+											</div>
+											<div class="detail-wide">
+												<dt>Dependência</dt>
+												<dd>{entry.dependencyDescription}</dd>
+											</div>
+											{#if hasText(entry.resumeNote)}
+												<div class="detail-wide">
+													<dt>Nota de retomada</dt>
+													<dd>{entry.resumeNote}</dd>
+												</div>
+											{/if}
+										</dl>
+									</li>
+								{/each}
+							</ol>
 						{/if}
 					</div>
 				</div>
 
-				{#if currentPause}
-					<div class="current-pause">
-						<div class="current-header">
-							<h4>Pausa em andamento</h4>
-							<span>Desde {formatDateTime(currentPause.startedAt)}</span>
-						</div>
-
-						<dl class="details">
-							<div>
-								<dt>Motivo</dt>
-								<dd>{pauseReasonLabel(currentPause)}</dd>
-							</div>
-							<div>
-								<dt>Aberta por</dt>
-								<dd>{actorLabel(currentPause.createdBy)}</dd>
-							</div>
-							<div>
-								<dt>Status na pausa</dt>
-								<dd>{statusSnapshotLabel(currentPause.statusAtPause)}</dd>
-							</div>
-							{#if hasText(currentPause.supplierName)}
-								<div>
-									<dt>Fornecedor ou terceiro</dt>
-									<dd>{currentPause.supplierName}</dd>
-								</div>
-							{/if}
-							{#if hasText(currentPause.externalProtocol)}
-								<div>
-									<dt>Protocolo externo</dt>
-									<dd>{currentPause.externalProtocol}</dd>
-								</div>
-							{/if}
-							<div class="detail-wide">
-								<dt>Justificativa</dt>
-								<dd>{currentPause.justification}</dd>
-							</div>
-							<div class="detail-wide">
-								<dt>Dependência</dt>
-								<dd>{currentPause.dependencyDescription}</dd>
-							</div>
-						</dl>
-					</div>
-				{:else}
-					<p class="no-current-pause" role="status">Nenhuma pausa em andamento.</p>
+				{#if isTerminal && !locallyClosed}
+					<p class="terminal-note" role="status">
+						Solicitação encerrada. O SLA não pode ser pausado ou retomado.
+					</p>
 				{/if}
 
-				<div class="history-section">
-					<h4>Histórico de pausas</h4>
-
-					{#if history.length === 0}
-						<p class="empty-history" role="status">
-							Ainda não há pausas encerradas para esta solicitação.
-						</p>
-					{:else}
-						<ol class="history-list">
-							{#each history as entry (entry.pauseId)}
-								<li class="history-item">
-									<div class="history-header">
-										<div>
-											<strong>{pauseReasonLabel(entry)}</strong>
-											<span class="history-duration">
-												{formatDuration(entry.durationMinutes * 60_000)}
-											</span>
-										</div>
-										<span class="history-period">
-											{formatDateTime(entry.startedAt)} — {formatDateTime(entry.endedAt)}
-										</span>
-									</div>
-
-									<dl class="details">
-										<div>
-											<dt>Aberta por</dt>
-											<dd>{actorLabel(entry.createdBy)}</dd>
-										</div>
-										<div>
-											<dt>Encerrada por</dt>
-											<dd>{actorLabel(entry.endedBy)}</dd>
-										</div>
-										<div>
-											<dt>Status na pausa</dt>
-											<dd>{statusSnapshotLabel(entry.statusAtPause)}</dd>
-										</div>
-										{#if hasText(entry.supplierName)}
-											<div>
-												<dt>Fornecedor ou terceiro</dt>
-												<dd>{entry.supplierName}</dd>
-											</div>
-										{/if}
-										{#if hasText(entry.externalProtocol)}
-											<div>
-												<dt>Protocolo externo</dt>
-												<dd>{entry.externalProtocol}</dd>
-											</div>
-										{/if}
-										<div class="detail-wide">
-											<dt>Justificativa</dt>
-											<dd>{entry.justification}</dd>
-										</div>
-										<div class="detail-wide">
-											<dt>Dependência</dt>
-											<dd>{entry.dependencyDescription}</dd>
-										</div>
-										{#if hasText(entry.resumeNote)}
-											<div class="detail-wide">
-												<dt>Nota de retomada</dt>
-												<dd>{entry.resumeNote}</dd>
-											</div>
-										{/if}
-									</dl>
-								</li>
-							{/each}
-						</ol>
-					{/if}
-				</div>
-			</div>
-
-			{#if isTerminal && !locallyClosed}
-				<p class="terminal-note" role="status">
-					Solicitação encerrada. O SLA não pode ser pausado ou retomado.
-				</p>
+				{#if showActions}
+					<div class="actions">
+						{#if isPaused}
+							<Button variant="primary" onclick={openResume}>Retomar SLA</Button>
+						{:else}
+							<Button variant="primary" onclick={openPause}>Pausar SLA</Button>
+						{/if}
+					</div>
+				{/if}
 			{/if}
-
-			{#if showActions}
-				<div class="actions">
-					{#if isPaused}
-						<Button variant="primary" onclick={openResume}>Retomar SLA</Button>
-					{:else}
-						<Button variant="primary" onclick={openPause}>Pausar SLA</Button>
-					{/if}
-				</div>
-			{/if}
-		{/if}
-	</section>
-{/if}
-
-{#if showPauseModal}
-	<SlaPauseModal
-		busy={isSubmitting}
-		serverError={submitError}
-		onclose={closePause}
-		onSubmit={handlePausePayload}
-	/>
-{/if}
-
-{#if showResumeModal}
-	<SlaResumeModal
-		busy={isSubmitting}
-		serverError={submitError}
-		onclose={closeResume}
-		onSubmit={handleResumePayload}
-	/>
-{/if}
+		</div>
+	{/if}
+</Modal>
 
 <style>
-	.sla-panel {
+	.sla-modal {
 		display: flex;
 		flex-direction: column;
 		gap: var(--spacing-md);
 		min-width: 0;
-		padding: var(--spacing-md);
-		border: var(--border-default);
-		border-radius: var(--radius-sm);
-		background: var(--white);
 	}
 
 	.section-header {
@@ -415,16 +422,8 @@
 		gap: var(--spacing-md);
 	}
 
-	.section-title {
-		margin: 0;
-		font-family: var(--font-inter);
-		font-size: 16px;
-		font-weight: 700;
-		color: var(--black);
-	}
-
 	.section-subtitle {
-		margin: 4px 0 0;
+		margin: 0;
 		font-family: var(--font-inter);
 		font-size: 13px;
 		color: var(--secondary-color);

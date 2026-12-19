@@ -230,13 +230,39 @@ describe('AppSidebar — navegação por permissões', () => {
 		for (const name of [
 			'Acompanhamento',
 			'Fila Centralizada',
-			'Dashboard',
+			'Painel Gerencial',
+			'Relatório de SLA',
 			'Histórico de Logs',
 			'Gerenciar Usuários',
 			'Configurações'
 		]) {
 			expect(screen.getByRole('link', { name })).toBeInTheDocument();
 		}
+	});
+});
+
+describe('AppSidebar — rodapé', () => {
+	it('agrupa perfil e sair na mesma linha e não repete o copyright do conteúdo', () => {
+		renderSidebar(gestor);
+
+		const userLink = screen.getByRole('link', { name: /Pessoa Fictícia/ });
+		const logoutButton = screen.getByRole('button', { name: 'Sair' });
+
+		expect(userLink.parentElement).toHaveClass('sidebar__user-row');
+		expect(logoutButton.parentElement).toBe(userLink.parentElement);
+		expect(screen.queryByText(/Todos os direitos reservados/)).not.toBeInTheDocument();
+	});
+});
+
+describe('AppSidebar — tema', () => {
+	it('mantém o controle de tema disponível na página de configurações', async () => {
+		renderSidebar(gestor, '/configuracoes');
+
+		const themeButton = screen.getByRole('button', { name: 'Ativar tema escuro' });
+
+		await fireEvent.click(themeButton);
+
+		expect(mocks.toggleTheme).toHaveBeenCalledTimes(1);
 	});
 });
 

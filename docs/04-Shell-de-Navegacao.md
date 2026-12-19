@@ -83,12 +83,16 @@ Observações:
   logs, configurações, acompanhamento) pelo logo da marca; o item `Portal` fica
   restrito a visitantes para não duplicar o item ativo.
 - A seção de rodapé agrupa as ações globais:
-  - **Notificações** (usuários autenticados) via `NotificationBell`; o painel
-    `NotificationCenter` é controlado pelo `AppShell`;
-  - **Tema claro/escuro** (oculto na tela de configurações);
-  - **Perfil** com nome, perfil e avatar, com link para `/perfil`;
-  - **Sair**, que limpa o rascunho de solicitação, encerra a sessão e redireciona
-    para `/login`.
+  - **Notificações** (usuários autenticados) via `NotificationBell`: o ícone e o
+    rótulo formam um único botão, no mesmo padrão dos demais controles da
+    sidebar; o painel `NotificationCenter` é controlado pelo `AppShell`;
+  - **Tema claro/escuro** (disponível em todas as rotas, inclusive
+    Configurações); a preferência é persistida em `localStorage` e o preview de
+    paleta da tela de configurações não a substitui;
+  - **Perfil** com nome, perfil e avatar, com link para `/perfil`, e **Sair** na
+    mesma linha (botão de ícone com rótulo acessível), que limpa o rascunho de
+    solicitação, encerra a sessão e redireciona para `/login`; o rodapé da
+    sidebar não repete o copyright exibido pelo conteúdo.
 - Visitantes veem o botão **Acesso Administrativo** apontando para `/login`.
 - Os rótulos dos controles permanecem no DOM quando recolhidos, preservando o nome
   acessível dos links e botões.
@@ -146,7 +150,16 @@ A busca fica na barra lateral e é exibida quando o usuário é visitante ou pos
   - a sidebar expande até `--sidebar-width-expanded` (**296px**) em `:hover`,
     quando algum elemento recebe `:focus-visible` ou enquanto o Centro de
     Notificações está aberto (`.sidebar--pinned`), restaurando logo, rótulos e
-    campo de busca.
+    campo de busca;
+  - a expansão mantém a geometria dos controles: os ícones ficam no mesmo eixo
+    nos dois estados, os rótulos não quebram nem encolhem e os blocos de texto
+    preservam o espaço, evitando deslocamento dos botões sob o cursor;
+  - no desktop a densidade é compacta (padding vertical de 16px, gap de 12px e
+    linhas de 36px), com uma faixa ainda mais densa para alturas até 720px
+    (linhas de 32px, gaps menores e padding vertical de 12px), para que o
+    conteúdo caiba sem rolagem em viewports usuais; o `overflow-y` permanece
+    apenas como fallback para telas muito baixas/zoom, com a barra de rolagem
+    nativa oculta visualmente (`scrollbar-width: none` / `::-webkit-scrollbar`).
 - **Touch acima de 1024px (sem hover):** a sidebar permanece expandida e sticky
   como fallback funcional; não há expansão por hover nesse cenário.
 - **Mobile/tablet (até 1024px):**

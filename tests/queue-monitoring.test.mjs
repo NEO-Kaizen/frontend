@@ -197,7 +197,7 @@ test('fila apresenta parada e SLA indeterminado com tempos recebidos', () => {
 	);
 	for (const label of [
 		'Atualizar fila',
-		'Filtrar por monitoramento',
+		'Filtros',
 		'Atrasadas',
 		'SLA indeterminado',
 		'Parada',
@@ -228,8 +228,7 @@ test('Visualizador recebe os indicadores RF01 sob custódia all', () => {
 		user('Visualizador', queueGrant('all'))
 	);
 
-	for (const label of ['Filtrar por monitoramento', 'SLA em atraso'])
-		assert.match(html, new RegExp(label), label);
+	for (const label of ['Filtros', 'SLA em atraso']) assert.match(html, new RegExp(label), label);
 	assert.doesNotMatch(html, /Requer atenção/);
 });
 
@@ -254,7 +253,7 @@ test('monitoramento do item permanece visível mesmo sem métricas RF01', () => 
 		adminUser
 	);
 
-	assert.match(html, /Filtrar por monitoramento/);
+	assert.match(html, /Filtros/);
 	assert.match(html, /SLA indeterminado/);
 });
 
@@ -299,9 +298,9 @@ test('no-limite e múltiplos motivos são apresentados', () => {
 	assert.match(html, /Configuração de SLA incompleta/);
 });
 
-test('Administrador com a resposta comum da fila não recebe indicadores RF01', () => {
-	// O backend não devolve monitoramento ao Administrador; a página preserva
-	// a fila comum. O recorte de Perfil não é reproduzido no frontend (impedimento).
+test('Administrador sem monitoramento no item não recebe indicadores RF01', () => {
+	// A autorização é por queue:read; se o backend não devolver monitoramento
+	// no item, a página preserva a fila comum sem inventar sinais.
 	const html = queueHtml(
 		undefined,
 		{
@@ -316,12 +315,7 @@ test('Administrador com a resposta comum da fila não recebe indicadores RF01', 
 	);
 
 	assert.match(html, /MAAT-8K3P-9X2M/);
-	for (const label of [
-		'Filtrar por monitoramento',
-		'SLA indeterminado',
-		'Parada',
-		'Requer atenção'
-	])
+	for (const label of ['SLA indeterminado', 'Parada', 'Requer atenção'])
 		assert.doesNotMatch(html, new RegExp(label), label);
 });
 
@@ -352,6 +346,6 @@ test('filtro aplicado continua visível em página vazia', () => {
 		{ ok: true, data: { pageSize: 5, totalPages: 0, total: 0, assignees: [], data: [] } },
 		'stopped'
 	);
-	assert.match(html, /Filtrar por monitoramento/);
+	assert.match(html, /Filtros/);
 	assert.match(html, /Nenhuma solicitação encontrada/);
 });
