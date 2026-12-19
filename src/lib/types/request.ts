@@ -226,8 +226,8 @@ export type DemandFormData = {
 	complementary: ComplementaryData;
 };
 
-// ---- Rascunho retom?vel (GET/PUT /requests/draft) ----
-// Contrato do backend: os anexos s?o apenas metadados; o bin?rio n?o ?
+// ---- Rascunho retomável (GET/PUT /requests/draft) ----
+// Contrato do backend: os anexos são apenas metadados; o binário não é
 // serializado e precisa ser reanexado no envio final.
 export type RequestDraftFile = Pick<DemandFile, 'id' | 'fileName' | 'mimeType' | 'sizeBytes'>;
 

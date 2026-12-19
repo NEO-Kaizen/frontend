@@ -38,7 +38,8 @@
 		"test:e2e:duplicate-triage": "playwright test --config playwright.duplicate-triage.config.ts",
 		"test:e2e:users-authority": "playwright test --config playwright.users-authority.config.ts",
 		"test:e2e:ui": "playwright test --ui",
-		"test:e2e:rf16:ui": "playwright test --config playwright.rf16.config.ts --ui"
+		"test:e2e:rf16:ui": "playwright test --config playwright.rf16.config.ts --ui",
+		"test:e2e:rf19": "playwright test --config playwright.rf19.config.ts"
 	},
 	"devDependencies": {
 		"@eslint/js": "^10.0.1",
