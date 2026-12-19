@@ -17,10 +17,14 @@ export const load: PageServerLoad = async ({ fetch, locals, url }) => {
 	const entityType = rawEntityType && isAuditEntityType(rawEntityType) ? rawEntityType : undefined;
 
 	const order = url.searchParams.get('order');
+	const from = url.searchParams.get('from') || undefined;
+	let to = url.searchParams.get('to') || undefined;
+	// Período invertido (URL editada à mão): ignora o fim em vez de depender do 400 do backend.
+	if (from && to && from > to) to = undefined;
 	const filters = {
 		entityType,
-		from: url.searchParams.get('from') || undefined,
-		to: url.searchParams.get('to') || undefined,
+		from,
+		to,
 		user: url.searchParams.get('user')?.trim() || undefined,
 		actionType: url.searchParams.get('actionType')?.trim() || undefined,
 		search: url.searchParams.get('search')?.trim() || undefined,

@@ -3,9 +3,11 @@
 	import Button from '$lib/components/Button.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import Pagination from '$lib/components/tables/Pagination.svelte';
-	import { getActionLabel } from '$lib/audit/audit-labels';
+	import { getActionLabel, getActorLabel } from '$lib/audit/audit-labels';
 	import type { AuditHistorySummary } from '$lib/types/audit';
 
+	// Formatadores próprios: precisam fixar o fuso de Brasília (os de `$lib/utils/dates`
+	// usam o fuso do ambiente), como a coluna Data da Fila.
 	const BRASILIA = 'America/Sao_Paulo';
 	const dateFormatter = new Intl.DateTimeFormat('pt-BR', { timeZone: BRASILIA });
 	const timeFormatter = new Intl.DateTimeFormat('pt-BR', {
@@ -54,8 +56,7 @@
 	const lastVisibleItem = $derived(logs.length > 0 ? Math.min(currentPage * pageSize, total) : 0);
 
 	function actorName(log: AuditHistorySummary): string {
-		if (log.actor.kind === 'system') return 'Sistema';
-		return log.actor.displayName ?? '—';
+		return getActorLabel(log.actor);
 	}
 </script>
 

@@ -1,4 +1,4 @@
-import type { AuditEntityType } from '$lib/types/audit';
+import type { AuditActor, AuditEntityType } from '$lib/types/audit';
 
 // Espelho de exibição do `auditCatalog` do backend
 // (backend/src/shared/audit/auditCatalog.ts). Toda entidade/ação nova no
@@ -117,4 +117,10 @@ export const AUDIT_ACTION_OPTIONS = Object.entries(ACTION_LABELS)
 // Ação fora do mapa exibe o valor cru — não quebra com vocabulário futuro.
 export function getActionLabel(actionType: string): string {
 	return ACTION_LABELS[actionType] ?? actionType;
+}
+
+/** Nome exibido do ator de um evento (sistema e solicitante não têm usuário). */
+export function getActorLabel(actor: AuditActor): string {
+	if (actor.kind === 'system') return 'Sistema';
+	return actor.displayName ?? (actor.kind === 'requester' ? 'Solicitante' : '—');
 }

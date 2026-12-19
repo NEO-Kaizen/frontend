@@ -23,10 +23,11 @@ export type AuditEntityType =
 	| 'sla_alert_rule'
 	| 'report';
 
-// Ator do evento. `kind: "system"` equivale a ação sem ator humano e a UI
-// renderiza como "Sistema"; `displayName` já vem resolvido pelo backend.
+// Ator do evento. `kind: "system"` equivale a ação sem ator humano (UI: "Sistema");
+// `kind: "requester"` é o solicitante (inclusive anônimo). `displayName` já vem
+// resolvido pelo backend.
 export interface AuditActor {
-	kind: 'system' | 'user';
+	kind: 'system' | 'user' | 'requester';
 	userId: number | null;
 	displayName: string | null;
 }

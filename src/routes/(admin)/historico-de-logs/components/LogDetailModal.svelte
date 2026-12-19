@@ -3,7 +3,7 @@
 
 	import Button from '$lib/components/Button.svelte';
 	import Modal from '$lib/components/Modal.svelte';
-	import { getActionLabel, getEntityLabel } from '$lib/audit/audit-labels';
+	import { getActionLabel, getActorLabel, getEntityLabel } from '$lib/audit/audit-labels';
 	import { getAuditHistoryDetail } from '$lib/services/audit-history.service';
 	import type { AuditHistoryDetail } from '$lib/types/audit';
 	import { formatDateTime } from '$lib/utils/dates';
@@ -64,9 +64,7 @@
 		}
 	}
 
-	const actorLabel = $derived(
-		detail ? (detail.actor.kind === 'system' ? 'Sistema' : (detail.actor.displayName ?? '—')) : '—'
-	);
+	const actorLabel = $derived(detail ? getActorLabel(detail.actor) : '—');
 </script>
 
 <Modal title={`Detalhes do log #${auditId}`} size="lg" {onclose}>
