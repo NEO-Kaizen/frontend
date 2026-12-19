@@ -15,7 +15,6 @@
 		type SlaQueueSnapshot
 	} from '$lib/services/sla-queue.service';
 	import { isInteractionProtected } from '$lib/utils/interaction-protection';
-	import { hasSlaMonitoring, monitoringMetrics } from '$lib/utils/queue-monitoring';
 	import MetricsSummary from '$lib/components/MetricsSummary.svelte';
 	import QueueFilters from '$lib/components/QueueFilters.svelte';
 	import SolicitationTable from '$lib/components/tables/SolicitationTable.svelte';
@@ -75,12 +74,6 @@
 
 	// A borda é a custódia existente de `queue:read`; o backend decide o universo.
 	const canMonitorSla = $derived(canMonitorSlaQueue(data.user ?? null));
-	const slaCapability = $derived(
-		data.metricsResult.ok && hasSlaMonitoring(data.metricsResult.data)
-	);
-	const monitoringCards = $derived(
-		slaCapability && data.metricsResult.ok ? monitoringMetrics(data.metricsResult.data) : []
-	);
 
 	const queuePath = resolve('/(admin)/fila');
 
@@ -103,8 +96,7 @@
 
 	const showMonitoring = $derived(
 		canMonitorSla &&
-			(monitoringCards.length > 0 ||
-				(data.result.ok && data.monitoring !== ALL_FILTER) ||
+			((data.result.ok && data.monitoring !== ALL_FILTER) ||
 				(data.result.ok && data.result.data.data.some((item) => item.monitoring !== undefined)))
 	);
 
@@ -236,6 +228,12 @@
 				value: data.metricsResult.data.overdueRequests ?? 'Indisponível',
 				iconName: 'priority',
 				tone: 'danger'
+			},
+			{
+				label: 'Paradas',
+				value: data.metricsResult.data.stoppedRequests ?? 'Indisponível',
+				iconName: 'pending',
+				tone: 'orange'
 			}
 		];
 	});
@@ -502,12 +500,6 @@
 
 	{#if data.metricsResult.ok}
 		<MetricsSummary {metrics} />
-		{#if canMonitorSla && monitoringCards.length > 0}
-			<section class="queue-monitoring" aria-labelledby="queue-monitoring-title">
-				<h2 id="queue-monitoring-title">Monitoramento de SLA</h2>
-				<MetricsSummary metrics={monitoringCards} />
-			</section>
-		{/if}
 	{:else}
 		<div class="metrics-state metrics-state--error" role="alert">
 			<p>{data.metricsResult.error.message}</p>
@@ -619,17 +611,6 @@
 		gap: var(--spacing-lg);
 	}
 
-	.queue-monitoring {
-		margin-top: var(--spacing-md);
-	}
-
-	.queue-monitoring h2 {
-		margin: 0 0 var(--spacing-sm);
-		font: var(--label);
-		text-transform: uppercase;
-		color: var(--text-color-secondary);
-	}
-
 	.queue-page__header {
 		display: flex;
 		align-items: flex-start;
@@ -674,17 +655,6 @@
 	}
 
 	@media (max-width: 640px) {
-		.queue-monitoring {
-			margin-top: var(--spacing-md);
-		}
-
-		.queue-monitoring h2 {
-			margin: 0 0 var(--spacing-sm);
-			font: var(--label);
-			text-transform: uppercase;
-			color: var(--text-color-secondary);
-		}
-
 		.queue-page__header {
 			flex-direction: column;
 		}

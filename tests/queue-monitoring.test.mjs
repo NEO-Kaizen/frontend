@@ -315,7 +315,7 @@ test('Administrador sem monitoramento no item não recebe indicadores RF01', () 
 	);
 
 	assert.match(html, /MAAT-8K3P-9X2M/);
-	for (const label of ['SLA indeterminado', 'Parada', 'Requer atenção'])
+	for (const label of ['SLA indeterminado', '· Parada', 'Requer atenção'])
 		assert.doesNotMatch(html, new RegExp(label), label);
 });
 
