@@ -159,3 +159,7 @@ jobs:
       - name: E2E RF15 (mock de API do relatório de SLA)
         if: ${{ !cancelled() }}
         run: npm run test:e2e:rf15
+
+      - name: E2E #418 (Triagem Duplicada 19, mock HTTP)
+        if: ${{ !cancelled() }}
+        run: npm run test:e2e:duplicate-triage

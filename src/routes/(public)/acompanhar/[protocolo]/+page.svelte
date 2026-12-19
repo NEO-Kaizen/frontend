@@ -38,6 +38,11 @@
 		focusPendencyItem
 	} from '$lib/utils/conversation-navigation';
 	import { formatDate, formatDateTime } from '$lib/utils/dates';
+	import ExportPdfButton from '$lib/components/ExportPdfButton.svelte';
+	import { canExportRequesterPdf } from '$lib/services/access.service';
+	import { exportRequesterRequestPdf } from '$lib/services/request-pdf.service';
+
+	import { startDownload } from '$lib/utils/download';
 	import { has } from '$lib/utils/permission-checks';
 	import { isClosingStatus, statusThemeVars } from '$lib/utils/status';
 	import type { PageProps } from './$types';
@@ -86,6 +91,7 @@
 	let detailsErrorStatus = $state<number | undefined>(undefined);
 	let notFound = $state(false);
 	let identity = $state<RequesterIdentity | null>(null);
+	let isExportingPdf = $state(false);
 	let unreadCount = $state(0);
 	let conversationUnread = $state(0);
 	const conversationBadgeCount = $derived(
@@ -179,6 +185,11 @@
 			!requiresRevalidation
 	);
 	const detailsMode = $derived(tracking?.mode ?? null);
+	const canExportPdf = $derived(
+		detailsMode === 'authenticated'
+			? canExportRequesterPdf(user)
+			: detailsMode === 'public' && identity !== null
+	);
 	const authenticatedDetails = $derived.by(() => {
 		if (details && detailsMode === 'authenticated' && 'operational' in details) return details;
 		return null;
@@ -332,7 +343,39 @@
 		}
 		return true;
 	}
+	async function handleExportPdf(current: TrackingView): Promise<void> {
+		if (isExportingPdf || !canExportPdf || !isCurrentView(current) || !details) {
+			return;
+		}
 
+		isExportingPdf = true;
+
+		try {
+			const result = await exportRequesterRequestPdf(
+				current.protocol,
+				detailsMode === 'public' ? identity : null
+			);
+
+			if (!isCurrentView(current)) return;
+
+			if (!result.ok) {
+				if (
+					result.error.status === 401 &&
+					!current.viaSession &&
+					handleTrackingAccessError(current, 401, result.error.message)
+				) {
+					return;
+				}
+
+				toastState.add(result.error.message, 'error');
+				return;
+			}
+
+			startDownload(result.data.blob, result.data.filename);
+		} finally {
+			isExportingPdf = false;
+		}
+	}
 	function openOperation(action: RequestConfirmation['action']) {
 		if (!view || isSubmitting) return;
 		if (action === 'cancel' && canCancel) confirmation = { view, action, cancelCycleRef };
@@ -808,7 +851,7 @@
 				</div>
 				<div
 					class="right-status"
-					class:has-actions={canEditRequester || canCancel || canReopen}
+					class:has-actions={canEditRequester || canCancel || canReopen || canExportPdf}
 					class:has-cancel={canCancel}
 				>
 					<span
@@ -819,8 +862,15 @@
 					>
 						{details.status}
 					</span>
-					{#if canEditRequester || canCancel || canReopen}
+
+					{#if canEditRequester || canCancel || canReopen || canExportPdf}
 						<div class="header-actions">
+							{#if canExportPdf}
+								<ExportPdfButton
+									loading={isExportingPdf}
+									onExport={() => void handleExportPdf(current)}
+								/>
+							{/if}
 							{#if canEditRequester}
 								<button
 									type="button"

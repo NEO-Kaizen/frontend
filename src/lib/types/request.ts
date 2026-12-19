@@ -18,7 +18,8 @@ export type RequestStatus =
 	| 'Em desenvolvimento'
 	| 'Em homologação'
 	| 'Concluído'
-	| 'Cancelado';
+	| 'Cancelado'
+	| 'Duplicada';
 
 export type RequestPriority = 'Baixa' | 'Média' | 'Alta' | 'Crítica';
 

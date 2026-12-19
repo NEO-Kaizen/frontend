@@ -2,7 +2,7 @@
 	import { afterNavigate, goto, invalidate } from '$app/navigation';
 	import { navigating, page } from '$app/state';
 	import { resolve } from '$app/paths';
-	import { SvelteURLSearchParams } from 'svelte/reactivity';
+	import { SvelteSet, SvelteURLSearchParams } from 'svelte/reactivity';
 
 	import ExportDialog from '$lib/components/ExportDialog.svelte';
 	import MetricsSummary from '$lib/components/MetricsSummary.svelte';
@@ -13,9 +13,11 @@
 	import Icon from '$lib/components/Icon.svelte';
 	import QuickViewModal from './components/QuickViewModal.svelte';
 	import { exportQueueXlsx } from '$lib/services/report.service';
-	import { has } from '$lib/services/access.service';
+	import { canExportInternalPdf, has } from '$lib/services/access.service';
+	import { exportInternalRequestPdf } from '$lib/services/request-pdf.service';
 	import { notifyError } from '$lib/utils/feedback';
 	import { canViewSensitiveExportFields } from '$lib/utils/permission-checks';
+	import { startDownload } from '$lib/utils/download';
 	import {
 		ALL_FILTER,
 		DEFAULT_SORT_BY,
@@ -45,6 +47,8 @@
 	let selectedRequest = $state<RequestSummary | null>(null);
 
 	const canExport = $derived(has('queue:export', data.user));
+	const canExportPdf = $derived(canExportInternalPdf(data.user));
+	const exportingProtocols = new SvelteSet<string>();
 	const canViewSensitiveFields = $derived(canViewSensitiveExportFields(data.user));
 	const hasExportableRows = $derived(data.result.ok && data.result.data.total > 0);
 
@@ -306,6 +310,25 @@
 	function openQuickView(request: RequestSummary) {
 		selectedRequest = request;
 	}
+
+	async function handleExportPdf(protocol: string): Promise<void> {
+		if (!canExportPdf || isFetching || exportingProtocols.has(protocol)) return;
+
+		exportingProtocols.add(protocol);
+
+		try {
+			const result = await exportInternalRequestPdf(protocol);
+
+			if (!result.ok) {
+				notifyError(result.error.message);
+				return;
+			}
+
+			startDownload(result.data.blob, result.data.filename);
+		} finally {
+			exportingProtocols.delete(protocol);
+		}
+	}
 </script>
 
 <svelte:head>
@@ -373,6 +396,9 @@
 		page={data.page}
 		result={data.result}
 		{isFetching}
+		{canExportPdf}
+		{exportingProtocols}
+		onExportPdf={handleExportPdf}
 		detailRoute="/(admin)/fila/[protocolo]"
 		emptyMessage="Ajuste a busca ou os filtros e tente novamente."
 		onretry={() => void retryQueue()}
