@@ -124,6 +124,22 @@ describe('request-draft.mock — sessão e identidade', () => {
 		session.user.mockReturnValue(buildUser({ id: 'user-2' }));
 		expect(getRequestDraftMock(baseNow)).toEqual({ draft: null, updatedAt: null });
 	});
+
+	it('reescreve a identidade também na leitura quando a conta muda', () => {
+		session.user.mockReturnValue(buildUser());
+		putRequestDraftMock(buildDraft(), baseNow);
+
+		session.user.mockReturnValue(
+			buildUser({ name: 'Maria Atualizada', email: 'maria.atualizada@empresa.com.br' })
+		);
+		const loaded = getRequestDraftMock(baseNow);
+
+		expect(loaded.draft?.identification).toMatchObject({
+			fullName: 'Maria Atualizada',
+			corporateEmail: 'maria.atualizada@empresa.com.br',
+			area: 'Operações'
+		});
+	});
 });
 
 describe('request-draft.mock — retomada e TTL', () => {
