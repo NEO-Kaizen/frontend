@@ -5,12 +5,29 @@
 
 // Entidades auditáveis — chaves do auditCatalog do backend.
 export type AuditEntityType =
-	'user' | 'prioritization' | 'request' | 'mapping' | 'settings' | 'pending_item' | 'report';
+	| 'user'
+	| 'prioritization'
+	| 'request'
+	| 'mapping'
+	| 'settings'
+	| 'pending_item'
+	| 'sla_pause'
+	| 'queue'
+	| 'reports'
+	| 'profile'
+	| 'conversation'
+	| 'conversation_message'
+	| 'sla_policy'
+	| 'sla_calendar'
+	| 'sla_holiday'
+	| 'sla_alert_rule'
+	| 'report';
 
-// Ator do evento. `kind: "system"` equivale a ação sem ator humano e a UI
-// renderiza como "Sistema"; `displayName` já vem resolvido pelo backend.
+// Ator do evento. `kind: "system"` equivale a ação sem ator humano (UI: "Sistema");
+// `kind: "requester"` é o solicitante (inclusive anônimo). `displayName` já vem
+// resolvido pelo backend.
 export interface AuditActor {
-	kind: 'system' | 'user';
+	kind: 'system' | 'user' | 'requester';
 	userId: number | null;
 	displayName: string | null;
 }
@@ -27,12 +44,23 @@ export interface AuditHistoryQuery {
 	order?: 'asc' | 'desc';
 }
 
+// Filtros aplicáveis pelo popover da tela (a busca textual é separada).
+export interface LogFiltersState {
+	user?: string;
+	from?: string;
+	to?: string;
+	actionType?: string;
+	entityType?: AuditEntityType;
+	order: 'asc' | 'desc';
+}
+
 // Item da tabela de histórico.
 export interface AuditHistorySummary {
 	audit_id: number;
 	entity_type: string;
 	entity_type_label: string;
-	description: string;
+	// O backend não envia descrição na listagem; o rótulo do tipo é o resumo.
+	description?: string;
 	action_type: string;
 	actor: AuditActor;
 	occurred_at: string;

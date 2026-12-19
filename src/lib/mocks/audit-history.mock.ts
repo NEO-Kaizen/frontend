@@ -1,3 +1,4 @@
+import { getActorLabel } from '$lib/audit/audit-labels';
 import { ApiError } from '$lib/types/result';
 
 import type {
@@ -339,14 +340,16 @@ function toSummary(event: AuditHistoryDetail): AuditHistorySummary {
 	};
 }
 
-export function listAuditHistoryMock(query: AuditHistoryQuery): AuditHistoryListResponse {
-	const page = query.page ?? 1;
-	const limit = query.limit ?? 20;
+type AuditMockFilters = Omit<AuditHistoryQuery, 'page' | 'limit' | 'entityType'> & {
+	entityType?: string;
+};
+
+function filterEvents(query: AuditMockFilters): AuditHistoryDetail[] {
 	const user = query.user?.toLowerCase();
 	const search = query.search?.toLowerCase();
 	const direction = query.order === 'asc' ? 1 : -1;
-	const filtered = EVENTS.filter((event) => {
-		const actor = event.actor.kind === 'system' ? 'Sistema' : (event.actor.displayName ?? '—');
+	return EVENTS.filter((event) => {
+		const actor = getActorLabel(event.actor);
 		const date = dateFormatter.format(new Date(event.occurred_at));
 		return (
 			(!query.entityType || event.entity_type === query.entityType) &&
@@ -369,7 +372,12 @@ export function listAuditHistoryMock(query: AuditHistoryQuery): AuditHistoryList
 			direction *
 			(left.occurred_at.localeCompare(right.occurred_at) || left.audit_id - right.audit_id)
 	);
+}
 
+export function listAuditHistoryMock(query: AuditHistoryQuery): AuditHistoryListResponse {
+	const page = query.page ?? 1;
+	const limit = query.limit ?? 20;
+	const filtered = filterEvents(query);
 	const start = (page - 1) * limit;
 	const actors = new Map<number, string | null>();
 
@@ -401,10 +409,10 @@ export function getAuditHistoryDetailMock(id: number): AuditHistoryDetail {
 }
 
 export function exportAuditLogsXlsxMock(query: AuditLogExportQuery): Promise<ExportDownload> {
-	void query;
+	const count = filterEvents(query).length;
 
 	return Promise.resolve({
-		blob: new Blob(['Arquivo XLSX demonstrativo'], {
+		blob: new Blob([`Arquivo XLSX demonstrativo (${count} registros)`], {
 			type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 		}),
 		filename: 'audit-logs-demo.xlsx'

@@ -13,15 +13,13 @@ const AUDIT_HISTORY_PATH = '/audit-history';
 const AUDIT_EXPORT_PATH = '/audit-history/export.xlsx';
 const FALLBACK_EXPORT_FILENAME = 'audit-logs.xlsx';
 
-function buildAuditParams(query: AuditHistoryQuery): URLSearchParams {
+// Só envia o que está preenchido: o backend rejeita chaves desconhecidas e
+// valores vazios em datas.
+function buildAuditParams(query: object): URLSearchParams {
 	const params = new URLSearchParams();
-
 	for (const [key, value] of Object.entries(query)) {
-		if (value !== undefined) {
-			params.set(key, String(value));
-		}
+		if (value !== undefined && value !== '') params.set(key, String(value));
 	}
-
 	return params;
 }
 
@@ -61,22 +59,15 @@ export async function getAuditLogsXlsx(query: AuditLogExportQuery): Promise<Expo
 		return exportAuditLogsXlsxMock(query);
 	}
 
-	const params = new URLSearchParams();
+	const { fields, presetId, ...filters } = query;
+	const params = buildAuditParams(filters);
 
-	if (query.entityType) {
-		params.set('entityType', query.entityType);
+	if (fields && fields.length > 0) {
+		params.set('fields', fields.join(','));
 	}
 
-	if (query.actorId !== undefined) {
-		params.set('actorId', String(query.actorId));
-	}
-
-	if (query.fields && query.fields.length > 0) {
-		params.set('fields', query.fields.join(','));
-	}
-
-	if (query.presetId !== undefined) {
-		params.set('presetId', String(query.presetId));
+	if (presetId !== undefined) {
+		params.set('presetId', String(presetId));
 	}
 
 	return fetchExportDownload(AUDIT_EXPORT_PATH, params, FALLBACK_EXPORT_FILENAME);
