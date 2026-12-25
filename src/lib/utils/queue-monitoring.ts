@@ -6,7 +6,10 @@ const filters: { value: MonitoringFilter; label: string }[] = [
 	{ value: 'overdue', label: 'Atrasadas' },
 	{ value: 'indeterminate', label: 'SLA indeterminado' }
 ];
-export const monitoringOptions = [{ value: 'all', label: 'Todos' }, ...filters];
+export const monitoringOptions = [
+	{ value: 'all', label: 'Todos' },
+	...filters.filter(({ value }) => value !== 'indeterminate')
+];
 
 export function parseMonitoring(value: string | null) {
 	return filters.find((option) => option.value === value)?.value;
