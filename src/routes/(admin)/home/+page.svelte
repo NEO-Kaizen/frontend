@@ -116,6 +116,7 @@
 			page={currentPage}
 			{result}
 			{isFetching}
+			showMonitoring={false}
 			{canExportPdf}
 			{exportingProtocols}
 			onExportPdf={handleExportPdf}
