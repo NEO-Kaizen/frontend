@@ -46,4 +46,25 @@ test('aplicação e sincronização têm estados próprios', () => {
 		html({ lastSyncedAt: 1_700_000_000_000, pendingCount: 1 }),
 		/Fila atualizada/
 	);
+	const applyingWithPending = html({ isApplying: true, pendingCount: 3 });
+	assert.match(applyingWithPending, /Atualizando…/);
+	assert.doesNotMatch(applyingWithPending, /aria-label="Atualizar fila \(3 pendências\)"/);
+});
+
+test('nome acessível informa a quantidade de pendências com singular e plural', () => {
+	assert.match(
+		html({ pendingCount: 1 }),
+		/<button[^>]*aria-label="Atualizar fila \(1 pendência\)"/
+	);
+	assert.match(
+		html({ pendingCount: 3 }),
+		/<button[^>]*aria-label="Atualizar fila \(3 pendências\)"/
+	);
+	assert.match(html({ pendingCount: 1 }), /Atualizar fila \| 1/);
+	assert.match(html({ pendingCount: 3 }), /Atualizar fila \| 3/);
+});
+
+test('sem pendências, o botão mantém o nome acessível padrão', () => {
+	assert.doesNotMatch(html({}), /aria-label=/);
+	assert.match(html({}), /<button[^>]*>[\s\S]*?Atualizar fila/);
 });

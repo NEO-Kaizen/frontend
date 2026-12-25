@@ -37,6 +37,11 @@
 						? 'Fila atualizada'
 						: 'Atualizar fila'
 	);
+	const accessibleName = $derived(
+		hasPending && !isApplying
+			? `Atualizar fila (${pendingCount} ${pendingCount === 1 ? 'pendência' : 'pendências'})`
+			: undefined
+	);
 
 	export function refresh(): void {
 		if (busy || isApplying) return;
@@ -49,6 +54,7 @@
 		variant="outline"
 		disabled={busy}
 		loading={isApplying}
+		aria-label={accessibleName}
 		aria-describedby={hasError ? errorId : hasPending && isProtected ? hintId : undefined}
 		onclick={refresh}
 	>
