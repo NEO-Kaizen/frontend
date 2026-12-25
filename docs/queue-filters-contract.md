@@ -20,6 +20,21 @@ Aplicam-se a `GET /queue` e a `GET /reports/requests.csv`.
 | `sortOrder`   | `asc` \| `desc`                          | `desc`      | Direção da ordenação.                                                     |
 | `monitoring`  | `stopped` \| `overdue` \| `indeterminate` | —        | Sinais RF01; aplicado ao universo autorizado antes da paginação. `attention` foi descontinuado. |
 
+## Opções da interface × contrato técnico (`monitoring`)
+
+A interface homologada da fila apresenta três opções no filtro de monitoramento:
+
+| Opção na interface | Efeito no parâmetro `monitoring` |
+| ------------------ | -------------------------------- |
+| `Todos`            | valor `all` (o parâmetro é omitido da requisição) |
+| `Paradas`          | `stopped` |
+| `Atrasadas`        | `overdue` |
+
+O contrato técnico continua aceitando `stopped`, `overdue` e `indeterminate` em
+`GET /queue` e `GET /reports/requests.csv`. O valor `indeterminate` permanece
+no enum aceito pela API, mas não é oferecido como opção na interface. Os
+indicadores de indeterminação e indisponibilidade continuam exibidos na fila.
+
 ## Envelope de `GET /queue`
 
 Além de `data`, `page`, `pageSize`, `total`, `totalPages` e `assignees`, a resposta inclui:
