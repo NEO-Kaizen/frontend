@@ -12,8 +12,11 @@ import { getMockStatuses } from './portal-config.mock';
 import { displayStatusName } from '$lib/utils/status';
 import type { PortalStatus } from '$lib/types/portal-config';
 import type {
+	MonitoringFilter,
 	QueueAssignee,
+	QueueItem,
 	QueueMetricsResponse,
+	QueueMonitoring,
 	QueueQuery,
 	QueueResponse,
 	QueueSortField,
@@ -47,18 +50,14 @@ const IN_PROGRESS_STATUSES: RequestStatus[] = [
 	'Em homologação'
 ];
 
-export async function getQueueMetricsMock(): Promise<QueueMetricsResponse> {
-	// Total, "sem responsável" e "em andamento" derivam dos fixtures. "Atrasados"
-	// é valor ilustrativo: o contrato ainda não expõe data-limite/atraso.
-	return {
-		totalRequests: mockRequests.length,
-		unassignedRequests: mockRequests.filter((request) => request.assigneeId === null).length,
-		inProgressRequests: mockRequests.filter((request) =>
-			IN_PROGRESS_STATUSES.includes(request.status)
-		).length,
-		overdueRequests: 2
-	};
-}
+// Referência fixa para idade e inatividade dos sinais RF01 dos fixtures; o mock
+// não calcula prazos nem parada, apenas projeta os sinais atribuídos a cada item.
+const MOCK_MONITORING_NOW = '2026-09-10T12:00:00.000Z';
+
+type MockMonitoringSignal = Omit<
+	QueueMonitoring,
+	'entryOrder' | 'ageMilliseconds' | 'idleMilliseconds' | 'requiresAttention'
+>;
 
 // Fixtures — dados fictícios do domínio de solicitações, consumidos apenas pelos mocks.
 export type MockRequest = Omit<RequestSummary, 'requesterAvatarUrl' | 'mappingAssignee'> & {
@@ -69,7 +68,70 @@ export type MockRequest = Omit<RequestSummary, 'requesterAvatarUrl' | 'mappingAs
 	// Opcionais: fixtures sem eles exercem "Não atribuído" e as iniciais.
 	mappingAssignee?: string | null;
 	requesterAvatarUrl?: string | null;
+	// Sinais RF01 atribuídos às abertas; encerradas não recebem sinal.
+	monitoring?: MockMonitoringSignal;
 };
+
+function isTerminalStatus(status: MockRequest['status']): boolean {
+	return getMockStatuses().some((item) => item.name === status && item.isTerminal);
+}
+
+function toQueueMonitoring(request: MockRequest, entryOrder: number): QueueMonitoring | null {
+	const signal = isTerminalStatus(request.status) ? undefined : request.monitoring;
+	if (!signal) return null;
+
+	const now = Date.parse(MOCK_MONITORING_NOW);
+
+	return {
+		...signal,
+		entryOrder,
+		ageMilliseconds: Math.max(0, now - Date.parse(request.createdAt)),
+		idleMilliseconds: Math.max(0, now - Date.parse(signal.lastActivityAt)),
+		requiresAttention: signal.isStopped || signal.isSlaOverdue === true
+	};
+}
+
+function queueEntryOrders(): Map<string, number> {
+	return new Map(
+		[...mockRequests]
+			.sort(
+				(a, b) => a.createdAt.localeCompare(b.createdAt) || a.protocol.localeCompare(b.protocol)
+			)
+			.map((request, index) => [request.protocol, index + 1])
+	);
+}
+
+function queueSignals(): QueueMonitoring[] {
+	const orders = queueEntryOrders();
+	return mockRequests
+		.map((request) => toQueueMonitoring(request, orders.get(request.protocol) ?? 1))
+		.filter((signal): signal is QueueMonitoring => signal !== null);
+}
+
+export async function getQueueMetricsMock(): Promise<QueueMetricsResponse> {
+	// Indicadores derivados dos sinais RF01 dos fixtures, antes de filtros e paginação.
+	// Sem publicação do motor, `overdueRequests` seria `null`; os fixtures simulam
+	// publicação disponível, com parada, atraso, indeterminação e indisponibilidade
+	// mantidos como sinais distintos.
+	const signals = queueSignals();
+	const overdue = signals.filter(
+		(signal) => signal.slaState === 'valid' && signal.isSlaOverdue === true
+	).length;
+
+	return {
+		totalRequests: mockRequests.length,
+		unassignedRequests: mockRequests.filter((request) => request.assigneeId === null).length,
+		inProgressRequests: mockRequests.filter((request) =>
+			IN_PROGRESS_STATUSES.includes(request.status)
+		).length,
+		overdueRequests: overdue,
+		slaOverdueRequests: overdue,
+		stoppedRequests: signals.filter((signal) => signal.isStopped).length,
+		slaIndeterminateRequests: signals.filter((signal) => signal.slaState === 'indeterminate')
+			.length,
+		slaUnavailableRequests: signals.filter((signal) => signal.slaState === 'unavailable').length
+	};
+}
 
 // Foto fictícia embutida (SVG) para o fixture com avatar: o data: URI é aceito
 // por resolveApiAssetUrl e renderiza sem depender de arquivo no backend.
@@ -95,7 +157,20 @@ export const mockRequests: MockRequest[] = [
 		status: 'Em triagem',
 		assigneeId: null,
 		assignee: null,
-		requesterName: 'Maria Oliveira'
+		requesterName: 'Maria Oliveira',
+		monitoring: {
+			lastActivityAt: '2026-08-25T14:03:11.000Z',
+			isStopped: true,
+			isSlaOverdue: null,
+			slaState: 'indeterminate',
+			slaClassification: null,
+			slaReasons: [
+				{
+					code: 'sem-prioridade',
+					label: 'Sem prioridade definida, não é possível calcular o prazo.'
+				}
+			]
+		}
 	},
 	{
 		protocol: 'MAAT-6N2W-8VBM',
@@ -119,7 +194,14 @@ export const mockRequests: MockRequest[] = [
 		status: 'Em desenvolvimento',
 		assigneeId: MOCK_ASSIGNEES.anaSouza,
 		assignee: 'Ana Souza',
-		requesterName: 'Maria Oliveira'
+		requesterName: 'Maria Oliveira',
+		monitoring: {
+			lastActivityAt: '2026-09-09T10:00:00.000Z',
+			isStopped: false,
+			isSlaOverdue: false,
+			slaState: 'valid',
+			slaClassification: 'em-curso'
+		}
 	},
 	{
 		protocol: 'MAAT-9R3D-7KWF',
@@ -133,7 +215,14 @@ export const mockRequests: MockRequest[] = [
 		status: 'Aguardando mapeamento',
 		assigneeId: MOCK_ASSIGNEES.lucasGomes,
 		assignee: 'Lucas Gomes',
-		requesterName: 'João Santos'
+		requesterName: 'João Santos',
+		monitoring: {
+			lastActivityAt: '2026-08-28T08:15:00.000Z',
+			isStopped: true,
+			isSlaOverdue: false,
+			slaState: 'valid',
+			slaClassification: 'no-limite'
+		}
 	},
 	{
 		protocol: 'MAAT-5X8M-3QTP',
@@ -145,7 +234,14 @@ export const mockRequests: MockRequest[] = [
 		status: 'Em análise de viabilidade',
 		assigneeId: MOCK_ASSIGNEES.gabrielSoares,
 		assignee: 'Gabriel Soares',
-		requesterName: 'João Santos'
+		requesterName: 'João Santos',
+		monitoring: {
+			lastActivityAt: '2026-08-22T15:40:00.000Z',
+			isStopped: true,
+			isSlaOverdue: true,
+			slaState: 'valid',
+			slaClassification: 'violado'
+		}
 	},
 	{
 		protocol: 'MAAT-2B6V-9HKS',
@@ -157,7 +253,14 @@ export const mockRequests: MockRequest[] = [
 		status: 'Solicitação enviada',
 		assigneeId: null,
 		assignee: null,
-		requesterName: 'Ana Souza'
+		requesterName: 'Ana Souza',
+		monitoring: {
+			lastActivityAt: '2026-09-08T10:30:00.000Z',
+			isStopped: false,
+			isSlaOverdue: true,
+			slaState: 'valid',
+			slaClassification: 'violado'
+		}
 	},
 	{
 		protocol: 'MAAT-7C4F-1NXR',
@@ -169,7 +272,20 @@ export const mockRequests: MockRequest[] = [
 		status: 'Pendente de informações',
 		assigneeId: MOCK_ASSIGNEES.carlosMendes,
 		assignee: 'Carlos Mendes',
-		requesterName: 'Ana Souza'
+		requesterName: 'Ana Souza',
+		monitoring: {
+			lastActivityAt: '2026-09-05T13:45:00.000Z',
+			isStopped: false,
+			isSlaOverdue: null,
+			slaState: 'indeterminate',
+			slaClassification: null,
+			slaReasons: [
+				{
+					code: 'sem-prioridade',
+					label: 'Sem prioridade definida, não é possível calcular o prazo.'
+				}
+			]
+		}
 	},
 	{
 		protocol: 'MAAT-5M2R-7TQA',
@@ -181,7 +297,14 @@ export const mockRequests: MockRequest[] = [
 		status: 'Em desenvolvimento',
 		assigneeId: MOCK_ASSIGNEES.anaSouza,
 		assignee: 'Ana Souza',
-		requesterName: 'Ana Souza'
+		requesterName: 'Ana Souza',
+		monitoring: {
+			lastActivityAt: '2026-09-09T16:20:00.000Z',
+			isStopped: false,
+			isSlaOverdue: false,
+			slaState: 'valid',
+			slaClassification: 'cumprido'
+		}
 	},
 	{
 		protocol: 'MAAT-3V8K-6JPN',
@@ -193,7 +316,14 @@ export const mockRequests: MockRequest[] = [
 		status: 'Priorizado',
 		assigneeId: MOCK_ASSIGNEES.anaSouza,
 		assignee: 'Ana Souza',
-		requesterName: 'Pedro Rocha'
+		requesterName: 'Pedro Rocha',
+		monitoring: {
+			lastActivityAt: '2026-09-10T09:10:00.000Z',
+			isStopped: false,
+			isSlaOverdue: false,
+			slaState: 'valid',
+			slaClassification: 'no-limite'
+		}
 	},
 	{
 		protocol: 'MAAT-3J8L-6PQM',
@@ -205,7 +335,20 @@ export const mockRequests: MockRequest[] = [
 		status: 'Priorizado',
 		assigneeId: MOCK_ASSIGNEES.lucasGomes,
 		assignee: 'Lucas Gomes',
-		requesterName: 'Carlos Mendes'
+		requesterName: 'Carlos Mendes',
+		monitoring: {
+			lastActivityAt: '2026-09-07T09:10:00.000Z',
+			isStopped: false,
+			isSlaOverdue: null,
+			slaState: 'indeterminate',
+			slaClassification: null,
+			slaReasons: [
+				{
+					code: 'politica-inaplicavel',
+					label: 'Não há política de prazos aplicável a este ciclo.'
+				}
+			]
+		}
 	},
 	{
 		protocol: 'MAAT-8T2K-4WNB',
@@ -219,7 +362,14 @@ export const mockRequests: MockRequest[] = [
 		assignee: 'Gabriel Soares',
 		requesterName: 'Fernanda Lima',
 		// Cenário com foto de perfil (conta vinculada): a tabela exibe a imagem.
-		requesterAvatarUrl: MOCK_AVATAR_URL
+		requesterAvatarUrl: MOCK_AVATAR_URL,
+		monitoring: {
+			lastActivityAt: '2026-09-10T11:00:00.000Z',
+			isStopped: false,
+			isSlaOverdue: false,
+			slaState: 'valid',
+			slaClassification: 'em-curso'
+		}
 	},
 	{
 		protocol: 'MAAT-1Q9Z-5RKC',
@@ -231,7 +381,14 @@ export const mockRequests: MockRequest[] = [
 		status: 'Backlog',
 		assigneeId: null,
 		assignee: null,
-		requesterName: 'Rafael Costa'
+		requesterName: 'Rafael Costa',
+		monitoring: {
+			lastActivityAt: '2026-08-29T11:50:00.000Z',
+			isStopped: true,
+			isSlaOverdue: false,
+			slaState: 'valid',
+			slaClassification: 'em-curso'
+		}
 	},
 	{
 		protocol: 'MAAT-6H3P-8VXM',
@@ -243,7 +400,14 @@ export const mockRequests: MockRequest[] = [
 		status: 'Elegível',
 		assigneeId: MOCK_ASSIGNEES.anaSouza,
 		assignee: 'Ana Souza',
-		requesterName: 'Juliana Alves'
+		requesterName: 'Juliana Alves',
+		monitoring: {
+			lastActivityAt: '2026-09-08T08:40:00.000Z',
+			isStopped: false,
+			isSlaOverdue: false,
+			slaState: 'valid',
+			slaClassification: 'em-curso'
+		}
 	},
 	{
 		protocol: 'MAAT-4K7N-2DQS',
@@ -550,7 +714,13 @@ function registerCreatedRequest(protocol: string, payload: CreateRequestPayload)
 		status: 'Solicitação enviada',
 		assigneeId: null,
 		assignee: null,
-		requesterName: requester.fullName
+		requesterName: requester.fullName,
+		monitoring: {
+			lastActivityAt: now,
+			isStopped: false,
+			isSlaOverdue: null,
+			slaState: 'indeterminate'
+		}
 	});
 
 	mockRequestDetails.unshift({
@@ -639,6 +809,33 @@ function toRequestSummary(request: MockRequest): RequestSummary {
 		// como uma solicitação sem designação/conta no backend.
 		mappingAssignee: request.mappingAssignee ?? null,
 		requesterAvatarUrl: request.requesterAvatarUrl ?? null
+	};
+}
+
+function matchesMonitoringFilter(
+	request: MockRequest,
+	filter: MonitoringFilter,
+	entryOrder: number
+): boolean {
+	const signal = toQueueMonitoring(request, entryOrder);
+	if (!signal) return false;
+
+	switch (filter) {
+		case 'stopped':
+			return signal.isStopped;
+		case 'overdue':
+			return signal.isSlaOverdue === true;
+		case 'indeterminate':
+			return signal.slaState === 'indeterminate';
+	}
+}
+
+function toQueueItem(request: MockRequest, entryOrder: number): QueueItem {
+	return {
+		...toRequestSummary(request),
+		requesterEmail: request.corporateEmail,
+		assigneeId: request.assigneeId,
+		monitoring: toQueueMonitoring(request, entryOrder)
 	};
 }
 
@@ -781,6 +978,7 @@ function compareQueueRequests(sortBy: QueueSortField, sortOrder: QueueSortOrder)
 
 export function listQueueRequestsMock(query: QueueQuery): Promise<QueueResponse> {
 	let requests = [...mockRequests];
+	const orders = queueEntryOrders();
 
 	if (query.search) {
 		const term = normalizeSearch(query.search);
@@ -842,6 +1040,14 @@ export function listQueueRequestsMock(query: QueueQuery): Promise<QueueResponse>
 		requests = requests.filter((request) => request.createdAt.slice(0, 10) <= createdTo);
 	}
 
+	const monitoring = query.monitoring;
+
+	if (monitoring) {
+		requests = requests.filter((request) =>
+			matchesMonitoringFilter(request, monitoring, orders.get(request.protocol) ?? 1)
+		);
+	}
+
 	requests.sort(compareQueueRequests(query.sortBy ?? 'createdAt', query.sortOrder ?? 'desc'));
 
 	const pageSize = query.pageSize ?? 10;
@@ -854,11 +1060,9 @@ export function listQueueRequestsMock(query: QueueQuery): Promise<QueueResponse>
 	const start = (page - 1) * pageSize;
 	const end = start + pageSize;
 
-	const data = requests.slice(start, end).map((request) => ({
-		...toRequestSummary(request),
-		requesterEmail: request.corporateEmail,
-		assigneeId: request.assigneeId
-	}));
+	const data = requests
+		.slice(start, end)
+		.map((request) => toQueueItem(request, orders.get(request.protocol) ?? 1));
 
 	return Promise.resolve({
 		data,
