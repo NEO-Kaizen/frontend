@@ -1,4 +1,4 @@
-import type { MonitoringFilter, QueueMetricsResponse } from '../types/queue';
+import type { MonitoringFilter, QueueMetricsResponse, SlaReasonCode } from '../types/queue';
 import type { MetricItem } from '../types/metrics';
 
 const filters: { value: MonitoringFilter; label: string }[] = [
@@ -45,14 +45,26 @@ export function monitoringMetrics(data: QueueMetricsResponse): MetricItem[] {
 	);
 }
 
+export const monitoringReasonLabels: Record<SlaReasonCode, string> = {
+	'sem-avaliacao': 'A avaliação do prazo ainda não está disponível.',
+	'sem-prioridade': 'Sem prioridade definida, não é possível calcular o prazo.',
+	'aguardando-publicacao': 'Avaliação concluída. Aguardando publicação.',
+	'politica-inaplicavel': 'Não há política de prazos aplicável a este ciclo.',
+	'configuracao-incompleta': 'Configuração de prazos incompleta para a etapa atual.',
+	'historico-insuficiente': 'Histórico operacional insuficiente para calcular o prazo.',
+	'informacao-insuficiente': 'Informações insuficientes para calcular o prazo.',
+	'nao-classificado': 'Prazo não classificado. Motivo não detalhado.'
+};
+
 export function slaLabel(
 	overdue: boolean | null,
 	state?: 'valid' | 'indeterminate' | 'unavailable'
 ): string {
-	if (state === 'unavailable') return 'SLA indisponível';
-	if (overdue === true) return 'SLA em atraso';
-	if (overdue === false) return 'SLA sem atraso';
-	return 'SLA indeterminado';
+	if (state === 'unavailable') return 'Monitoramento indisponível';
+	if (state === 'indeterminate') return 'Prazo indeterminado';
+	if (overdue === true) return 'Atrasada';
+	if (overdue === false) return 'No prazo';
+	return 'Prazo indeterminado';
 }
 
 /**
@@ -64,11 +76,10 @@ export function slaStateLabel(signal: {
 	slaClassification?: string | null;
 	slaState?: 'valid' | 'indeterminate' | 'unavailable';
 }): string {
-	if (signal.slaState === 'unavailable') return 'SLA indisponível';
-	if (signal.isSlaOverdue === true) return 'SLA em atraso';
-	if (signal.slaClassification === 'no-limite') return 'SLA no limite';
-	if (signal.isSlaOverdue === false) return 'SLA sem atraso';
-	return 'SLA indeterminado';
+	const visualState = slaVisualState(signal);
+	if (visualState === 'limit') return 'No limite';
+	if (visualState === 'ok' && signal.slaClassification === 'cumprido') return 'Prazo cumprido';
+	return slaLabel(signal.isSlaOverdue, signal.slaState);
 }
 
 export type SlaVisualState = 'ok' | 'overdue' | 'limit' | 'unknown' | 'unavailable';
@@ -80,6 +91,7 @@ export function slaVisualState(signal: {
 	slaState?: 'valid' | 'indeterminate' | 'unavailable';
 }): SlaVisualState {
 	if (signal.slaState === 'unavailable') return 'unavailable';
+	if (signal.slaState === 'indeterminate') return 'unknown';
 	if (signal.isSlaOverdue === true) return 'overdue';
 	if (signal.slaClassification === 'no-limite') return 'limit';
 	if (signal.isSlaOverdue === false) return 'ok';

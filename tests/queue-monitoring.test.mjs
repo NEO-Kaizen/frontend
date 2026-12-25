@@ -123,9 +123,9 @@ test('sem inferir atraso ou somar contadores', () => {
 		}).map((i) => i.value),
 		[4, 2, 0, 0]
 	);
-	assert.equal(slaLabel(false), 'SLA sem atraso');
-	assert.equal(slaLabel(true), 'SLA em atraso');
-	assert.equal(slaLabel(null), 'SLA indeterminado');
+	assert.equal(slaLabel(false), 'No prazo');
+	assert.equal(slaLabel(true), 'Atrasada');
+	assert.equal(slaLabel(null), 'Prazo indeterminado');
 	assert.equal(formatDuration(-1), '---');
 	assert.equal(hasSlaMonitoring({ overdueRequests: 10 }), false);
 	assert.equal(
@@ -137,10 +137,7 @@ test('sem inferir atraso ou somar contadores', () => {
 		}),
 		true
 	);
-	assert.equal(
-		slaStateLabel({ isSlaOverdue: false, slaClassification: 'no-limite' }),
-		'SLA no limite'
-	);
+	assert.equal(slaStateLabel({ isSlaOverdue: false, slaClassification: 'no-limite' }), 'No limite');
 	assert.equal(slaVisualState({ isSlaOverdue: false, slaClassification: 'no-limite' }), 'limit');
 	assert.equal(slaVisualState({ isSlaOverdue: null }), 'unknown');
 	assert.equal(slaVisualState({ isSlaOverdue: null, slaState: 'unavailable' }), 'unavailable');
@@ -183,7 +180,42 @@ function queueHtml(monitoring, metrics = {}, result, filter = 'all', user = anal
 	};
 	return render(Queue, { props: { data } }).body;
 }
-test('fila apresenta parada e SLA indeterminado com tempos recebidos', () => {
+
+function monitoringSummary(html) {
+	const summary = html.match(/<summary[^>]*>([\s\S]*?)<\/summary>/)?.[1];
+	return summary
+		?.replace(/<[^>]*>/g, '')
+		.replace(/\s+/g, ' ')
+		.trim();
+}
+
+for (const [slaState, isSlaOverdue, slaClassification, label] of [
+	['valid', false, 'em-curso', 'No prazo'],
+	['valid', true, 'violado', 'Atrasada'],
+	['indeterminate', null, null, 'Prazo indeterminado'],
+	['unavailable', null, null, 'Monitoramento indisponível'],
+	['valid', false, 'no-limite', 'No limite'],
+	['valid', false, 'cumprido', 'Prazo cumprido']
+]) {
+	for (const isStopped of [false, true]) {
+		const expected = label + (isStopped ? ' · Parada' : '');
+		test('monitoramento individual: ' + expected, () => {
+			const html = queueHtml({
+				slaState,
+				isSlaOverdue,
+				slaClassification,
+				isStopped,
+				entryOrder: 1,
+				ageMilliseconds: 3600000,
+				idleMilliseconds: 60000
+			});
+			assert.equal(monitoringSummary(html), expected);
+			assert.doesNotMatch(html.replace(/<[^>]*>/g, ''), /\bSLA\b/);
+		});
+	}
+}
+
+test('fila apresenta parada e Prazo indeterminado com tempos recebidos', () => {
 	const html = queueHtml(
 		{
 			isStopped: true,
@@ -199,7 +231,7 @@ test('fila apresenta parada e SLA indeterminado com tempos recebidos', () => {
 		'Atualizar fila',
 		'Filtros',
 		'Atrasadas',
-		'SLA indeterminado',
+		'Prazo indeterminado',
 		'Parada',
 		'Motivo da indeterminação',
 		'Motivo não disponível.',
@@ -210,7 +242,7 @@ test('fila apresenta parada e SLA indeterminado com tempos recebidos', () => {
 		assert.ok(html.includes(label), label);
 	assert.match(html, /Ordem de entrada[\s\S]{0,120}7/);
 	assert.doesNotMatch(html, /Requer atenção/);
-	assert.doesNotMatch(html, /SLA sem atraso/);
+	assert.doesNotMatch(html, /No prazo/);
 });
 test('Visualizador recebe os indicadores RF01 sob custódia all', () => {
 	const html = queueHtml(
@@ -228,7 +260,8 @@ test('Visualizador recebe os indicadores RF01 sob custódia all', () => {
 		user('Visualizador', queueGrant('all'))
 	);
 
-	for (const label of ['Filtros', 'SLA em atraso']) assert.match(html, new RegExp(label), label);
+	assert.match(html, /Filtros/);
+	assert.equal(monitoringSummary(html), 'Atrasada');
 	assert.doesNotMatch(html, /Requer atenção/);
 });
 
@@ -254,7 +287,7 @@ test('monitoramento do item permanece visível mesmo sem métricas RF01', () => 
 	);
 
 	assert.match(html, /Filtros/);
-	assert.match(html, /SLA indeterminado/);
+	assert.match(html, /Prazo indeterminado/);
 });
 
 test('coexistência de parada e atraso mantém os dois significados', () => {
@@ -268,8 +301,7 @@ test('coexistência de parada e atraso mantém os dois significados', () => {
 		idleMilliseconds: 60000
 	});
 
-	assert.match(html, /SLA em atraso/);
-	assert.match(html, /Parada/);
+	assert.equal(monitoringSummary(html), 'Atrasada · Parada');
 	assert.doesNotMatch(html, /Requer atenção/);
 });
 
@@ -291,11 +323,11 @@ test('no-limite e múltiplos motivos são apresentados', () => {
 		idleMilliseconds: 60000
 	});
 
-	assert.match(html, /SLA no limite/);
+	assert.match(html, /No limite/);
 	assert.match(html, /data-state="limit"/);
 	assert.doesNotMatch(html, /data-state="overdue"/);
-	assert.match(html, /Não há política de SLA aplicável/);
-	assert.match(html, /Configuração de SLA incompleta/);
+	assert.match(html, /Não há política de prazos aplicável/);
+	assert.match(html, /Configuração de prazos incompleta/);
 });
 
 test('Administrador sem monitoramento no item não recebe indicadores RF01', () => {
@@ -315,7 +347,7 @@ test('Administrador sem monitoramento no item não recebe indicadores RF01', () 
 	);
 
 	assert.match(html, /MAAT-8K3P-9X2M/);
-	for (const label of ['SLA indeterminado', '· Parada', 'Requer atenção'])
+	for (const label of ['Prazo indeterminado', '· Parada', 'Requer atenção'])
 		assert.doesNotMatch(html, new RegExp(label), label);
 });
 
@@ -327,7 +359,7 @@ test('ausência de monitoramento, encerramento e erro de custódia', () => {
 			slaIndeterminateRequests: undefined,
 			slaUnavailableRequests: undefined
 		}),
-		/Filtrar por monitoramento|SLA sem atraso/
+		/Filtrar por monitoramento|No prazo/
 	);
 	assert.match(queueHtml(null), /Monitoramento não aplicável/);
 	const html = queueHtml(

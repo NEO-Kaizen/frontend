@@ -12,7 +12,11 @@
 	import type { PaginatedResponse, RequestSummary } from '$lib/types/request';
 	import type { QueueMonitoring } from '$lib/types/queue';
 	import { formatDuration } from '$lib/utils/durations';
-	import { slaStateLabel, slaVisualState } from '$lib/utils/queue-monitoring';
+	import {
+		monitoringReasonLabels,
+		slaStateLabel,
+		slaVisualState
+	} from '$lib/utils/queue-monitoring';
 	import type { Result } from '$lib/types/result';
 	import { resolve } from '$app/paths';
 	import { page as appPage } from '$app/state';
@@ -267,7 +271,7 @@
 											<span class="sla-monitoring__state" data-state={estado}
 												>{slaStateLabel(signal)}</span
 											>{#if signal.isStopped === true}<span class="sla-monitoring__stopped">
-													· Parada</span
+													&nbsp;· Parada</span
 												>{/if}
 										</summary>
 										<dl class="sla-monitoring__facts">
@@ -284,8 +288,8 @@
 										</dl>
 										{#if signal.slaState === 'unavailable'}
 											<div class="sla-monitoring__reasons">
-												<p class="sla-monitoring__reasons-title">SLA indisponível</p>
-												<p>A publicação do motor não está disponível no momento.</p>
+												<p class="sla-monitoring__reasons-title">Monitoramento indisponível</p>
+												<p>Não foi possível consultar o prazo no momento.</p>
 											</div>
 										{:else if signal.isSlaOverdue === null}
 											<div class="sla-monitoring__reasons">
@@ -293,7 +297,7 @@
 												{#if signal.slaReasons?.length}
 													<ul>
 														{#each signal.slaReasons as reason (reason.code + (reason.stage ?? '') + (reason.policyVersion ?? ''))}
-															<li>{reason.label}</li>
+															<li>{monitoringReasonLabels[reason.code] ?? reason.label}</li>
 														{/each}
 													</ul>
 												{:else}
