@@ -2,6 +2,7 @@
 	import { browser } from '$app/environment';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { onDestroy, untrack } from 'svelte';
 	import Button from '$lib/components/Button.svelte';
 	import DuplicateAlertModal from './DuplicateAlertModal.svelte';
 	import StepComplementary from './StepComplementary.svelte';
@@ -19,6 +20,7 @@
 		saveDraft,
 		type SolicitationDraft
 	} from '$lib/services/solicitation-draft.service';
+	import { discardRequestDraft, saveRequestDraft } from '$lib/services/request-draft.service';
 	import type { SessionUser } from '$lib/types/auth';
 	import type { SolicitationMode } from '$lib/types/portal-config';
 	import type { RequesterProfileBlock } from '$lib/types/user';
@@ -42,6 +44,7 @@
 		user?: SessionUser | null;
 		requesterProfile?: RequesterProfileBlock | null;
 		solicitationMode: SolicitationMode;
+		initialDraft?: SolicitationDraft | null;
 		categoryOptions?: { value: string; label: string }[];
 	}
 
@@ -49,11 +52,15 @@
 		user = null,
 		requesterProfile = null,
 		solicitationMode,
+		initialDraft = null,
 		categoryOptions = []
 	}: Props = $props();
 
 	const hasSession = $derived(Boolean(user));
 	const shouldLockIdentity = $derived(solicitationMode === 'AUTHENTICATED' && hasSession);
+	// Rascunho retomável no servidor: sempre que houver sessão autenticada. Sem
+	// login (tela pública) o rascunho permanece apenas no dispositivo.
+	const shouldSyncServerDraft = $derived(hasSession);
 	const lockedRequesterFields = $derived.by(() => {
 		const fields: (keyof IdentificationData)[] = [];
 		if (requesterProfile?.area?.trim()) fields.push('area');
@@ -180,10 +187,7 @@
 	let step3Ref = $state<StepRef>();
 	let step4Ref = $state<StepRef>();
 
-	function hydrateFromDraft(): void {
-		const draft = loadDraft(user?.id ?? null);
-		if (!draft) return;
-
+	function applyDraft(draft: SolicitationDraft): void {
 		currentStep = draft.currentStep;
 		completedSteps = new Set(draft.completedSteps);
 		visitedSteps = new Set(draft.visitedSteps);
@@ -205,9 +209,15 @@
 		if (lockedRequesterFields.includes('manager')) merged.manager = fromProfile.manager;
 
 		identification = shouldLockIdentity ? { ...merged, ...getSessionIdentity() } : merged;
-		demand = draft.demand;
-		operational = draft.operational;
-		complementary = draft.complementary;
+		// Cópias defensivas: o estado editável não compartilha referências com o
+		// rascunho recebido pelo load.
+		demand = { ...draft.demand };
+		operational = { ...draft.operational };
+		complementary = {
+			...draft.complementary,
+			files: draft.complementary.files.map((file) => ({ ...file })),
+			preferredSchedule: [...draft.complementary.preferredSchedule]
+		};
 	}
 
 	// Restaura a tela de sucesso após reload: o protocolo da última solicitação
@@ -216,16 +226,27 @@
 	function restoreSubmittedScreen(): void {
 		const userId = user?.id ?? null;
 		const restoredProtocol = loadProtocol();
-		if (!loadDraft(userId) && restoredProtocol) {
+		if (!initialDraft && !loadDraft(userId) && restoredProtocol) {
 			submitted = true;
 			submittedProtocol = restoredProtocol;
 		}
 	}
 
-	if (browser) {
-		hydrateFromDraft();
+	// Servidor é a fonte de verdade no modo autenticado; o rascunho local cobre
+	// falha de leitura ou ausência de rascunho no servidor. No público só há local.
+	function hydrateInitialState(): void {
+		if (initialDraft) applyDraft(initialDraft);
+
+		if (!browser) return;
+
+		if (!initialDraft) {
+			const localDraft = loadDraft(user?.id ?? null);
+			if (localDraft) applyDraft(localDraft);
+		}
 		restoreSubmittedScreen();
 	}
+
+	hydrateInitialState();
 
 	let draft = $derived<SolicitationDraft>({
 		version: 1,
@@ -248,10 +269,78 @@
 		visitedSteps: [...visitedSteps]
 	});
 
+	const hydratedDraftSignature = untrack(() => JSON.stringify(draft));
+
+	const SERVER_DRAFT_SAVE_DEBOUNCE_MS = 1500;
+
+	let serverSaveTimer: ReturnType<typeof setTimeout> | undefined;
+	let pendingServerSnapshot: SolicitationDraft | null = null;
+	let serverSaveQueue: Promise<unknown> = Promise.resolve();
+	let suppressDraftSync = $state(false);
+	let isFirstSyncRun = true;
+
+	function cancelScheduledServerSave(): void {
+		clearTimeout(serverSaveTimer);
+		serverSaveTimer = undefined;
+		pendingServerSnapshot = null;
+	}
+
+	function flushScheduledServerSave(): void {
+		const pending = pendingServerSnapshot;
+		cancelScheduledServerSave();
+		if (pending && shouldSyncServerDraft && !submitted && !isSubmitting && !suppressDraftSync) {
+			void enqueueRequestDraftSave(pending);
+		}
+	}
+
+	function enqueueRequestDraftSave(snapshot: SolicitationDraft): Promise<unknown> {
+		// Serializa os PUTs para um snapshot antigo nunca sobrescrever um mais novo.
+		serverSaveQueue = serverSaveQueue.then(() => saveRequestDraft(snapshot));
+		return serverSaveQueue;
+	}
+
 	$effect(() => {
+		const snapshot = draft;
+		const submitting = isSubmitting;
+		const isSubmitted = submitted;
+
+		cancelScheduledServerSave();
+
+		// Descarte manual (Cancelar): não ressuscita rascunho local nem agenda envio.
+		if (suppressDraftSync) return;
+
 		// Não grava rascunho após o envio (ou restauração da tela de sucesso):
 		// senão um rascunho vazio sobrescreveria a sessão no reload.
-		if (!submitted) saveDraft(draft, user?.id ?? null);
+		if (!isSubmitted) saveDraft(snapshot, user?.id ?? null);
+
+		// Durante o envio não agenda PUT: ele poderia correr com o DELETE do
+		// rascunho e recriá-lo no servidor após o sucesso.
+		if (!shouldSyncServerDraft || isSubmitted || submitting) return;
+
+		// O primeiro disparo é o estado hidratado; só persiste no servidor a
+		// partir da primeira edição do usuário. A comparação com a assinatura
+		// cobre edições feitas antes de o effect rodar pela primeira vez.
+		if (isFirstSyncRun) {
+			isFirstSyncRun = false;
+			if (JSON.stringify(snapshot) === hydratedDraftSignature) return;
+		}
+
+		pendingServerSnapshot = snapshot;
+		serverSaveTimer = setTimeout(() => {
+			const pending = pendingServerSnapshot;
+			pendingServerSnapshot = null;
+			if (pending) void enqueueRequestDraftSave(pending);
+		}, SERVER_DRAFT_SAVE_DEBOUNCE_MS);
+
+		return () => clearTimeout(serverSaveTimer);
+	});
+
+	// Ao sair da rota com um debounce pendente, ainda tenta salvar o snapshot
+	// mais recente no servidor (best-effort). Cancelar/envio já suprimiram o
+	// agendamento e não passam por aqui.
+	onDestroy(() => {
+		flushScheduledServerSave();
+		clearTimeout(copyTimeout);
 	});
 
 	function validateCurrentStep(): boolean {
@@ -262,6 +351,7 @@
 	}
 
 	function completeStepAndGoTo(completedStep: number, destination: number): void {
+		flushScheduledServerSave();
 		completedSteps = new Set([...completedSteps, completedStep]);
 		visitedSteps = new Set([...visitedSteps, destination]);
 		currentStep = destination;
@@ -325,6 +415,7 @@
 		duplicateFlow.clearPendingDestination();
 
 		if (currentStep > 1) {
+			flushScheduledServerSave();
 			currentStep = currentStep - 1;
 		}
 	}
@@ -332,6 +423,8 @@
 	async function handleStepClick(stepId: number) {
 		if (duplicateFlow.isChecking) return;
 		if (!visitedSteps.has(stepId)) return;
+
+		flushScheduledServerSave();
 
 		// Qualquer salto para depois da Demanda passa pela aba 2: valida o bloco
 		// e respeita o Alerta de duplicidade, mesmo vindo da etapa 1.
@@ -371,6 +464,9 @@
 	}
 
 	function resetForm() {
+		// Descarte local: o rascunho do servidor permanece para retomada.
+		suppressDraftSync = true;
+		cancelScheduledServerSave();
 		clearDraft(user?.id ?? null);
 		clearProtocol();
 		duplicateFlow.reset();
@@ -538,9 +634,13 @@
 		}
 		if (!v4) return;
 
-		completedSteps = new Set([...completedSteps, 1, 2, 3, 4]);
+		// Envio em andamento: o effect de sincronização não agenda PUT enquanto
+		// isSubmitting; um debounce pendente é cancelado e um PUT em voo é
+		// aguardado antes do DELETE no sucesso.
+		cancelScheduledServerSave();
 
 		isSubmitting = true;
+		completedSteps = new Set([...completedSteps, 1, 2, 3, 4]);
 		submitError = '';
 
 		// Binários presentes apenas na sessão atual — itens restaurados do
@@ -554,13 +654,22 @@
 		isSubmitting = false;
 
 		if (result.ok) {
+			// Limpeza local e protocolo são imediatos; o DELETE no servidor é
+			// aguardado depois, sem alterar estado na continuação.
 			submittedProtocol = result.data.protocol;
 			submitted = true;
 			clearDraft(user?.id ?? null);
 			saveProtocol(result.data.protocol);
-		} else {
-			submitError = result.error.message;
+			if (shouldSyncServerDraft) {
+				await serverSaveQueue;
+				await discardRequestDraft();
+			}
+			return;
 		}
+
+		submitError = result.error.message;
+		// Com isSubmitting=false o effect de sincronização reagenda o PUT
+		// automaticamente a partir do rascunho atual.
 	}
 </script>
 
