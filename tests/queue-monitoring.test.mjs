@@ -66,9 +66,8 @@ test('acesso à fila e borda RF01 exigem queue:read custodial', () => {
 	])
 		assert.equal(canMonitorSlaQueue(sample), false);
 
-	// Impedimento registrado: o contrato atual não tem permissão específica do
-	// monitoramento RF01. Administrador conserva a fila comum e a borda por
-	// Permissão, mas o recorte de Perfil é aplicado somente pelo backend.
+	// A concessão queue:read com custódia all inclui o monitoramento.
+	// O nome do perfil não restringe a leitura.
 	const admin = user('Administrador', queueGrant('all'));
 	assert.equal(has('queue:read', admin), true);
 	assert.equal(canMonitorSlaQueue(admin), true);

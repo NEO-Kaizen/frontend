@@ -1,10 +1,9 @@
-# Contrato — Filtros da fila (proposta frontend-first)
-
-> Proposta **frontend-first**: o backend deve implementar exatamente estes nomes e a semântica abaixo.
+# Contrato de filtros da fila
 
 ## Query params
 
-Aplicam-se a `GET /queue` e a `GET /reports/requests.csv`.
+Os parâmetros abaixo se aplicam a `GET /queue`. Os filtros compartilhados com
+as exportações CSV e XLSX excluem `monitoring` e a paginação.
 
 <!-- prettier-ignore -->
 | Param         | Tipo                                     | Default     | Semântica                                                                 |
@@ -30,10 +29,25 @@ A interface homologada da fila apresenta três opções no filtro de monitoramen
 | `Paradas`          | `stopped` |
 | `Atrasadas`        | `overdue` |
 
-O contrato técnico continua aceitando `stopped`, `overdue` e `indeterminate` em
-`GET /queue` e `GET /reports/requests.csv`. O valor `indeterminate` permanece
-no enum aceito pela API, mas não é oferecido como opção na interface. Os
-indicadores de indeterminação e indisponibilidade continuam exibidos na fila.
+`GET /queue` também aceita `indeterminate` pela URL. Todos mantém os casos
+indeterminados, sujeitos aos demais filtros e à custódia. Sem publicação,
+`stopped` continua disponível e os filtros `overdue` e `indeterminate` retornam
+HTTP 503 para quem tem acesso. As exportações `GET /reports/requests.csv` e
+`GET /reports/requests.xlsx` rejeitam `monitoring`. O diálogo Excel não envia
+esse parâmetro, portanto a exportação pode abranger mais itens que a lista.
+
+## Autorização e custódia
+
+A fila e suas métricas usam `queue:read` com `assigned` ou `all`. O backend
+aplica o escopo da sessão. O frontend não compara nomes de perfil. Na matriz
+padrão, Analista tem `assigned`, Visualizador e Administrador têm `all` e
+Solicitante não recebe acesso interno por autoria. Perfis personalizados
+seguem suas concessões. A leitura não concede intervenção nem `queue:export`.
+
+Em `assigned`, a fila pode incluir o responsável apenas pelo mapeamento.
+A publicação verifica a responsabilidade pela solicitação. Nesse recorte, a
+linha pode estar visível com prazo indeterminado e sem aviso daquele protocolo.
+A Home administrativa reutiliza a tabela com o monitoramento oculto.
 
 ## Envelope de `GET /queue`
 
@@ -43,7 +57,28 @@ Além de `data`, `page`, `pageSize`, `total`, `totalPages` e `assignees`, a resp
 
 `departments` é **obrigatório** no contrato. Durante a transição, enquanto o backend não retornar o campo, o frontend tolera a ausência e renderiza apenas a opção "Todos" no filtro de departamento.
 
-## Indicadores RF01
+## Monitoramento por item
+
+Em `data[]`, `monitoring` pode estar ausente ou ser `null`, inclusive em itens
+terminais. Isso não indica prazo em dia. Quando presente, o objeto contém:
+
+- `entryOrder` (ordem de entrada), `lastActivityAt` (data e hora da atividade),
+  `ageMilliseconds` e `idleMilliseconds` (durações em milissegundos).
+- `isStopped`, verdadeiro quando a solicitação aberta excede o limite de
+  inatividade. A parada independe do atraso. `requiresAttention` é o sinal
+  individual de parada ou atraso confirmado.
+- `slaState` e `isSlaOverdue`. Em `valid`, o booleano indica se a classificação
+  é `violado`. Em `indeterminate` (sem resultado aplicável) e `unavailable`
+  (sem publicação), vale `null`. O cliente tolera a ausência de `slaState`.
+- `slaClassification` opcional ou nula (`em-curso`, `no-limite`, `violado` ou
+  `cumprido`) e `slaReasons` opcional ou nulo (lista de motivos com `code` e
+  `label`, podendo incluir `stage` e `policyVersion`).
+
+## Indicadores RF01 em `GET /queue/metrics`
+
+Os cards usam `totalRequests`, `unassignedRequests`, `inProgressRequests`,
+`overdueRequests` e `stoppedRequests`. Não há cards separados para os dois
+contadores de prazo indeterminado ou indisponível.
 
 - `overdueRequests` é a autoridade única de atraso: resultado válido e aplicável do motor de SLA. Pode ser `null` (indisponível), nunca convertido em zero.
 - `slaOverdueRequests` é alias da mesma autoridade.
@@ -68,7 +103,7 @@ Além de `data`, `page`, `pageSize`, `total`, `totalPages` e `assignees`, a resp
 GET /queue?search=di%C3%A1rias&status=Em%20triagem&department=Departamento%20Pessoal&createdFrom=2026-08-01&createdTo=2026-08-31&sortBy=priority&sortOrder=desc&page=1&pageSize=5
 ```
 
-A exportação CSV reutiliza os mesmos nomes:
+Exemplo de exportação CSV com filtros compartilhados:
 
 ```text
 GET /reports/requests.csv?search=di%C3%A1rias&department=Departamento%20Pessoal&createdFrom=2026-08-01&createdTo=2026-08-31&sortBy=priority&sortOrder=desc

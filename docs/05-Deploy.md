@@ -104,10 +104,23 @@ o systemd encerraria o processo antes.
 
 ## Dependência do backend para a RF01
 
-A fila e o WebSocket `sla-queue.v1` vêm do backend configurado em `PUBLIC_API_URL`. Para o monitoramento
-completo, o backend deve ter a borda operacional habilitada (`SLA_OPERATIONAL_ENABLED=true`) e o produtor
-corrente (`SLA_CURRENT_PRODUCER_ENABLED=true`). Sem o produtor, a interface preserva parada, idade e
-movimentação, mas exibe o SLA como indisponível; nunca usa `desired_deadline` como substituto.
+O cliente deriva a URL de `GET /ws/sla-queue` de `PUBLIC_API_URL`, trocando
+`http` por `ws` ou `https` por `wss`. O upgrade exige sessão válida, custódia de
+`queue:read` e subprotocolo `sla-queue.v1`. O canal comunica pendências. A fila
+relê os dados via HTTP e confirma as janelas após sucesso da listagem.
+
+Os controles abaixo pertencem ao backend. Só o valor literal `true` habilita
+cada opção. Ambos vêm desligados.
+
+- `SLA_CURRENT_PRODUCER_ENABLED=true` inicia o produtor e a publicação, mesmo
+  com `SLA_OPERATIONAL_ENABLED` desligada.
+- Apenas `SLA_OPERATIONAL_ENABLED=true` habilita a publicação sem produzir novas
+  avaliações. Sem resultado válido e aplicável, o prazo fica indeterminado.
+- Com ambos desligados, o prazo fica indisponível. Parada, idade e inatividade
+  continuam disponíveis. O canal ainda pode retomar e confirmar avisos
+  persistidos. Um handshake bem-sucedido não comprova produção de avaliações.
+
+Ver [contrato da fila](queue-filters-contract.md).
 
 ## Estrutura no host
 
@@ -204,8 +217,9 @@ location /staging/ {
 E, dentro do `server { }` do vhost `:80`: `include /etc/nginx/snippets/frontend-staging.conf;`
 
 As locations que fazem proxy para o **backend** (`/staging/api/` acima, o `/api/` de produção no
-vhost `:80` e os `/api/` das entradas por VPN `:4189` e `:4193`) repassam o upgrade do WebSocket da
-Conversa (RF21, `GET /ws/conversation`): sem `Upgrade`/`Connection: upgrade` o Node nunca emite o
+vhost `:80` e os `/api/` das entradas por VPN `:4189` e `:4193`) devem repassar o upgrade dos WebSockets da
+Conversa (RF21, `GET /ws/conversation`) e da fila (RF01, `GET /ws/sla-queue`),
+preservando a negociação do subprotocolo. Sem `Upgrade`/`Connection: upgrade` o Node nunca emite o
 evento `upgrade` e quem responde ao handshake é o Express com 404. O `map` é definido **uma única
 vez**, no contexto `http` (por exemplo em `/etc/nginx/conf.d/websocket-upgrade-map.conf`):
 
