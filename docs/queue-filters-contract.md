@@ -23,11 +23,11 @@ as exportações CSV e XLSX excluem `monitoring` e a paginação.
 
 A interface homologada da fila apresenta três opções no filtro de monitoramento:
 
-| Opção na interface | Efeito no parâmetro `monitoring` |
-| ------------------ | -------------------------------- |
+| Opção na interface | Efeito no parâmetro `monitoring`                  |
+| ------------------ | ------------------------------------------------- |
 | `Todos`            | valor `all` (o parâmetro é omitido da requisição) |
-| `Paradas`          | `stopped` |
-| `Atrasadas`        | `overdue` |
+| `Paradas`          | `stopped`                                         |
+| `Atrasadas`        | `overdue`                                         |
 
 `GET /queue` também aceita `indeterminate` pela URL. Todos mantém os casos
 indeterminados, sujeitos aos demais filtros e à custódia. Sem publicação,
