@@ -246,6 +246,41 @@ describe('SolicitationTable — layout das linhas', () => {
 		openSpy.mockRestore();
 	});
 
+	it('não abre a solicitação ao interagir com details/summary do monitoramento', async () => {
+		goto.mockClear();
+		const monitorada = {
+			...request,
+			monitoring: {
+				isStopped: false,
+				isSlaOverdue: false,
+				slaClassification: 'em-curso' as const,
+				slaState: 'valid' as const,
+				requiresAttention: false,
+				entryOrder: 1,
+				lastActivityAt: '2026-01-15T10:00:00.000Z',
+				ageMilliseconds: 3_600_000,
+				idleMilliseconds: 60_000
+			}
+		};
+		const { container } = render(SolicitationTable, {
+			props: {
+				page: 1,
+				result: { ok: true, data: pageOf([monitorada]) },
+				isFetching: false,
+				detailRoute: '/(admin)/fila/[protocolo]',
+				showMonitoring: true,
+				onpagechange: vi.fn()
+			}
+		});
+
+		const summary = container.querySelector('summary');
+		const details = container.querySelector('details');
+		if (!summary || !details) throw new Error('monitoramento ausente');
+		await fireEvent.click(summary);
+		await fireEvent.click(details);
+		expect(goto).not.toHaveBeenCalled();
+	});
+
 	it('não abre a solicitação ao clicar no preenchimento da célula de detalhes', async () => {
 		goto.mockClear();
 		const { container } = renderRows([request]);

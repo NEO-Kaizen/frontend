@@ -2,9 +2,19 @@
 	import { afterNavigate, goto, invalidate } from '$app/navigation';
 	import { navigating, page } from '$app/state';
 	import { resolve } from '$app/paths';
+	import { env } from '$env/dynamic/public';
+	import { onMount } from 'svelte';
 	import { SvelteSet, SvelteURLSearchParams } from 'svelte/reactivity';
 
 	import ExportDialog from '$lib/components/ExportDialog.svelte';
+	import QueueRefresh from '$lib/components/QueueRefresh.svelte';
+	import {
+		acquireSlaQueueClient,
+		slaQueueWebSocketUrl,
+		type SlaQueueClient,
+		type SlaQueueSnapshot
+	} from '$lib/services/sla-queue.service';
+	import { isInteractionProtected } from '$lib/utils/interaction-protection';
 	import MetricsSummary from '$lib/components/MetricsSummary.svelte';
 	import QueueFilters from '$lib/components/QueueFilters.svelte';
 	import SolicitationTable from '$lib/components/tables/SolicitationTable.svelte';
@@ -13,7 +23,7 @@
 	import Icon from '$lib/components/Icon.svelte';
 	import QuickViewModal from './components/QuickViewModal.svelte';
 	import { exportQueueXlsx } from '$lib/services/report.service';
-	import { canExportInternalPdf, has } from '$lib/services/access.service';
+	import { canExportInternalPdf, canMonitorSlaQueue, has } from '$lib/services/access.service';
 	import { exportInternalRequestPdf } from '$lib/services/request-pdf.service';
 	import { notifyError } from '$lib/utils/feedback';
 	import { canViewSensitiveExportFields } from '$lib/utils/permission-checks';
@@ -42,7 +52,17 @@
 	// Navegação pendente para a própria rota: estado de carregamento da tabela.
 	// `invalidate` não popula `navigating`; o estado local cobre o retry.
 	let isRetrying = $state(false);
-	const isFetching = $derived(navigating.to?.route?.id === page.route.id || isRetrying);
+	const navigatingQueue = $derived(navigating.to?.route?.id === page.route.id);
+
+	// Transporte do RF01: o snapshot vem do cliente compartilhado e o load
+	// continua sendo a fonte dos dados exibidos.
+	let slaSnapshot = $state<SlaQueueSnapshot | null>(null);
+	let slaClient: SlaQueueClient | undefined;
+	const slaApplying = $derived(slaSnapshot?.applying ?? false);
+	const slaPendingCount = $derived(slaSnapshot?.pending.solicitacoesDistintas ?? 0);
+	const slaLastSyncedAt = $derived(slaSnapshot?.lastSyncedAt ?? null);
+
+	const isFetching = $derived(navigatingQueue || isRetrying || slaApplying);
 	let isExportDialogOpen = $state(false);
 	let selectedRequest = $state<RequestSummary | null>(null);
 
@@ -51,6 +71,9 @@
 	const exportingProtocols = new SvelteSet<string>();
 	const canViewSensitiveFields = $derived(canViewSensitiveExportFields(data.user));
 	const hasExportableRows = $derived(data.result.ok && data.result.data.total > 0);
+
+	// A borda é a custódia existente de `queue:read`; o backend decide o universo.
+	const canMonitorSla = $derived(canMonitorSlaQueue(data.user ?? null));
 
 	const queuePath = resolve('/(admin)/fila');
 
@@ -69,6 +92,13 @@
 	let dateTo = $state(initial.createdTo ?? '');
 	let sortBy = $state<QueueSortField>(initial.sortBy ?? DEFAULT_SORT_BY);
 	let sortOrder = $state<QueueSortOrder>(initial.sortOrder ?? DEFAULT_SORT_ORDER);
+	let monitoring = $state<string>(initial.monitoring ?? ALL_FILTER);
+
+	const showMonitoring = $derived(
+		canMonitorSla &&
+			((data.result.ok && data.monitoring !== ALL_FILTER) ||
+				(data.result.ok && data.result.data.data.some((item) => item.monitoring !== undefined)))
+	);
 
 	function syncFiltersFromUrl() {
 		const current = parseQueueFilterQuery(page.url.searchParams);
@@ -81,9 +111,14 @@
 		dateTo = current.createdTo ?? '';
 		sortBy = current.sortBy ?? DEFAULT_SORT_BY;
 		sortOrder = current.sortOrder ?? DEFAULT_SORT_ORDER;
+		monitoring = current.monitoring ?? ALL_FILTER;
 	}
 
-	afterNavigate(syncFiltersFromUrl);
+	afterNavigate(() => {
+		syncFiltersFromUrl();
+		// A navegação terminou: se havia pendência protegida, ela pode ser aplicada.
+		slaClient?.evaluate();
+	});
 
 	const statusOptions = $derived.by(() => [
 		{ value: ALL_FILTER, label: 'Todos' },
@@ -189,10 +224,16 @@
 				tone: 'orange'
 			},
 			{
-				label: 'Atrasados',
-				value: data.metricsResult.data.overdueRequests,
+				label: 'Atrasadas',
+				value: data.metricsResult.data.overdueRequests ?? 'Indisponível',
 				iconName: 'priority',
 				tone: 'danger'
+			},
+			{
+				label: 'Paradas',
+				value: data.metricsResult.data.stoppedRequests ?? 'Indisponível',
+				iconName: 'pending',
+				tone: 'orange'
 			}
 		];
 	});
@@ -212,6 +253,96 @@
 
 		return query ? `?${query}` : '';
 	}
+
+	function hasBlockingInteraction(): boolean {
+		return (
+			document.querySelector(
+				'[role="dialog"][aria-modal="true"], [role="alertdialog"], [aria-expanded="true"], details[open]'
+			) !== null
+		);
+	}
+
+	function canApplySlaUpdate(): boolean {
+		return !isInteractionProtected({
+			activeElement: document.activeElement,
+			hasBlockingInteraction: hasBlockingInteraction(),
+			isNavigating: navigatingQueue
+		});
+	}
+
+	// Relê a lista e as métricas pelo load atual, preservando URL, filtros,
+	// página e ordenação. Só devolve `true` quando a lista efetivamente recarregou.
+	async function refreshQueueData(): Promise<boolean> {
+		try {
+			await Promise.all([invalidate('app:queue'), invalidate('app:queue-metrics')]);
+		} catch {
+			return false;
+		}
+
+		const result = (page.data as { result?: { ok: boolean } }).result;
+		return result?.ok === true;
+	}
+
+	async function fallbackRefresh(): Promise<void> {
+		if (isRetrying) return;
+
+		isRetrying = true;
+		try {
+			await refreshQueueData();
+		} finally {
+			isRetrying = false;
+		}
+	}
+
+	function handleQueueRefresh(): void {
+		if (slaClient) {
+			slaClient.requestRefresh();
+			return;
+		}
+
+		void fallbackRefresh();
+	}
+
+	onMount(() => {
+		const apiUrl = env.PUBLIC_API_URL;
+		if (!apiUrl || !canMonitorSla) return;
+
+		const session = acquireSlaQueueClient({
+			url: slaQueueWebSocketUrl(apiUrl),
+			apply: refreshQueueData,
+			canApply: canApplySlaUpdate,
+			onSnapshot: (snapshot) => {
+				slaSnapshot = snapshot;
+			}
+		});
+		slaClient = session.client;
+
+		let focusOutTimer: ReturnType<typeof setTimeout> | undefined;
+		const handleFocusOut = () => {
+			if (focusOutTimer) clearTimeout(focusOutTimer);
+			focusOutTimer = setTimeout(() => slaClient?.evaluate(), 0);
+		};
+		const handleFocusIn = () => slaClient?.evaluate();
+		const handleVisibility = () => {
+			if (document.visibilityState === 'visible') slaClient?.wake();
+		};
+		const handleOnline = () => slaClient?.wake();
+
+		document.addEventListener('focusin', handleFocusIn);
+		document.addEventListener('focusout', handleFocusOut);
+		document.addEventListener('visibilitychange', handleVisibility);
+		window.addEventListener('online', handleOnline);
+
+		return () => {
+			if (focusOutTimer) clearTimeout(focusOutTimer);
+			document.removeEventListener('focusin', handleFocusIn);
+			document.removeEventListener('focusout', handleFocusOut);
+			document.removeEventListener('visibilitychange', handleVisibility);
+			window.removeEventListener('online', handleOnline);
+			session.release();
+			slaClient = undefined;
+		};
+	});
 
 	function goToPage(nextPage: number) {
 		const target = `${queuePath}${buildQueueParams({
@@ -239,12 +370,14 @@
 		dateTo = next.dateTo;
 		sortBy = next.sortBy;
 		sortOrder = next.sortOrder;
+		monitoring = next.monitoring ?? ALL_FILTER;
 
 		const target = `${queuePath}${buildQueueParams({
 			page: null,
 			status: next.status,
 			priority: next.priority,
-			assigneeId: next.assignee,
+			assigneeId: next.assignee ?? ALL_FILTER,
+			monitoring: next.monitoring ?? ALL_FILTER,
 			department: next.department,
 			createdFrom: next.dateFrom || null,
 			createdTo: next.dateTo || null,
@@ -270,6 +403,7 @@
 		dateTo = '';
 		sortBy = DEFAULT_SORT_BY;
 		sortOrder = DEFAULT_SORT_ORDER;
+		monitoring = ALL_FILTER;
 
 		try {
 			await goto(queuePath, { keepFocus: true, noScroll: true });
@@ -342,6 +476,16 @@
 			<p>Gestão e acompanhamento operacional de demandas</p>
 		</div>
 
+		<QueueRefresh
+			busy={navigatingQueue || isRetrying}
+			pendingCount={canMonitorSla ? slaPendingCount : 0}
+			isApplying={canMonitorSla && slaApplying}
+			isProtected={canMonitorSla && (slaSnapshot?.isProtected ?? false)}
+			lastSyncedAt={canMonitorSla ? slaLastSyncedAt : null}
+			error={canMonitorSla ? (slaSnapshot?.error ?? null) : null}
+			onrefresh={handleQueueRefresh}
+		/>
+
 		{#if canExport}
 			<Button
 				variant="outline"
@@ -374,6 +518,8 @@
 		{status}
 		{priority}
 		assignee={assigneeId}
+		{monitoring}
+		{showMonitoring}
 		{department}
 		{dateFrom}
 		{dateTo}
@@ -396,6 +542,7 @@
 		page={data.page}
 		result={data.result}
 		{isFetching}
+		showMonitoring={canMonitorSla}
 		{canExportPdf}
 		{exportingProtocols}
 		onExportPdf={handleExportPdf}
@@ -468,6 +615,7 @@
 		display: flex;
 		align-items: flex-start;
 		justify-content: space-between;
+		flex-wrap: wrap;
 		gap: var(--spacing-sm);
 	}
 

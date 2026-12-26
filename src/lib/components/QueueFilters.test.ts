@@ -226,3 +226,26 @@ describe('QueueFilters — popover de filtros', () => {
 		);
 	});
 });
+
+describe('QueueFilters — monitoramento RF01', () => {
+	it('oferece filtros objetivos no popover, sem o agregado de atenção', async () => {
+		const { onFilterChange } = renderFilters(false, {
+			showMonitoring: true,
+			monitoring: 'stopped'
+		});
+		await openFilters();
+
+		expect(screen.getByLabelText('Filtrar por monitoramento')).toBeInTheDocument();
+		expect(screen.queryByText('Requerem atenção')).not.toBeInTheDocument();
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
+		expect(onFilterChange).toHaveBeenCalledWith(expect.objectContaining({ monitoring: 'stopped' }));
+	});
+
+	it('não inclui monitoramento no estado quando o recurso não é exibido', async () => {
+		const { onFilterChange } = renderFilters();
+		await openFilters();
+		await fireEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
+		expect(onFilterChange.mock.calls[0]?.[0]).not.toHaveProperty('monitoring');
+	});
+});

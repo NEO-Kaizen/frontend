@@ -5,6 +5,7 @@
 	import Icon from './Icon.svelte';
 	import Input from './Input.svelte';
 	import type { QueueFiltersState, QueueSortField, QueueSortOrder } from '$lib/types/queue';
+	import { monitoringOptions } from '$lib/utils/queue-monitoring';
 	import {
 		ALL_FILTER,
 		DEFAULT_SORT_BY,
@@ -23,6 +24,8 @@
 		status: string;
 		priority: string;
 		assignee: string;
+		monitoring?: string;
+		showMonitoring?: boolean;
 		department: string;
 		dateFrom: string;
 		dateTo: string;
@@ -45,6 +48,8 @@
 		status,
 		priority,
 		assignee,
+		monitoring = 'all',
+		showMonitoring = false,
 		department,
 		dateFrom,
 		dateTo,
@@ -112,6 +117,7 @@
 	let triggerElement = $state<HTMLButtonElement | null>(null);
 
 	let draftDepartment = $state(ALL_FILTER);
+	let draftMonitoring = $state(ALL_FILTER);
 	let draftDateFrom = $state('');
 	let draftDateTo = $state('');
 	let draftSortBy = $state<QueueSortField>(DEFAULT_SORT_BY);
@@ -120,6 +126,7 @@
 	const activeFilterCount = $derived(
 		[
 			department !== ALL_FILTER,
+			showMonitoring && monitoring !== ALL_FILTER,
 			dateFrom !== '',
 			dateTo !== '',
 			sortBy !== DEFAULT_SORT_BY,
@@ -135,6 +142,7 @@
 
 	function syncDraftFromProps() {
 		draftDepartment = department;
+		draftMonitoring = monitoring;
 		draftDateFrom = dateFrom;
 		draftDateTo = dateTo;
 		draftSortBy = sortBy;
@@ -193,6 +201,7 @@
 			status,
 			priority,
 			assignee,
+			...(showMonitoring ? { monitoring } : {}),
 			department,
 			dateFrom,
 			dateTo,
@@ -210,6 +219,7 @@
 			status,
 			priority,
 			assignee,
+			...(showMonitoring ? { monitoring: draftMonitoring } : {}),
 			department: draftDepartment,
 			dateFrom: draftDateFrom,
 			dateTo: draftDateTo,
@@ -352,6 +362,18 @@
 							options={sortOrderOptions}
 							onchange={(next) => (draftSortOrder = next as QueueSortOrder)}
 						/>
+
+						{#if showMonitoring}
+							<FilterSelect
+								icon="filterList"
+								label="Monitoramento"
+								ariaLabel="Filtrar por monitoramento"
+								value={draftMonitoring}
+								options={monitoringOptions}
+								clearValue="all"
+								onchange={(next) => (draftMonitoring = next)}
+							/>
+						{/if}
 					</div>
 
 					<div class="filters-popover__footer">

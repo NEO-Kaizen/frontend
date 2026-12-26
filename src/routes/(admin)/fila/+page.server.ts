@@ -1,6 +1,6 @@
 import { listQueueRequests } from '$lib/services/request.service';
 import { parsePageParam } from '$lib/utils/pagination';
-import { parseQueueFilterQuery } from '$lib/utils/queue-filters';
+import { ALL_FILTER, parseQueueFilterQuery } from '$lib/utils/queue-filters';
 
 import type { QueueQuery } from '$lib/types/queue';
 import type { PageServerLoad } from './$types';
@@ -22,5 +22,5 @@ export const load: PageServerLoad = async ({ url, fetch, depends }) => {
 	// O backend clampa `page` ao intervalo válido; a página efetiva vem da resposta.
 	const page = result.ok ? result.data.page : requestedPage;
 
-	return { page, result };
+	return { page, result, monitoring: query.monitoring ?? ALL_FILTER };
 };

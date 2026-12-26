@@ -8,7 +8,7 @@ import {
 	SLA_POLICY_ACCESS_KEYS,
 	type PermissionKey
 } from '$lib/types/permission';
-import { canAccessResponsible, has, hasAny } from '$lib/utils/permission-checks';
+import { can, canAccessResponsible, has, hasAny } from '$lib/utils/permission-checks';
 
 export { can, has, hasAny } from '$lib/utils/permission-checks';
 
@@ -72,6 +72,17 @@ export function isAllowedReturnTo(value: string): boolean {
 	} catch {
 		return false;
 	}
+}
+
+/**
+ * Borda do monitoramento RF01.
+ *
+ * O backend reutiliza a custódia existente de `queue:read` (`all` ou
+ * `assigned`), sem gate por nome textual de Perfil. A restrição de linhas
+ * continua no backend; aqui só se verifica a capacidade de leitura.
+ */
+export function canMonitorSlaQueue(user: SessionUser | null): boolean {
+	return can('queue:read', 'assigned', user);
 }
 
 function appendReturnTo(destination: string, returnTo?: string | null): string {
